@@ -63,6 +63,10 @@
     'js/material-peticiones.js',
     'js/material-pedir.js',
     'js/material-pedidos.js',
+    // Fila 754 (parte 5): comprobar lo recibido y la factura. El bloque «Pedido y factura» lo pinta js/ficha-tarjetas.js.
+    'js/material-factura-datos.js',
+    'js/material-factura.js',
+    'js/material-factura-guardar.js',
     'js/notas.js',
     // Fila 89, docs/COPIA-SIN-INTERNET.md: leer un dato estático (JSON o
     // binario) tanto por http(s) (fetch) como abierto desde el disco
@@ -412,5 +416,5 @@
     // js/correo-enviar.js (fila 115, 24-sep-2026,
     // docs/ENVIAR-DESDE-EL-ASUNTO.md): habla con la aplicación web de
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=29-nov-2026-21-14"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=29-nov-2026-22-08"><\/script>'; }).join('\n') + '\n');
 }());
