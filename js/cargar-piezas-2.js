@@ -60,6 +60,7 @@
     'js/material-falta.js',
     'js/material-precios-ui.js',
     'js/material-proveedores.js',
+    'js/material-peticiones.js',
     'js/material-pedir.js',
     'js/material-pedidos.js',
     'js/notas.js',
@@ -409,5 +410,5 @@
     // js/correo-enviar.js (fila 115, 24-sep-2026,
     // docs/ENVIAR-DESDE-EL-ASUNTO.md): habla con la aplicación web de
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=27-nov-2026-19-01"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=29-nov-2026-20-36"><\/script>'; }).join('\n') + '\n');
 }());
