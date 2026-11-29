@@ -21,6 +21,7 @@
     // (para pesar y leer los documentos) y js/correo-enviar.js (para el
     // botón "Enviar", fila 115), los cuatro ya definidos en tiempo de
     // carga.
+    'js/correo-enviado-pdf-formato.js',   // fila 772: el cuerpo con formato en el PDF del correo enviado
     'js/correo-enviado-pdf.js',
     // Fila 536: js/correo-cuadro.js partido en trozos, que van antes que él.
     'js/correo-cuadro-destinatarios.js',
@@ -364,5 +365,5 @@
     // Fila 731: pasar a la dirección nueva (botón en la de siempre y lista de carpetas por señalar en la nueva). Después de js/nucleo.js.
     'js/pasar-a-direccion-nueva.js',
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=27-nov-2026-19-01"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=29-nov-2026-21-14"><\/script>'; }).join('\n') + '\n');
 }());
