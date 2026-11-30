@@ -57,6 +57,8 @@
     'js/material-pantalla.js',
     'js/material-cuadros.js',
     'js/material-catalogo.js',
+    // Fila 801 (docs/792-CORREGIR-EL-CATALOGO.md): cambiar, dejar de comprar y borrar artículos y categorías.
+    'js/material-catalogo-cambiar.js',
     'js/material-falta.js',
     'js/material-precios-ui.js',
     'js/material-proveedores.js',
@@ -416,5 +418,5 @@
     // js/correo-enviar.js (fila 115, 24-sep-2026,
     // docs/ENVIAR-DESDE-EL-ASUNTO.md): habla con la aplicación web de
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=29-nov-2026-22-08"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=30-nov-2026-05-42"><\/script>'; }).join('\n') + '\n');
 }());
