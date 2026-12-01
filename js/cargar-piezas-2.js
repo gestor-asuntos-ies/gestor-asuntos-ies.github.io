@@ -346,6 +346,7 @@
     'js/convertir-en-plantilla-propuestas.js',
     'js/docx-crear.js',
     'js/pdf-a-parrafos.js',
+    'js/pdf-a-tablas.js',   // fila 812
     'js/convertir-en-plantilla.js',
     'js/plantilla-seleccion.js',
     'js/plantilla-retocar.js',
@@ -420,5 +421,5 @@
     // js/correo-enviar.js (fila 115, 24-sep-2026,
     // docs/ENVIAR-DESDE-EL-ASUNTO.md): habla con la aplicación web de
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=01-dic-2026-12-24"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=01-dic-2026-13-33"><\/script>'; }).join('\n') + '\n');
 }());
