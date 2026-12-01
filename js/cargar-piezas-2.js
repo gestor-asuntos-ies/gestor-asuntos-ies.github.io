@@ -320,6 +320,7 @@
     // de App.abrirFicha que ya usa js/correo.js.
     'js/docx.js',
     'js/word-faltan.js',
+    'js/word-paginar.js',   // fila 818: el Word partido en hojas; antes de js/word-visor.js
     'js/word-visor.js',
     'js/exportar-datos.js',   // fila 241: los datos de la exportación; antes de js/exportar-ventana.js
     'js/exportar-hoja.js',
@@ -419,5 +420,5 @@
     // js/correo-enviar.js (fila 115, 24-sep-2026,
     // docs/ENVIAR-DESDE-EL-ASUNTO.md): habla con la aplicación web de
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=01-dic-2026-09-47"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=01-dic-2026-10-59"><\/script>'; }).join('\n') + '\n');
 }());
