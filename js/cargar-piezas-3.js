@@ -303,6 +303,7 @@
     'js/candidaturas-ficha.js',
     'js/candidaturas-lista.js',
     'js/candidaturas-papeletas.js',   // fila 571
+    'js/candidaturas-actas.js',   // fila 813
     'js/actividades-tabla.js',   // fila 311: la tabla de datos y el tipo del certificado
     'js/libros-hecho.js',   // fila 501: los libros por nivel y su cruce con la matrícula
     'js/libros-ficha.js',   // fila 501: la ficha de entrega de libros
@@ -367,5 +368,5 @@
     // Fila 731: pasar a la dirección nueva (botón en la de siempre y lista de carpetas por señalar en la nueva). Después de js/nucleo.js.
     'js/pasar-a-direccion-nueva.js',
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=01-dic-2026-13-33"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=01-dic-2026-14-29"><\/script>'; }).join('\n') + '\n');
 }());
