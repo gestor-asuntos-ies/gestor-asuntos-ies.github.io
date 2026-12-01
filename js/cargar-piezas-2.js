@@ -336,6 +336,7 @@
     'js/plantillas-documento-ajustes.js',
     'js/plantillas-uso.js',
     'js/plantillas-fichero.js',
+    'js/plantilla-sitio-membrete.js',   // fila 819
     'js/plantillas-descargar.js',   // fila 748
     'js/plantillas-fuera-de-uso.js',
     'js/plantillas-pantalla.js',
@@ -418,5 +419,5 @@
     // js/correo-enviar.js (fila 115, 24-sep-2026,
     // docs/ENVIAR-DESDE-EL-ASUNTO.md): habla con la aplicación web de
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=30-nov-2026-13-46"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=01-dic-2026-09-47"><\/script>'; }).join('\n') + '\n');
 }());
