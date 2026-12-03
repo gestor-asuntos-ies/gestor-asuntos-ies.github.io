@@ -226,6 +226,9 @@
     'js/repaso-donde.js',   // fila 659
     'js/repaso-donde-aplicar.js',
     'js/repaso-donde-pantalla.js',
+    'js/molde-nuevo.js',   // fila 787
+    'js/molde-nuevo-aplicar.js',
+    'js/molde-nuevo-pantalla.js',
     'js/tipos-y-su-uso.js',   // fila 543
     'js/tipos-y-su-uso-enviar.js',
     'js/campos-calculados-pasos.js',
@@ -368,5 +371,5 @@
     // Fila 731: pasar a la dirección nueva (botón en la de siempre y lista de carpetas por señalar en la nueva). Después de js/nucleo.js.
     'js/pasar-a-direccion-nueva.js',
   ];
-  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=02-dic-2026-16-46"><\/script>'; }).join('\n') + '\n');
+  document.write(piezas.map(function (f) { return '<script src="' + f + '?v=03-dic-2026-05-07"><\/script>'; }).join('\n') + '\n');
 }());
