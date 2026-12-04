@@ -20256,7 +20256,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '04-dic-2026 · 17:23';
+App.VERSION = '04-dic-2026 · 20:56';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -118265,6 +118265,302 @@ var MoldeNuevoPantalla = (function () {
   return { crear: crear, aHTML: aHTML };
 })();
 window.MoldeNuevoPantalla = MoldeNuevoPantalla;
+
+;
+/* ---- js/paquete-de-tipo-calculo.js ---- */
+/* ============================================================
+   paquete-de-tipo-calculo.js — lo que SOLO calcula la pieza «Poner al día un tipo de asunto con un paquete»
+   (fila 871, docs/871-PIEZA-APLICAR-UN-PAQUETE.md; forma del paquete: docs/contexto/PAQUETES-DE-TIPO.md).
+
+   Funciones puras: no leen ni escriben nada del centro. Reciben lo que hay y devuelven lo que habría que
+   cambiar, con lo hecho y lo saltado en una frase cada uno. Quien escribe es js/paquete-de-tipo.js.
+   Regla común: fusiona y no pisa. Lo que alguien ha cambiado a mano no se toca.
+   ============================================================ */
+var PaqueteDeTipoCalculo = (function () {
+
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function igual(a, b) { return JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b); }
+  function vacio(x) { return x == null || x === '' || (typeof x === 'object' && !Object.keys(x).length); }
+  function clon(x) { return JSON.parse(JSON.stringify(x)); }
+
+  /* La lista de tareas de los pasos de la guía de un tipo (el paso con `listaDeTareas`), o null. */
+  function listaDe(pasos) {
+    return (pasos || []).filter(function (p) { return p && p.listaDeTareas && Array.isArray(p.guion); })[0] || null;
+  }
+
+  /* ¿Cuadra lo que hay con lo que el paquete esperaba encontrar? Sin `antes`, solo se cambia lo que está vacío. */
+  function sePuedeCambiar(actual, antes, tiene) {
+    if (tiene) return igual(actual, antes);
+    return vacio(actual);
+  }
+
+  /* Las operaciones de la guía sobre una COPIA de los pasos.
+     `operaciones`: [{ accion: 'anadir'|'cambiar'|'quitar', ... }] (ver el documento de la forma).
+     `hacerTarea(t)`: convierte una tarea del paquete en una de la guía (la pone quien llama: usa los ids y «A quién esperamos»).
+     Devuelve { pasos, cambia, hecho: [frase], saltado: [frase] }. */
+  function guia(pasos, operaciones, hacerTarea) {
+    var copia = clon(pasos || []), r = { pasos: copia, cambia: false, hecho: [], saltado: [] };
+    var lista = listaDe(copia);
+    (operaciones || []).forEach(function (op) {
+      if (!lista) { r.saltado.push('«' + (op.texto || (op.tarea && op.tarea.texto) || op.accion) + '»: el tipo no tiene lista de tareas'); return; }
+      var g = lista.guion;
+      var pos = function (texto) { for (var i = 0; i < g.length; i++) if (n(g[i].texto) === n(texto)) return i; return -1; };
+      if (op.accion === 'anadir') {
+        var t = op.tarea || {};
+        if (pos(t.texto) !== -1) { r.saltado.push('«' + t.texto + '»: ya está'); return; }
+        var detras = op.detras ? pos(op.detras) : g.length - 1;
+        if (op.detras && detras === -1) { r.saltado.push('«' + t.texto + '»: no está la tarea «' + op.detras + '», detrás de la que iba'); return; }
+        g.splice(detras + 1, 0, hacerTarea(t));
+        r.cambia = true; r.hecho.push('Tarea «' + t.texto + '» añadida');
+      } else if (op.accion === 'cambiar') {
+        var i = pos(op.texto);
+        if (i === -1) { r.saltado.push('«' + op.texto + '»: la tarea no está'); return; }
+        var antes = op.antes || {}, toca = [];
+        ['soloSi', 'comoSeHace'].forEach(function (campo) {
+          if (!(campo in op)) return;
+          var nuevo = op[campo] === null ? undefined : op[campo];
+          if (igual(g[i][campo], nuevo)) return;   /* ya está como se pide */
+          if (!sePuedeCambiar(g[i][campo], antes[campo], campo in antes)) { r.saltado.push('«' + op.texto + '»: «' + (campo === 'soloSi' ? 'Solo si' : 'Cómo se hace') + '» lo ha cambiado alguien, no se toca'); return; }
+          if (nuevo === undefined) delete g[i][campo]; else g[i][campo] = nuevo;
+          toca.push(campo === 'soloSi' ? 'Solo si' : 'Cómo se hace');
+        });
+        if (toca.length) { r.cambia = true; r.hecho.push('Tarea «' + op.texto + '»: cambia ' + toca.join(' y ')); }
+      } else if (op.accion === 'quitar') {
+        var q = pos(op.texto);
+        if (q === -1) { r.saltado.push('«' + op.texto + '»: la tarea no está'); return; }
+        g.splice(q, 1); r.cambia = true; r.hecho.push('Tarea «' + op.texto + '» quitada');
+      } else r.saltado.push('Operación de guía desconocida: «' + op.accion + '»');
+    });
+    return r;
+  }
+
+  /* Los datos del asunto. `config` es lo que devuelve `Campos.leer` (`propios`, `porTipo`).
+     `campos`: [{ nombre, clase, valores, obligatorio, sinPedirAlCrear }]; `valores`: [{ campo, anadir: [..] }].
+     Devuelve { nuevos: [campo del paquete sin propio], colgar: [{ nombre, obligatorio, sinPedirAlCrear }],
+                valores: [{ nombre, anadir }], hecho, saltado }. Los `nuevos` y los `colgar` se escriben después, en ese orden. */
+  function campos(config, tipo, camposPaquete, valoresPaquete) {
+    var propios = (config && config.propios) || [], lista = ((config && config.porTipo) || {})[tipo] || [];
+    var r = { nuevos: [], colgar: [], valores: [], hecho: [], saltado: [] };
+    var propio = function (nombre) { return propios.filter(function (p) { return n(p.nombre) === n(nombre); })[0]; };
+    (camposPaquete || []).forEach(function (c) {
+      var p = propio(c.nombre);
+      if (!p) { r.nuevos.push(c); r.hecho.push('Dato «' + c.nombre + '» creado'); }
+      var puesto = p && lista.some(function (x) { return x.origen === 'propio' && x.id === p.id; });
+      if (!puesto) { r.colgar.push({ nombre: c.nombre, obligatorio: !!c.obligatorio, sinPedirAlCrear: !!c.sinPedirAlCrear }); r.hecho.push('Dato «' + c.nombre + '» puesto en el tipo'); }
+      else r.saltado.push('Dato «' + c.nombre + '»: ya está en el tipo');
+    });
+    (valoresPaquete || []).forEach(function (v) {
+      var p = propio(v.campo), nuevo = (camposPaquete || []).filter(function (c) { return n(c.nombre) === n(v.campo); })[0];
+      if (!p && !nuevo) { r.saltado.push('Valores de «' + v.campo + '»: el dato no existe'); return; }
+      if (p && p.clase !== 'lista') { r.saltado.push('Valores de «' + v.campo + '»: no es una lista'); return; }
+      var hay = ((p && p.valores) || (nuevo && nuevo.valores) || []).map(n);
+      var faltan = (v.anadir || []).filter(function (x) { return hay.indexOf(n(x)) === -1; });
+      if (!faltan.length) { r.saltado.push('Valores de «' + v.campo + '»: ya están'); return; }
+      r.valores.push({ nombre: v.campo, anadir: faltan }); r.hecho.push('«' + v.campo + '»: valores nuevos ' + faltan.join(', '));
+    });
+    return r;
+  }
+
+  /* Los tipos de documento: los que faltan en la lista, y los que faltan con su recorrido. [{ nombre, recorrido }] */
+  function tiposDeDocumento(existentes, pedidos, tienenRecorrido) {
+    var r = { nuevos: [], recorridos: [], hecho: [], saltado: [] };
+    (pedidos || []).forEach(function (d) {
+      var esta = (existentes || []).some(function (x) { return n(x) === n(d.nombre); });
+      if (!esta) { r.nuevos.push(d.nombre); r.hecho.push('Tipo de documento «' + d.nombre + '» creado'); } else r.saltado.push('Tipo de documento «' + d.nombre + '»: ya está');
+      if (!d.recorrido) return;
+      if (tienenRecorrido(d.nombre)) { r.saltado.push('«' + d.nombre + '»: ya tiene recorrido, no se toca'); return; }
+      r.recorridos.push(d); r.hecho.push('Recorrido de «' + d.nombre + '» puesto');
+    });
+    return r;
+  }
+
+  /* Las marcas del tipo: { sinHitos, activar }. `tipo` es el objeto del centro. Devuelve { cambios: {campo: valor}, hecho, saltado }. */
+  function marcas(tipo, pedidas) {
+    var r = { cambios: {}, hecho: [], saltado: [] };
+    pedidas = pedidas || {};
+    if (pedidas.sinHitos) { if (tipo.sinHitos) r.saltado.push('«Sin hitos»: ya estaba'); else { r.cambios.sinHitos = true; r.hecho.push('Tipo pasado a «Sin hitos»'); } }
+    if (pedidas.activar) { if (tipo.desactivado) { r.cambios.desactivado = undefined; r.hecho.push('Tipo vuelto a activar'); } else r.saltado.push('Activar: el tipo ya estaba activo'); }
+    return r;
+  }
+
+  return { guia: guia, campos: campos, tiposDeDocumento: tiposDeDocumento, marcas: marcas, listaDe: listaDe };
+})();
+window.PaqueteDeTipoCalculo = PaqueteDeTipoCalculo;
+
+;
+/* ---- js/paquete-de-tipo.js ---- */
+/* ============================================================
+   paquete-de-tipo.js — «Una sola forma de poner al día un tipo de asunto»
+   (fila 871, docs/871-PIEZA-APLICAR-UN-PAQUETE.md; forma del paquete y ejemplo: docs/contexto/PAQUETES-DE-TIPO.md).
+
+   Recibe un PAQUETE (un JSON de `datos-biblioteca/`) y lo aplica a un tipo de asunto del centro: tareas de la guía,
+   datos del asunto y valores nuevos de una lista, tipos de documento con su recorrido, plantillas y marcas del tipo.
+   El cálculo (puro) está en js/paquete-de-tipo-calculo.js; aquí solo se lee y se escribe.
+
+   Reglas, las mismas para todos los paquetes:
+   - Una sola vez por centro: la marca `paquete-<id>.json` de `_GESTOR` dice que ya se hizo.
+   - Todo se escribe por la cola de guardado de cada fichero; nada con solo consulta ni con un guardado en marcha.
+   - Fusiona y no pisa: lo que alguien cambió a mano no se toca, y se dice.
+   - Si el paquete necesita algo antes (una marca de otra pasada) o el centro no tiene el tipo, no hace nada y no
+     pone la marca: se vuelve a mirar la próxima vez.
+   - Se encargan de llamarla las filas que usan un paquete; esta pieza no se engancha sola a «al entrar».
+   Devuelve { estado, hecho: [frases], saltado: [frases] } con estado: hecho · ya · espera · sin-tipo · consulta · ocupado.
+   ============================================================ */
+var PaqueteDeTipo = (function () {
+
+  var C = PaqueteDeTipoCalculo;
+  var corriendo = false;
+
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function gestor() { return window.Gestor && window.Gestor.carpetaGestor(); }
+  function enFila(fichero, fn) { return App.enFila ? App.enFila(fichero, fn) : fn(); }
+  function marcaDe(paquete) { return 'paquete-' + paquete.id + '.json'; }
+  function idNuevo(i) { return 'p' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36) + i; }
+  function fin(estado, hecho, saltado) { return { estado: estado, hecho: hecho || [], saltado: saltado || [] }; }
+
+  async function leerMarca(nombre) {
+    try { return await Carpetas.leerJson(gestor(), nombre); } catch (e) { return null; }
+  }
+
+  /* Lo que el paquete necesita antes: marcas de `_GESTOR` ya puestas. Devuelve las que faltan. */
+  async function faltaAntes(paquete) {
+    var faltan = [], marcas = (paquete.necesita && paquete.necesita.marcas) || [];
+    for (var i = 0; i < marcas.length; i++) if (!(await leerMarca(marcas[i]))) faltan.push(marcas[i]);
+    return faltan;
+  }
+
+  /* Los datos del asunto: crea los propios que falten, los cuelga del tipo y añade los valores nuevos a las listas. */
+  async function escribirCampos(tipo, plan) {
+    if (!plan.nuevos.length && !plan.colgar.length && !plan.valores.length) return;
+    var g = App.E.gestor;
+    await enFila('campos.json', async function () {
+      var config = await Campos.leer(g);
+      var propio = function (nombre) { return (config.propios || []).filter(function (p) { return n(p.nombre) === n(nombre); })[0]; };
+      for (var i = 0; i < plan.nuevos.length; i++) {
+        var c = plan.nuevos[i];
+        if (propio(c.nombre)) continue;
+        var p = { id: idNuevo(i), nombre: c.nombre, clase: c.clase || 'texto', valores: (c.valores || []).slice() };
+        config = await Campos.guardarPropios(g, function (l) { l.push(p); return l; });
+      }
+      for (var j = 0; j < plan.valores.length; j++) {
+        var v = plan.valores[j];
+        config = await Campos.guardarPropios(g, function (l) {
+          l.forEach(function (x) { if (n(x.nombre) === n(v.nombre)) x.valores = (x.valores || []).concat(v.anadir.filter(function (a) { return (x.valores || []).map(n).indexOf(n(a)) === -1; })); });
+          return l;
+        });
+      }
+      var lista = ((config.porTipo || {})[tipo.tipo] || []).slice(), cambia = false;
+      plan.colgar.forEach(function (c) {
+        var p = propio(c.nombre);
+        if (!p || lista.some(function (x) { return x.origen === 'propio' && x.id === p.id; })) return;
+        var e = { origen: 'propio', id: p.id, obligatorio: c.obligatorio, enNombre: false };
+        if (c.sinPedirAlCrear) e.sinPedirAlCrear = true;
+        lista.push(e); cambia = true;
+      });
+      if (cambia) config = await Campos.guardarConfigDeTipo(g, tipo.tipo, lista);
+      App.E.campos = config;
+    });
+  }
+
+  /* Los tipos de documento nuevos y su recorrido. */
+  async function escribirTiposDeDocumento(plan) {
+    if (plan.nuevos.length) {
+      for (var i = 0; i < plan.nuevos.length; i++) {
+        await Borrados.revivir(App.E.gestor, 'tiposDocumento', plan.nuevos[i]);
+        App.E.tiposDocumento.push(plan.nuevos[i]);
+      }
+      await App.guardarTiposDocumento();
+      if (App.pintarTiposDeDocumento) App.pintarTiposDeDocumento();
+    }
+    for (var j = 0; j < plan.recorridos.length; j++) await RecorridoTipo.poner(plan.recorridos[j].nombre, plan.recorridos[j].recorrido);
+  }
+
+  /* Las plantillas: las del índice de la biblioteca se dan de alta (sin duplicar) y las que se dicen pasan a este tipo. */
+  async function escribirPlantillas(paquete, tipo, r) {
+    var p = paquete.plantillas;
+    if (!p) return;
+    if (p.indice) {
+      var c = await PlantillasCentro.cargar({ soloTipo: p.indice, tipoReal: tipo.tipo });
+      var nuevas = (c.documentosNuevos || 0) + (c.correoNuevo || 0);
+      if (nuevas) r.hecho.push(nuevas + (nuevas === 1 ? ' plantilla nueva' : ' plantillas nuevas')); else r.saltado.push('Plantillas de «' + p.indice + '»: ya estaban');
+    }
+    if ((p.pasan || []).length) {
+      var movidas = 0;
+      await Plantillas.guardar(App.E.gestor, function (a) {
+        p.pasan.forEach(function (q) {
+          (a.documentos || []).concat(a.lista || []).forEach(function (x) {
+            if (x.nombre === q.nombre && n(x.tipo) === n(q.deTipo)) { x.tipo = tipo.tipo; movidas++; }
+          });
+        });
+        return a;
+      });
+      if (movidas) r.hecho.push(movidas + (movidas === 1 ? ' plantilla pasa' : ' plantillas pasan') + ' al tipo'); else r.saltado.push('Plantillas que pasan: no hay ninguna que pasar');
+    }
+  }
+
+  /* La guía: todas las operaciones en una sola escritura. */
+  async function escribirGuia(paquete, tipo, r) {
+    if (!(paquete.guia || []).length) return;
+    var ajustes = ((await Hitos.leer()) || {}).ajustes;
+    var hacer = function (t) { return MoldeNuevoAplicar._tareaDe(t, ajustes); };
+    var calc = null;
+    await GuiasDelCentro.cambiarPasos(tipo.tipo, function (pasos) {
+      calc = C.guia(pasos, paquete.guia, hacer);
+      if (!calc.cambia) return false;
+      pasos.length = 0; calc.pasos.forEach(function (x) { pasos.push(x); });
+    }, { sinLlevar: true });   /* los asuntos abiertos no cambian: solo los nuevos */
+    if (calc) { r.hecho.push.apply(r.hecho, calc.hecho); r.saltado.push.apply(r.saltado, calc.saltado); }
+  }
+
+  /* Aplica el paquete. `opciones.forzar`: aunque la marca esté puesta (la copia de pruebas). */
+  async function aplicar(paquete, opciones) {
+    var forzar = !!(opciones && opciones.forzar);
+    if (!paquete || !paquete.id || !paquete.tipo) throw new Error('El paquete no trae «id» ni «tipo».');
+    if (window.SoloConsulta && SoloConsulta.activo()) return fin('consulta');
+    if (window.ColaGuardado && ColaGuardado.hayGuardado()) return fin('ocupado');
+    if (corriendo || !gestor() || !App.E || !App.E.tipos) return fin('ocupado');
+    corriendo = true;
+    try {
+      var marca = await leerMarca(marcaDe(paquete));
+      if (!forzar && marca && marca.version >= (paquete.version || 1)) return fin('ya');
+      var faltan = await faltaAntes(paquete);
+      if (faltan.length) return fin('espera', [], ['Falta antes: ' + faltan.join(', ')]);
+      var tipo = (App.E.tipos || []).filter(function (t) { return t.tipo === paquete.tipo; })[0];
+      if (!tipo) return fin('sin-tipo', [], ['El centro no tiene el tipo «' + paquete.tipo + '»']);
+
+      var r = fin('hecho');
+      function sumar(x) { r.hecho.push.apply(r.hecho, x.hecho); r.saltado.push.apply(r.saltado, x.saltado); }
+
+      var m = C.marcas(tipo, paquete.marcas);
+      sumar(m);
+      if (Object.keys(m.cambios).length) {
+        Object.keys(m.cambios).forEach(function (k) { if (m.cambios[k] === undefined) delete tipo[k]; else tipo[k] = m.cambios[k]; });
+        await App.guardarTipos();
+      }
+      var campos = C.campos(await Campos.leer(App.E.gestor), tipo.tipo, paquete.campos, paquete.valores);
+      sumar(campos);
+      await escribirCampos(tipo, campos);
+      var docs = C.tiposDeDocumento(App.E.tiposDocumento || [], paquete.tiposDocumento, function (nombre) { return RecorridoTipo.tiene(nombre); });
+      sumar(docs);
+      await escribirTiposDeDocumento(docs);
+      await escribirPlantillas(paquete, tipo, r);
+      await escribirGuia(paquete, tipo, r);
+
+      await Copias.guardar(gestor(), marcaDe(paquete), { version: paquete.version || 1, aplicado: new Date().toISOString(), hecho: r.hecho.length, saltado: r.saltado.length });
+      return r;
+    } finally {
+      corriendo = false;
+    }
+  }
+
+  /* Lo mismo, leyendo el paquete de `datos-biblioteca/<nombre>.json`. */
+  async function aplicarDe(nombre, opciones) {
+    return aplicar(await App.leerFicheroDeLaApp('datos-biblioteca/' + nombre + '.json', 'json'), opciones);
+  }
+
+  return { aplicar: aplicar, aplicarDe: aplicarDe, marcaDe: marcaDe };
+})();
+window.PaqueteDeTipo = PaqueteDeTipo;
 
 ;
 /* ---- js/tipos-y-su-uso.js ---- */
