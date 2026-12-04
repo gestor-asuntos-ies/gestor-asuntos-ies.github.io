@@ -20256,7 +20256,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '04-dic-2026 · 16:08';
+App.VERSION = '04-dic-2026 · 17:23';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20409,6 +20409,7 @@ App.VERSION = '04-dic-2026 · 16:08';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '811', fecha: '2026-12-04', texto: 'Los correos y los documentos de «Por clasificar» proponen el asunto igual: si el número de un asunto (A26-…) sale en el asunto del correo, en su texto o en el documento, la tarjeta dice «Es de» y ese asunto, con «por el número»; una respuesta a un correo nuestro, igual. Si no, y la persona está reconocida, la tarjeta del correo también enseña hasta tres líneas «Podría ir en» con el asunto abierto de esa persona (primero el del mismo tipo), el porqué en gris y «Guardar aquí». Nunca se guarda nada sin pulsar.' },
   { id: '810', fecha: '2026-12-04', texto: 'La app avisa si llega una factura que ya tenemos: mismo proveedor, mismo número y mismo año. En «Por clasificar» y en los correos de la bandeja, la tarjeta dice en rojo «Factura repetida: la F-118 de … ya está en A26-…», y el número del asunto abre ese asunto. Al guardar un documento de tipo FACTURA, el cuadro del nombre tiene la casilla «Nº de factura» (rellena con lo que lee del PDF) con el mismo aviso debajo; se puede guardar igual. En un asunto de compra, el número pasa solo al «Nº» de «Pedido y factura» si estaba vacío, y escribir ahí un número de otra factura guardada también avisa.' },
   { id: '857', fecha: '2026-12-04', texto: 'Nuevo botón «Refrescar» al final del menú de la izquierda: vuelve a leer los datos y repinta la pantalla en la que estás, sin salir de la aplicación y sin perder lo que estás escribiendo.' },
   { id: '856', fecha: '2026-12-04', texto: 'La aplicación abre mucho más deprisa. Mientras abre, la pantalla de entrada dice «Abriendo el Gestor…» (o «Hay una versión nueva: poniéndola…») y «Entrar» no se puede pulsar hasta que esté lista.' },
@@ -42659,6 +42660,165 @@ var ContextoDocumentos = (function () {
 })();
 
 ;
+/* ---- js/propuesta-de-asunto.js ---- */
+/* ============================================================
+   propuesta-de-asunto.js — a qué asunto va un correo o un documento de «Por clasificar», y por qué
+   (fila 811, docs/811-RECONOCER-EL-ASUNTO.md).
+
+   Una sola pieza que ordena las propuestas para los dos sitios (la bandeja de correos y «Por clasificar»), con el mismo orden:
+     1. el número de un asunto (A26-0588) → «Es de» (`esDe`, «por el número»);
+     2. solo en correos, la respuesta a un correo nuestro → «Es de» («responde a nuestro correo»);
+     3. un asunto abierto del mismo tercero y del mismo tipo que propone la app → «Podría ir en»;
+     4. un asunto del mismo tercero, de otro tipo → «Podría ir en», con «otro tipo»;
+     5. si no hay ninguno, nada: queda la propuesta de asunto nuevo de siempre.
+   Los cerrados solo salen si no hay ningún abierto, del mismo tipo y con el índice guardado del ARCHIVO (fila 88).
+   Nunca guarda nada: solo ordena y dibuja la línea; guardar es del botón «Guardar aquí».
+
+   `ordenar(datos, abiertos, archivados)` es la parte pura (sin leer disco):
+     datos = { porNumero: {nombre, ficha}|null, respuesta: {nombre, ficha}|null,
+               tercero: {categoria, nombre, persona, por}|null, tipo: 'MATRICULA'|'' }
+     abiertos = lista de `App.E.listaAbiertos` ({nombre, ficha}); archivados = entradas del índice del ARCHIVO, o null.
+   devuelve { esDe: {nombre, ficha, por}|null, podria: [{nombre, ficha, por, otroTipo, cerrado, archivado}] } (tres como mucho).
+   `por` es el porqué, en llano: «por el número», «responde a nuestro correo», «mismo tercero y tipo», «mismo tercero»
+   o «su nombre sale en el texto» (cuando el tercero solo se ha reconocido por su nombre).
+   ============================================================ */
+window.PropuestaDeAsunto = (function () {
+
+  var CUANTOS = 3;
+
+  function mismoTercero(tercero, candidato) {
+    return !!(window.SugerenciasAsuntoExistente && SugerenciasAsuntoExistente.esDelMismoTercero(tercero, candidato));
+  }
+
+  /* Cuándo se cerró una entrada del índice del ARCHIVO: su fecha de cierre, o la AAMMDD de delante del nombre de la carpeta. */
+  function cuandoSeCerro(entrada) {
+    var cuando = 0;
+    var c = new Date((entrada && entrada.cerradoEl) || '');
+    if (!isNaN(c.getTime())) cuando = c.getTime();
+    if (!cuando) {
+      var m = String((entrada && entrada.nombre) || '').match(/^(\d{2})(\d{2})(\d{2})(\D|$)/);
+      if (m) {
+        var f = new Date(2000 + parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+        if (!isNaN(f.getTime())) cuando = f.getTime();
+      }
+    }
+    return cuando;
+  }
+
+  function porQueTercero(tercero, mismoTipo) {
+    if (tercero && tercero.por === 'nombre') return 'su nombre sale en el texto';
+    return mismoTipo ? 'mismo tercero y tipo' : 'mismo tercero';
+  }
+
+  function ordenar(datos, abiertos, archivados) {
+    datos = datos || {};
+    if (datos.porNumero) return { esDe: { nombre: datos.porNumero.nombre, ficha: datos.porNumero.ficha || {}, por: 'por el número' }, podria: [] };
+    if (datos.respuesta) return { esDe: { nombre: datos.respuesta.nombre, ficha: datos.respuesta.ficha || {}, por: 'responde a nuestro correo' }, podria: [] };
+
+    var tercero = datos.tercero, tipo = datos.tipo || '';
+    var vacio = { esDe: null, podria: [] };
+    if (!tercero || !tercero.categoria) return vacio;
+
+    var candidatos = (abiertos || []).filter(function (a) {
+      var ficha = a.ficha || {};
+      return ficha.categoria === tercero.categoria && mismoTercero(tercero, ficha.tercero);
+    });
+    if (candidatos.length) {
+      candidatos.sort(function (a, b) {
+        var ta = !!(tipo && a.ficha.tipo === tipo), tb = !!(tipo && b.ficha.tipo === tipo);
+        if (ta !== tb) return ta ? -1 : 1;
+        return ElegirAsunto.cuandoSeMovio(b.nombre, b.ficha) - ElegirAsunto.cuandoSeMovio(a.nombre, a.ficha);
+      });
+      return { esDe: null, podria: candidatos.slice(0, CUANTOS).map(function (a) {
+        var igual = !!(tipo && a.ficha.tipo === tipo);
+        return { nombre: a.nombre, ficha: a.ficha, por: porQueTercero(tercero, igual),
+                 otroTipo: !!(tipo && !igual), cerrado: false, archivado: false };
+      }) };
+    }
+
+    /* Sin ningún abierto: los cerrados del mismo tipo, y solo si hay índice (sin tipo no hay con qué filtrar). */
+    if (!tipo || !archivados) return vacio;
+    var cerrados = archivados.filter(function (e) {
+      return e.categoria === tercero.categoria && e.tipo === tipo && mismoTercero(tercero, e.tercero);
+    });
+    cerrados.sort(function (a, b) { return cuandoSeCerro(b) - cuandoSeCerro(a); });
+    return { esDe: null, podria: cerrados.slice(0, CUANTOS).map(function (e) {
+      return { nombre: e.nombre, por: porQueTercero(tercero, true), otroTipo: false, cerrado: true, archivado: true,
+               ficha: { categoria: e.categoria, tercero: e.tercero, estado: 'cerrado' } };
+    }) };
+  }
+
+  /* Lo mismo, leyendo el índice del ARCHIVO solo si hace falta (nunca se recorre el ARCHIVO carpeta a carpeta). */
+  async function resolver(datos) {
+    var abiertos = (window.App && App.E && App.E.listaAbiertos) || [];
+    var r = ordenar(datos, abiertos, null);
+    if (r.esDe || r.podria.length || !datos || !datos.tipo || !datos.tercero || !window.IndiceArchivo) return r;
+    var leido;
+    try { leido = await IndiceArchivo.leerDisco({ todos: true }); } catch (e) { return r; }   /* fila 177: de cualquier curso */
+    if (!leido || !leido.ok) return r;
+    return ordenar(datos, abiertos, leido.datos.asuntos || []);
+  }
+
+  /* De un correo (`d`) y su propuesta (`p`, la de Bandeja.proponer; si no se pasa, se calcula): qué asunto es o podría ser.
+     La respuesta y el número ya los resuelve Bandeja.asuntoDeEsteCorreo (tarjeta): aquí solo el tercero. */
+  async function delCorreo(d, p) {
+    if (!p && window.Bandeja && Bandeja.proponer) p = await Bandeja.proponer(d);
+    var persona = p && p.tercero;
+    var tercero = persona && persona.categoria
+      ? { categoria: persona.categoria, nombre: App.textoTercero(persona), persona: persona, por: 'correo' } : null;
+    var yaEsta = window.Bandeja && Bandeja.asuntoDeEsteCorreo(d);
+    var datos = { tercero: tercero, tipo: (p && p.tipo && p.tipo.tipo) || '' };
+    if (yaEsta) datos[yaEsta.por === 'por el número' ? 'porNumero' : 'respuesta'] = yaEsta;
+    return resolver(datos);
+  }
+
+  /* La línea «Podría ir en: <asunto> <marca> · <porqué> [Guardar aquí]», la misma en la tarjeta del correo y en la del documento.
+     `alPulsar` guarda (async); si falla, sale el aviso `fallo` + el motivo y el botón vuelve a poder pulsarse. */
+  function linea(sugerencia, alPulsar, fallo) {
+    var div = document.createElement('div');
+    div.className = 'tarjeta-pie';
+    div.textContent = 'Podría ir en: ';
+
+    var nombre = document.createElement('strong');
+    nombre.textContent = sugerencia.nombre;
+    div.appendChild(nombre);
+
+    if (sugerencia.otroTipo || sugerencia.archivado) {
+      var marca = document.createElement('span');
+      marca.className = 'suave';
+      marca.textContent = '  ' + (sugerencia.archivado ? 'cerrado' : 'otro tipo');
+      div.appendChild(marca);
+    }
+    if (sugerencia.por) {
+      var por = document.createElement('span');
+      por.className = 'suave porque-propuesta';
+      por.textContent = '  ·  ' + sugerencia.por;
+      div.appendChild(por);
+    }
+
+    var meter = document.createElement('button');
+    meter.type = 'button';
+    meter.className = 'boton boton-principal';
+    meter.style.marginLeft = '10px';
+    meter.textContent = 'Guardar aquí';
+    meter.title = 'Lleva a la carpeta de ' + sugerencia.nombre;
+    meter.onclick = async function (ev) {
+      if (ev) ev.stopPropagation();
+      meter.disabled = true;
+      try { await alPulsar(sugerencia); }
+      catch (e) {
+        U.aviso((fallo || 'No he podido guardarlo en ese asunto: ') + U.mensajeDeError(e), 'malo');
+        meter.disabled = false;
+      }
+    };
+    div.appendChild(meter);
+    return div;
+  }
+
+  return { ordenar: ordenar, resolver: resolver, delCorreo: delCorreo, linea: linea, cuandoSeCerro: cuandoSeCerro };
+})();
+
+;
 /* ---- js/documentos-sueltos-sugerencias.js ---- */
 /* ============================================================
    documentos-sueltos-sugerencias.js — "Podría ir en...": sugerir un
@@ -42693,8 +42853,6 @@ var ContextoDocumentos = (function () {
    el índice".
    ============================================================ */
 window.SugerenciasAsuntoExistente = (function () {
-
-  var CUANTOS = 3;
 
   /* El código pegado al final de un texto de tercero ("Apellidos,
      Nombre CÓDIGO"): cuatro caracteres o más, letras y cifras. Mismo
@@ -42736,94 +42894,14 @@ window.SugerenciasAsuntoExistente = (function () {
     return ElegirAsunto.terceroDentroDe({ tercero: terceroCandidato }, textoLeidoNormalizado);
   }
 
-  /* Cuándo se cerró una entrada del índice del ARCHIVO: su fecha de
-     cierre si la tiene, o si no, la fecha AAMMDD de delante del
-     nombre de la carpeta (mismo patrón que
-     ElegirAsunto.cuandoSeMovio). */
-  function cuandoSeCerro(entrada) {
-    var cuando = 0;
-    var c = new Date((entrada && entrada.cerradoEl) || '');
-    if (!isNaN(c.getTime())) cuando = c.getTime();
-    if (!cuando) {
-      var m = String((entrada && entrada.nombre) || '').match(/^(\d{2})(\d{2})(\d{2})(\D|$)/);
-      if (m) {
-        var f = new Date(2000 + parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
-        if (!isNaN(f.getTime())) cuando = f.getTime();
-      }
-    }
-    return cuando;
-  }
-
-  /* Hasta tres abiertos: primero los del tipo propuesto, después los
-     demás (marcados "otro tipo"); dentro de cada grupo, el más
-     reciente primero. Sin tipo propuesto, todos sin marca, por
-     reciente. */
-  function sugerenciasAbiertas(categoria, documentoLeido, textoLeido, tipoPropuesto) {
-    var candidatos = (App.E.listaAbiertos || []).filter(function (a) {
-      var ficha = a.ficha || {};
-      return ficha.categoria === categoria &&
-        esMismoTercero(documentoLeido, textoLeido, ficha.tercero);
-    });
-    if (!candidatos.length) return [];
-
-    candidatos.sort(function (a, b) {
-      var ta = !!(tipoPropuesto && a.ficha.tipo === tipoPropuesto);
-      var tb = !!(tipoPropuesto && b.ficha.tipo === tipoPropuesto);
-      if (ta !== tb) return ta ? -1 : 1;
-      return ElegirAsunto.cuandoSeMovio(b.nombre, b.ficha) - ElegirAsunto.cuandoSeMovio(a.nombre, a.ficha);
-    });
-
-    return candidatos.slice(0, CUANTOS).map(function (a) {
-      return {
-        nombre: a.nombre, ficha: a.ficha, archivado: false,
-        otroTipo: !!(tipoPropuesto && a.ficha.tipo !== tipoPropuesto)
-      };
-    });
-  }
-
-  /* Hasta tres archivados del tipo propuesto, el más reciente
-     primero. Sin tipo propuesto no se sugiere ningún archivado: no
-     hay con qué filtrar sin recorrer el ARCHIVO entero, y eso es
-     justo lo que este módulo no hace. */
-  async function sugerenciasArchivadas(categoria, documentoLeido, textoLeido, tipoPropuesto) {
-    if (!tipoPropuesto || !window.IndiceArchivo) return [];
-    var leido;
-    /* Fila 177: un archivado del mismo tipo puede ser de cualquier curso. */
-    try { leido = await IndiceArchivo.leerDisco({ todos: true }); } catch (e) { return []; }
-    if (!leido || !leido.ok) return [];
-
-    var candidatos = (leido.datos.asuntos || []).filter(function (e) {
-      return e.categoria === categoria && e.tipo === tipoPropuesto &&
-        esMismoTercero(documentoLeido, textoLeido, e.tercero);
-    });
-    if (!candidatos.length) return [];
-
-    candidatos.sort(function (a, b) { return cuandoSeCerro(b) - cuandoSeCerro(a); });
-    return candidatos.slice(0, CUANTOS).map(function (e) {
-      return {
-        nombre: e.nombre, archivado: true, otroTipo: false,
-        ficha: { categoria: e.categoria, tercero: e.tercero, estado: 'cerrado' }
-      };
-    });
-  }
-
-  /* La lista de sugerencias para una propuesta ya leída (con
-     `propuesta.tercero` puesto): como mucho tres, abiertas si las
-     hay; si no, archivadas del mismo tipo. [] si no hay tercero
-     reconocido, o si ninguna encaja. */
+  /* La lista de sugerencias para una propuesta ya leída (con `propuesta.tercero` puesto): como mucho tres, abiertas si las
+     hay; si no, archivadas del mismo tipo. [] si no hay tercero reconocido, o si ninguna encaja. Desde la fila 811 el orden
+     y el porqué de cada una los da js/propuesta-de-asunto.js, la misma pieza que usa la bandeja de correos. */
   async function calcular(propuesta) {
     var tercero = propuesta && propuesta.tercero;
-    if (!tercero || !tercero.categoria) return [];
-
-    var categoria = tercero.categoria;
-    var documentoLeido = documentoDeLaPersona(categoria, tercero.persona);
-    var textoLeido = U.normalizar(tercero.nombre || '');
-    var tipoPropuesto = (propuesta.tipo && propuesta.tipo.tipo) || '';
-
-    var abiertas = sugerenciasAbiertas(categoria, documentoLeido, textoLeido, tipoPropuesto);
-    if (abiertas.length) return abiertas;
-
-    return sugerenciasArchivadas(categoria, documentoLeido, textoLeido, tipoPropuesto);
+    if (!tercero || !tercero.categoria || !window.PropuestaDeAsunto) return [];
+    var r = await PropuestaDeAsunto.resolver({ tercero: tercero, tipo: (propuesta.tipo && propuesta.tipo.tipo) || '' });
+    return r.podria;
   }
 
   /* Punto 8 del encargo: lo usa App.parecidoDelSuelto (js/documentos-
@@ -43007,39 +43085,9 @@ window.SugerenciasAsuntoExistente = (function () {
      (js/documentos-sueltos.js): el mismo camino que "Guardar en un
      asunto", sin repetir el cuadro de "¿reabrir?". */
   function lineaDeSugerencia(s, sugerencia) {
-    var linea = document.createElement('div');
-    linea.className = 'tarjeta-pie';
-    linea.textContent = 'Podría ir en: ';
-
-    var nombre = document.createElement('strong');
-    nombre.textContent = sugerencia.nombre;
-    linea.appendChild(nombre);
-
-    if (sugerencia.otroTipo || sugerencia.archivado) {
-      var marca = document.createElement('span');
-      marca.className = 'suave';
-      marca.textContent = '  ' + (sugerencia.archivado ? 'cerrado' : 'otro tipo');
-      linea.appendChild(marca);
-    }
-
-    var meter = document.createElement('button');
-    meter.type = 'button';
-    meter.className = 'boton boton-principal';
-    meter.style.marginLeft = '10px';
-    meter.textContent = 'Guardar aquí';
-    meter.title = 'Lleva el documento a la carpeta de ' + sugerencia.nombre;
-    meter.onclick = async function (ev) {
-      if (ev) ev.stopPropagation();
-      meter.disabled = true;
-      try {
-        await App.meterSueltoEnAsuntoElegido(s, sugerencia);
-      } catch (e) {
-        U.aviso('No he podido guardar el documento en ese asunto: ' + U.mensajeDeError(e), 'malo');
-        meter.disabled = false;
-      }
-    };
-    linea.appendChild(meter);
-    return linea;
+    /* Fila 811: la línea la dibuja la pieza común de la bandeja y de «Por clasificar» (js/propuesta-de-asunto.js), con su porqué. */
+    return PropuestaDeAsunto.linea(sugerencia, function () { return App.meterSueltoEnAsuntoElegido(s, sugerencia); },
+      'No he podido guardar el documento en ese asunto: ');
   }
 
   /* Reconfigura "Crear asunto con él" (js/documentos-sueltos.js) según lo
@@ -43293,7 +43341,8 @@ window.SugerenciasAsuntoExistente = (function () {
     var linea = document.createElement('div');
     linea.className = 'tarjeta-pie propuesta-numero';
     linea.innerHTML = '<span class="marca-tipo">Es de</span>' + U.escapar(asunto.nombre) +
-      (cerrado ? '  ·  <strong>asunto cerrado</strong>' : '');
+      (cerrado ? '  ·  <strong>asunto cerrado</strong>' : '') +
+      '<span class="suave porque-propuesta">  ·  por el número</span>';   /* fila 811: el porqué */
     var pie = texto.querySelector('.tarjeta-pie');
     if (pie && pie.nextSibling) texto.insertBefore(linea, pie.nextSibling); else texto.appendChild(linea);
 
@@ -86614,7 +86663,10 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
   function asuntoQueYaExiste(datos) {
     var registro = (App.E.registro && App.E.registro.asuntos) || {};
     var porNumero = asuntoPorNumeroEnElTexto(sinElRe(datos.asunto));
-    if (porNumero) return porNumero;
+    if (porNumero) { porNumero.por = 'por el número'; return porNumero; }
+    /* Fila 811: si el asunto del correo no lo lleva, el número también vale dentro del cuerpo (si cita el de otro asunto, se ve antes de pulsar). */
+    var delCuerpo = asuntoPorNumeroEnElTexto(datos.texto);
+    if (delCuerpo) { delCuerpo.por = 'por el número'; return delCuerpo; }
     var titulo = U.normalizar(sinElRe(datos.asunto));
     if (titulo.length < 12) return null;
     var mejor = null;
@@ -86623,7 +86675,7 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
       if (n.length < 12) return;
       if (titulo.indexOf(n) === -1) return;
       if (!mejor || n.length > U.normalizar(mejor.nombre).length) {
-        mejor = { nombre: nombre, ficha: registro[nombre] || {} };
+        mejor = { nombre: nombre, ficha: registro[nombre] || {}, por: 'responde a nuestro correo' };
       }
     });
     return mejor;
@@ -86676,7 +86728,7 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
       var hilos = Array.isArray(ficha.hilos) ? ficha.hilos : [];
       for (var h = 0; h < hilos.length; h++) {
         if (hilos[h] && hilos[h].id === id) {
-          return { nombre: nombres[i], ficha: ficha, huella: hilos[h], porHuella: true };
+          return { nombre: nombres[i], ficha: ficha, huella: hilos[h], porHuella: true, por: 'responde a nuestro correo' };
         }
       }
     }
@@ -86697,7 +86749,7 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
         var suyas = hilos[h] && hilos[h].matriculas;
         if (!Array.isArray(suyas)) continue;
         if (suyas.some(function (m) { return m && matriculas.indexOf(m) !== -1; })) {
-          return { nombre: nombres[i], ficha: ficha, huella: hilos[h], porHuella: true };
+          return { nombre: nombres[i], ficha: ficha, huella: hilos[h], porHuella: true, por: 'responde a nuestro correo' };
         }
       }
     }
@@ -88001,6 +88053,26 @@ var BandejaPantalla = (function () {
     App.abrirFicha(a, 'abierto');
   }
 
+  /* Fila 811: con el tercero reconocido, hasta tres líneas «Podría ir en» con el asunto, su porqué y «Guardar aquí» (el mismo
+     camino que «Guardar en un asunto» con ese asunto ya elegido). «Crear el asunto» deja de destacar. Nunca guarda solo. */
+  async function ponerPodriaIrEn(div, item, d, p) {
+    if (!window.PropuestaDeAsunto || typeof App.guardarCorreoEnElAsuntoElegido !== 'function' || !p.tercero) return;
+    var r = await PropuestaDeAsunto.delCorreo(d, p);
+    if (!r.podria.length || !div.isConnected || div.querySelector('.podria-correo')) return;
+    var sitio = document.createElement('div');
+    sitio.className = 'podria-correo';
+    r.podria.forEach(function (sug) {
+      sitio.appendChild(PropuestaDeAsunto.linea(sug, function () { return App.guardarCorreoEnElAsuntoElegido(item, sug); },
+        'No he podido guardar el correo en ese asunto: '));
+    });
+    var texto = div.querySelector('.tarjeta-texto');
+    var pie = div.querySelector('.tarjeta-adjuntos-correo');
+    if (!texto) return;
+    if (pie && pie.parentNode === texto) texto.insertBefore(sitio, pie); else texto.appendChild(sitio);
+    var crear = div.querySelector('.acciones .boton-principal');
+    if (crear && /^Crear/.test(crear.textContent)) crear.className = 'boton';
+  }
+
   /* `compacta` (opcional, fila 209, docs/INICIO-EN-PESTANAS.md): la fila
      corta de "Ha llegado" en Inicio (js/inicio.js). Solo cambia el
      texto de "Leer el correo" (más corto); el resto ya reparte bien
@@ -88036,9 +88108,11 @@ var BandejaPantalla = (function () {
     var linea = div.querySelector('.propuesta-correo');
 
     if (yaEsta) {
-      linea.innerHTML = '<span class="marca-tipo">Respuesta de</span>' +
+      /* Fila 811: «Es de» y el porqué, igual con la respuesta a un correo nuestro que con el número del asunto. */
+      linea.innerHTML = '<span class="marca-tipo">Es de</span>' +
         U.escapar(yaEsta.nombre) +
-        (window.Bandeja.estaArchivado(yaEsta.ficha) ? '  ·  <strong>asunto cerrado</strong>' : '');
+        (window.Bandeja.estaArchivado(yaEsta.ficha) ? '  ·  <strong>asunto cerrado</strong>' : '') +
+        (yaEsta.por ? '<span class="suave porque-propuesta">  ·  ' + U.escapar(yaEsta.por) + '</span>' : '');
     } else {
       /* La propuesta se calcula al pintar, sin esperar: primero sale la
          tarjeta y un momento después lo que se ha reconocido. */
@@ -88052,6 +88126,7 @@ var BandejaPantalla = (function () {
         if (p.tipo) trozos.push(p.tipo.tipo);
         if (p.tercero) trozos.push(App.textoTercero(p.tercero));
         linea.innerHTML = '<span class="marca-tipo">Propuesta</span>' + U.escapar(trozos.join('  ·  '));
+        ponerPodriaIrEn(div, item, d, p);
       }).catch(function () {});
     }
 
@@ -88527,10 +88602,26 @@ var BandejaPantalla = (function () {
     var texto = U.normalizar((d.asunto || '') + ' ' + (d.texto || ''));
     var suyos = await tercerosDelCorreo(d);
 
-    return E.mejores(E.todos().map(function (x) {
+    var porPuntos = E.mejores(E.todos().map(function (x) {
       return { nombre: x.nombre, ficha: x.ficha,
                puntos: puntuarUno(x.nombre, x.ficha, palabras, texto, suyos) };
     }));
+
+    /* Fila 811: lo que propone la tarjeta (número, respuesta, mismo tercero y tipo…) va primero, con la misma pieza que ella
+       (js/propuesta-de-asunto.js); después, lo que aporta la puntuación de arriba. */
+    var delante = [];
+    try {
+      var r = await PropuestaDeAsunto.delCorreo(d);
+      delante = (r.esDe ? [r.esDe] : []).concat(r.podria).map(function (x, i) {
+        return { nombre: x.nombre, ficha: x.ficha, puntos: 1000 - i };
+      });
+    } catch (e) { delante = []; }
+    var vistos = {};
+    return delante.concat(porPuntos).filter(function (x) {
+      if (vistos[x.nombre]) return false;
+      vistos[x.nombre] = true;
+      return true;
+    }).slice(0, 5);
   }
 
   /* ==========================================================
@@ -88553,7 +88644,12 @@ var BandejaPantalla = (function () {
                     alPulsar: function () { window.Bandeja.llevarANuevo(item); } }
     });
     if (!elegido) return;
+    await App.guardarCorreoEnElAsuntoElegido(item, elegido);
+  };
 
+  /* Guardar el correo en un asunto ya elegido: el cuadro de «Guardar en un asunto» y el «Guardar aquí» de la tarjeta (fila 811)
+     van por el mismo camino, incluida la pregunta de reabrir si el asunto está cerrado. */
+  App.guardarCorreoEnElAsuntoElegido = async function (item, elegido) {
     if (!E.estaArchivado(elegido.ficha)) {
       await window.Bandeja.guardarEnAsunto(item, elegido);
       return;
@@ -131415,7 +131511,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
