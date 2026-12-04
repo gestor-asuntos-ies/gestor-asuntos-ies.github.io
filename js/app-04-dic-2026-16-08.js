@@ -16669,6 +16669,7 @@ var Documentos = (function () {
       '<label class="etiqueta">Tipo de documento</label>' +
       '<select id="doc-tipo" class="campo">' + opcionesDeTipo(tipoInicial) + '</select>' +
       '<div id="doc-campos-tipo"></div>' +
+      (window.DocumentoFactura ? DocumentoFactura.html() : '') +   /* fila 810: «Nº de factura» */
       (opciones.desdeBandeja && window.DocumentoTareaBloque ? DocumentoTareaBloque.html() : '') +   /* fila 661: «¿De qué tarea es?» */
 
       '<label class="interruptor">' +
@@ -16780,6 +16781,7 @@ var Documentos = (function () {
     }
     /* Fila 349: un PDF que entra, con hojas grandes o de más de 5 MB. */
     if (window.DocumentosPdf) DocumentosPdf.pintar(opciones, fichero);
+    if (window.DocumentoFactura) DocumentoFactura.montar(opciones, fichero);   /* fila 810: sin esperar a la lectura del PDF */
     N.refrescar();
   }
 
@@ -17068,6 +17070,7 @@ var Documentos = (function () {
       campos: d.campos, valores: N.valoresDeCampos(), texto: d.curso
     };
     if (N.hitoActual && N.hitoActual.id) datos.hito = N.hitoActual.id;
+    if (window.DocumentoFactura) { var fa = DocumentoFactura.paraLaFicha(opciones); if (fa !== undefined) datos.factura = fa; }   /* fila 810 */
     return datos;
   }
 
@@ -17196,8 +17199,14 @@ var Documentos = (function () {
        es accesorio, y si falla, ámbar (fila 100). */
     if (opciones.numeroDoc) {
       try {
-        await DocumentosDatos.anotar(N.asuntoActual.nombre, opciones.numeroDoc, datosParaLaFicha(opciones));
+        var datosFicha = datosParaLaFicha(opciones);
+        await DocumentosDatos.anotar(N.asuntoActual.nombre, opciones.numeroDoc, datosFicha);
         Numeros.recordarOrigen(opciones.claveOrigen, opciones.numeroDoc);
+        /* Fila 810: el número de factura pasa al bloque «Pedido y factura» (solo si estaba vacío). */
+        if (window.DocumentoFactura && datosFicha.factura) {
+          try { await DocumentoFactura.alGuardar(N.asuntoActual, datosFicha.factura); }
+          catch (eFac) { U.accesorio('Documento guardado, pero no he podido pasar el número de factura a «Pedido y factura»', eFac); }
+        }
       } catch (eDatos) {
         U.accesorio('Documento guardado, pero no he podido apuntar su registro y sus datos en la ficha', eDatos);
       }
@@ -20247,7 +20256,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '04-dic-2026 · 14:27';
+App.VERSION = '04-dic-2026 · 16:08';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20400,6 +20409,7 @@ App.VERSION = '04-dic-2026 · 14:27';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '810', fecha: '2026-12-04', texto: 'La app avisa si llega una factura que ya tenemos: mismo proveedor, mismo número y mismo año. En «Por clasificar» y en los correos de la bandeja, la tarjeta dice en rojo «Factura repetida: la F-118 de … ya está en A26-…», y el número del asunto abre ese asunto. Al guardar un documento de tipo FACTURA, el cuadro del nombre tiene la casilla «Nº de factura» (rellena con lo que lee del PDF) con el mismo aviso debajo; se puede guardar igual. En un asunto de compra, el número pasa solo al «Nº» de «Pedido y factura» si estaba vacío, y escribir ahí un número de otra factura guardada también avisa.' },
   { id: '857', fecha: '2026-12-04', texto: 'Nuevo botón «Refrescar» al final del menú de la izquierda: vuelve a leer los datos y repinta la pantalla en la que estás, sin salir de la aplicación y sin perder lo que estás escribiendo.' },
   { id: '856', fecha: '2026-12-04', texto: 'La aplicación abre mucho más deprisa. Mientras abre, la pantalla de entrada dice «Abriendo el Gestor…» (o «Hay una versión nueva: poniéndola…») y «Entrar» no se puede pulsar hasta que esté lista.' },
   { id: '805', fecha: '2026-12-03', texto: 'El horario de atención al público y el horario lectivo se escriben una sola vez, en el Centro de datos, y salen solos en el aviso de recogida del título y en la matrícula con horario, sin preguntarlos. En Ajustes › El centro los verás con «Se cambia en el Centro de datos».' },
@@ -39924,11 +39934,19 @@ var FacturaFicha = (function () {
       '<table class="material-tabla mf-tabla"><thead><tr><th>Artículo</th><th>Pedido</th><th>Recibido</th><th>Devuelto</th><th>Facturado: cantidad</th><th>Facturado: precio sin IVA</th>' +
       '<th>Importe facturado</th><th style="width:26%">Comparación</th></tr></thead><tbody>' + filasHtml(res, nombre) + '</tbody></table>' +
       '<h4 class="mf-titulo">Factura</h4>' + campos('mf', factura) +
+      '<div id="mf-repetida"></div>' +   /* fila 810: «Factura repetida: …» */
       '<p class="mf-checks">' + (checks || '<span class="suave">Cuando llegue la factura, escribe lo que pone en cada línea y aquí sus importes.</span>') + '</p>' + rectificativa +
       '<p class="mf-veredicto">' + veredicto + '</p>' +
       '<div class="material-acciones"><button type="button" class="boton" id="mf-reponer"' + (res.pendientes && !yaRepuesto ? '' : ' disabled') + '>Volver a pedir lo no recibido o devuelto' +
         (res.pendientes ? ' (' + res.pendientes + ')' : '') + '</button>' +
       '<button type="button" class="boton boton-principal" id="mf-catalogo"' + (conPrecios ? '' : ' disabled') + '>Pasar los precios facturados al catálogo</button></div>';
+  }
+
+  /* Fila 810: si el «Nº» escrito coincide con una factura guardada de este proveedor y año, la línea roja debajo. */
+  function avisoDeRepetida(caja, a) {
+    if (!window.FacturasRepetidas) return;
+    var f = (a.ficha && a.ficha.pedido && a.ficha.pedido.factura) || {};
+    FacturasRepetidas.pintarAviso(caja.querySelector('#mf-repetida'), FacturasRepetidas.nifDelTercero(a.ficha && a.ficha.tercero), f.num, f.f, { asunto: a.nombre, bloque: true });
   }
 
   function enganchar(caja, a) {
@@ -39977,6 +39995,7 @@ var FacturaFicha = (function () {
       caja.className = 'mf-bloque';
       caja.innerHTML = cuerpo(a);
       enganchar(caja, a);
+      avisoDeRepetida(caja, a);
     });
   }
 
@@ -41836,6 +41855,85 @@ var RegistroLector = (function () {
 })();
 
 ;
+/* ---- js/lector-factura.js ---- */
+/* ============================================================
+   lector-factura.js — el número y la fecha de una factura, leídos del texto
+   de un PDF (4-dic-2026, fila 810, docs/810-FACTURA-REPETIDA.md).
+
+   Una sola función pública, `leer`, **pura**: no toca disco ni pantalla. La
+   llama `LectorDocumentos.analizar` (js/lector-documentos.js) y devuelve su
+   resultado en `analisis.factura`. Sin OCR: un escaneado sin texto no trae
+   número y la casilla queda vacía. Nunca decide: solo propone.
+
+   Un texto «parece una factura» cuando trae la palabra «factura» y algún NIF
+   de empresa. Si no lo parece, o no se encuentra número, devuelve null.
+
+   Devuelve: { numero, fecha: 'dd/mm/aaaa' o '', nif: NIF del proveedor o '' }
+   ============================================================ */
+var LectorFactura = (function () {
+
+  var MESES = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8,
+    septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+
+  function dos(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+
+  function quitarTildes(v) { return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
+  /* El primer trozo con alguna cifra, tras una de las formas de escribir «factura número». Letras, cifras, «-», «/» y «.». */
+  var TOKEN = '([A-Za-z0-9][A-Za-z0-9\\-\\/\\.]*)';
+  var PREFIJOS = [
+    'n[uú]mero\\s+de\\s+factura',
+    'n\\.?\\s?[º°o]\\.?\\s*(?:de\\s+)?factura',
+    'factura\\s*(?:n\\.?\\s?[º°o]\\.?|n[uú]m(?:ero)?\\.?)',
+    'factura\\s*:'
+  ];
+
+  function numeroDe(texto) {
+    for (var i = 0; i < PREFIJOS.length; i++) {
+      var re = new RegExp(PREFIJOS[i] + '\\s*[:.\\-]?\\s*' + TOKEN, 'ig'), m;
+      while ((m = re.exec(texto))) {
+        var t = m[1].replace(/[.\-\/]+$/, '');
+        if (/\d/.test(t)) return t;
+      }
+    }
+    return '';
+  }
+
+  function fechaDe(texto, porDefecto) {
+    var re = /fecha\s+(?:de\s+)?(?:factura|expedici[oó]n)\s*[:.]?\s*(?:(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})|(\d{1,2})\s+de\s+([a-záéíóúñ]+)\s+de\s+(\d{4}))/i;
+    var m = re.exec(texto);
+    if (m) {
+      if (m[1]) return dos(m[1]) + '/' + dos(m[2]) + '/' + m[3];
+      var mes = MESES[quitarTildes(m[5])];
+      if (mes) return dos(m[4]) + '/' + dos(mes) + '/' + m[6];
+    }
+    return porDefecto || '';
+  }
+
+  /* El NIF del proveedor: el del tercero de empresa ya reconocido, el del desconocido que se propone dar de alta,
+     o el primer NIF de empresa del texto. */
+  function nifDe(documentos, tercero, desconocido) {
+    var limpio = function (v) { return String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); };
+    if (tercero && tercero.categoria === 'EMPRESAS' && tercero.persona && tercero.persona.nif) return limpio(tercero.persona.nif);
+    if (desconocido && desconocido.categoria === 'EMPRESAS' && desconocido.documento) return limpio(desconocido.documento);
+    var nifs = (documentos || []).filter(function (d) { return d.clase === 'NIF'; });
+    return nifs.length ? nifs[0].valor : '';
+  }
+
+  function leer(texto, fechaDelAnalisis, documentos, tercero, desconocido) {
+    texto = String(texto || '');
+    if (!/factura/i.test(texto)) return null;
+    var nif = nifDe(documentos, tercero, desconocido);
+    if (!nif) return null;
+    var numero = numeroDe(texto);
+    if (!numero) return null;
+    return { numero: numero, fecha: fechaDe(texto, fechaDelAnalisis), nif: nif };
+  }
+
+  return { leer: leer };
+})();
+
+;
 /* ---- js/lector-documentos.js ---- */
 /* ============================================================
    lector-documentos.js — qué se puede sacar del texto de un
@@ -42227,12 +42325,271 @@ var LectorDocumentos = (function () {
     var tipo = elegirTipo(palabrasDe(texto), contexto.tipos);
     var terceroDesconocido = elegirTerceroDesconocido(documentos, texto, contexto, tercero, tipo);
 
+    /* Fila 810: número y fecha de una factura (js/lector-factura.js); null si no lo parece. */
+    var factura = typeof LectorFactura !== 'undefined' ? LectorFactura.leer(texto, fecha, documentos, tercero, terceroDesconocido) : null;
+
     return { registro: registro, fecha: fecha, documentos: documentos,
-             tercero: tercero, tipo: tipo, terceroDesconocido: terceroDesconocido };
+             tercero: tercero, tipo: tipo, terceroDesconocido: terceroDesconocido, factura: factura };
   }
 
   return { analizar: analizar };
 })();
+
+;
+/* ---- js/facturas-repetidas.js ---- */
+/* ============================================================
+   facturas-repetidas.js — avisar si llega una factura que ya tenemos (4-dic-2026,
+   fila 810, docs/810-FACTURA-REPETIDA.md).
+
+   Una factura es la misma si coinciden el proveedor (su NIF), el número (sin mayúsculas ni
+   espacios: «F 118» y «f118» son lo mismo) y el año de su fecha. Si una de las dos no tiene
+   fecha, cuenta igual y el aviso dice «(sin fecha)». Se avisa, nunca se impide guardar.
+
+   Qué cuenta como factura guardada, en `App.E.registro.asuntos` (abiertos y cerrados):
+     - `ficha.documentos[<nº>].factura = { num, fecha (AAAA-MM-DD), nif }`, de los documentos
+       FACTURA guardados con número desde esta fila;
+     - `ficha.pedido.factura` (`num`, `f`), el bloque «Pedido y factura» de un asunto COMPRA, con
+       el NIF que lleva el tercero del asunto.
+
+   `buscar` y `anotacion` son puras (reciben el registro). `aviso` y `pintarAviso` dibujan.
+   ============================================================ */
+var FacturasRepetidas = (function () {
+
+  function clave(n) { return String(n == null ? '' : n).toLowerCase().replace(/\s+/g, ''); }
+  function limpioNif(v) { return String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
+
+  /* El año de 'dd/mm/aaaa' o 'aaaa-mm-dd'; '' si no hay fecha. */
+  function anio(f) {
+    var m = String(f || '').match(/(?:^|\D)(\d{4})-\d{2}-\d{2}|\d{2}\/\d{2}\/(\d{4})/);
+    return m ? (m[1] || m[2]) : '';
+  }
+
+  /* 'dd/mm/aaaa' -> 'aaaa-mm-dd'; si ya viene en ISO, tal cual; si no se entiende, ''. */
+  function aIso(f) {
+    f = String(f || '');
+    var m = f.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (m) return m[3] + '-' + m[2] + '-' + m[1];
+    return /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : '';
+  }
+
+  /* El NIF que va al final del tercero de una empresa («Papelería Sur B12345678»); '' si no lo lleva. */
+  function nifDelTercero(tercero) {
+    var m = String(tercero || '').match(/(?:^|\s)([ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J])\s*$/i);
+    return m ? m[1].toUpperCase() : '';
+  }
+
+  function nombreDelTercero(tercero) {
+    return String(tercero || '').replace(/\s*[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]\s*$/i, '').trim();
+  }
+
+  /* Todas las facturas guardadas: [{ asunto, numeroAsunto, proveedor, nif, num, fecha (ISO o ''), doc }]. */
+  function guardadas(registro) {
+    var salida = [];
+    var asuntos = (registro && registro.asuntos) || {};
+    Object.keys(asuntos).forEach(function (nombre) {
+      var ficha = asuntos[nombre] || {};
+      var base = { asunto: nombre, numeroAsunto: ficha.numero || nombre, proveedor: nombreDelTercero(ficha.tercero) };
+      var docs = ficha.documentos || {};
+      Object.keys(docs).forEach(function (numDoc) {
+        var f = docs[numDoc] && docs[numDoc].factura;
+        if (f && f.num) salida.push(Object.assign({}, base, { nif: limpioNif(f.nif) || nifDelTercero(ficha.tercero), num: f.num, fecha: aIso(f.fecha), doc: numDoc }));
+      });
+      var pf = ficha.pedido && ficha.pedido.factura;
+      if (pf && pf.num) salida.push(Object.assign({}, base, { nif: nifDelTercero(ficha.tercero), num: pf.num, fecha: aIso(pf.f), doc: '' }));
+    });
+    return salida;
+  }
+
+  /* La primera factura guardada que coincide, o null.
+     `excepto` = { asunto, doc, bloque }: en el propio asunto nunca avisa del bloque «Pedido y factura» ni del propio documento (`doc`);
+     con `bloque` (se mira desde el bloque) tampoco de ningún documento del propio asunto: solo cuentan los demás asuntos. */
+  function buscar(nif, num, fecha, registro, excepto) {
+    var n = clave(num), p = limpioNif(nif), a = anio(fecha);
+    if (!n || !p) return null;
+    excepto = excepto || {};
+    var lista = guardadas(registro);
+    for (var i = 0; i < lista.length; i++) {
+      var g = lista[i];
+      if (g.nif !== p || clave(g.num) !== n) continue;
+      if (excepto.asunto && g.asunto === excepto.asunto && (!g.doc || excepto.bloque || g.doc === excepto.doc)) continue;
+      var ga = anio(g.fecha);
+      if (a && ga && a !== ga) continue;
+      return g;
+    }
+    return null;
+  }
+
+  /* Lo que se apunta del documento al guardarlo: { num, fecha, nif } o null sin número. */
+  function anotacion(num, fecha, nif) {
+    var n = String(num == null ? '' : num).trim();
+    return n ? { num: n, fecha: aIso(fecha), nif: limpioNif(nif) } : null;
+  }
+
+  /* La fecha del aviso, como en el resto de la app («12-nov-2026»), o «(sin fecha)». */
+  function fechaDelAviso(iso) {
+    var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m && window.U && U.fechaCorta ? (U.fechaCorta(m[3] + '/' + m[2] + '/' + m[1]) || '(sin fecha)') : '(sin fecha)';
+  }
+
+  /* La línea roja: «Factura repetida: la F-118 de Papelería Sur ya está en A26-0412 (12-nov-2026)». El número del asunto se pulsa. */
+  function aviso(c, numeroEscrito) {
+    var div = document.createElement('div');
+    div.className = 'factura-repetida';
+    div.setAttribute('role', 'alert');
+    div.appendChild(document.createTextNode('Factura repetida: la ' + (numeroEscrito || c.num) + (c.proveedor ? ' de ' + c.proveedor : '') + ' ya está en '));
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'boton-enlace factura-repetida-asunto';
+    b.textContent = c.numeroAsunto;
+    b.onclick = function (ev) {
+      if (ev) ev.stopPropagation();
+      if (!window.Navegacion || !Navegacion.abrirAbierto(c.asunto)) U.aviso('No encuentro ese asunto entre los abiertos. Pulsa Recargar.', 'ambar');
+    };
+    div.appendChild(b);
+    div.appendChild(document.createTextNode(' (' + fechaDelAviso(c.fecha) + ')'));
+    return div;
+  }
+
+  /* Pone (o quita) el aviso dentro de `caja`, buscando entre las facturas guardadas. Devuelve la coincidencia. */
+  function pintarAviso(caja, nif, num, fecha, excepto) {
+    if (!caja) return null;
+    var c = buscar(nif, num, fecha, window.App && App.E && App.E.registro, excepto);
+    caja.innerHTML = '';
+    if (c) caja.appendChild(aviso(c, String(num || '').trim()));
+    return c;
+  }
+
+  /* La coincidencia de lo que ha leído `LectorDocumentos.analizar` (`analisis.factura`), o null. */
+  function deAnalisis(analisis) {
+    var f = analisis && analisis.factura;
+    return f ? buscar(f.nif, f.numero, f.fecha, window.App && App.E && App.E.registro) : null;
+  }
+
+  return { deAnalisis: deAnalisis, buscar: buscar, anotacion: anotacion, aviso: aviso, pintarAviso: pintarAviso, guardadas: guardadas,
+    clave: clave, anio: anio, aIso: aIso, nifDelTercero: nifDelTercero, nombreDelTercero: nombreDelTercero };
+})();
+window.FacturasRepetidas = FacturasRepetidas;
+
+;
+/* ---- js/documentos-factura.js ---- */
+/* ============================================================
+   documentos-factura.js — la casilla «Nº de factura» del cuadro del nombre de un documento
+   (4-dic-2026, fila 810, docs/810-FACTURA-REPETIDA.md).
+
+   Solo sale cuando el tipo de documento elegido es FACTURA. Va rellena con el número que se
+   lee del PDF (o con el que ya tenía el documento), se puede corregir o dejar vacía, y debajo
+   sale el aviso rojo si ya hay una factura igual guardada (js/facturas-repetidas.js). Se
+   puede guardar igual. Al guardar, el número se apunta en la ficha del documento
+   (`ficha.documentos[<nº>].factura = { num, fecha, nif }`) y, en un asunto COMPRA con
+   «Pedido y factura», pasa a su «Nº» si estaba vacío.
+
+   Se engancha a `js/documentos-formulario.js` (`html()` dentro del cuadro, `montar()` al
+   terminar de pintarlo) y a `js/documentos-guardar.js` (`paraLaFicha()`, `alGuardar()`).
+   ============================================================ */
+var DocumentoFactura = (function () {
+
+  var estado = { nif: '', fecha: '', turno: 0 };
+
+  function $(id) { return document.getElementById(id); }
+  function N() { return Documentos._interno; }
+
+  function esFactura(tipo) { return window.U && U.normalizar(tipo || '') === 'factura'; }
+  function tipoActual() { var sel = $('doc-tipo'); return sel ? N().tipoElegido() : ''; }
+
+  function html() {
+    return '<div id="doc-factura" class="oculto">' +
+      '<label class="etiqueta">Nº de factura <span class="suave">(opcional)</span></label>' +
+      '<input id="doc-factura-num" class="campo" autocomplete="off">' +
+      '<div id="doc-factura-aviso"></div>' +
+    '</div>';
+  }
+
+  /* El NIF del proveedor: el del tercero del asunto si lo lleva (es el proveedor de verdad); si no, el leído del PDF. */
+  function nifDelAsunto() {
+    var a = N().asuntoActual, ficha = a && window.App && App.E && App.E.registro && App.E.registro.asuntos[a.nombre];
+    return FacturasRepetidas.nifDelTercero(ficha && ficha.tercero);
+  }
+
+  function datosGuardados(opciones) {
+    var a = N().asuntoActual, ficha = a && App.E.registro && App.E.registro.asuntos[a.nombre];
+    return (ficha && ficha.documentos && opciones.numeroDoc && ficha.documentos[opciones.numeroDoc] && ficha.documentos[opciones.numeroDoc].factura) || null;
+  }
+
+  async function leerDelPdf(opciones, fichero) {
+    if (opciones.propuesta && opciones.propuesta.factura) return opciones.propuesta.factura;
+    if (!fichero || !/\.pdf$/i.test(opciones.nombreActual || '') || !window.RegistroLector || !window.LectorDocumentos) return null;
+    var texto = await RegistroLector.textoDe(fichero, 5);
+    if (!texto) return null;
+    var ctx = {};
+    try { ctx = await ContextoDocumentos.delCentro(); } catch (e) { ctx = {}; }
+    return LectorDocumentos.analizar(texto, ctx).factura || null;
+  }
+
+  function actualizarAviso() {
+    var caja = $('doc-factura-aviso'), num = $('doc-factura-num');
+    if (!caja || !num) return;
+    var a = N().asuntoActual, opciones = N().ultimasOpciones || {};
+    var fecha = estado.fecha || ($('doc-fecha') && $('doc-fecha').value) || '';
+    FacturasRepetidas.pintarAviso(caja, estado.nif, num.value, fecha, { asunto: a && a.nombre, doc: opciones.numeroDoc || '' });
+  }
+
+  function mostrar() {
+    var caja = $('doc-factura');
+    if (caja) caja.classList.toggle('oculto', !esFactura(tipoActual()));
+  }
+
+  /* Al terminar de pintar el cuadro. La lectura del PDF no bloquea: la casilla sale ya y se rellena cuando llegue. */
+  async function montar(opciones, fichero) {
+    var num = $('doc-factura-num');
+    if (!num) return;
+    var mio = ++estado.turno;
+    estado.nif = nifDelAsunto();
+    estado.fecha = '';
+    var guardada = datosGuardados(opciones);
+    if (guardada) { num.value = guardada.num || ''; estado.fecha = guardada.fecha || ''; estado.nif = estado.nif || guardada.nif || ''; }
+    var retardo = null;
+    num.oninput = function () { clearTimeout(retardo); retardo = setTimeout(actualizarAviso, 200); };
+    var fe = $('doc-fecha');
+    if (fe) fe.addEventListener('change', actualizarAviso);
+    $('doc-tipo').addEventListener('change', mostrar);
+    mostrar();
+    actualizarAviso();
+    if (guardada) return;
+    try {
+      var leida = await leerDelPdf(opciones, fichero);
+      if (mio !== estado.turno || !leida || !$('doc-factura-num') || $('doc-factura-num').value) return;
+      $('doc-factura-num').value = leida.numero;
+      estado.fecha = FacturasRepetidas.aIso(leida.fecha);
+      estado.nif = estado.nif || leida.nif || '';
+      actualizarAviso();
+    } catch (e) { /* mejor esfuerzo: sin lectura, la casilla queda vacía */ }
+  }
+
+  /* Lo que se apunta en la ficha del documento: { num, fecha, nif }; null si había y se vació; undefined si no hay nada que tocar. */
+  function paraLaFicha(opciones) {
+    var num = $('doc-factura-num');
+    var hay = num && esFactura(tipoActual()) ? FacturasRepetidas.anotacion(num.value, estado.fecha || ($('doc-fecha') && $('doc-fecha').value), estado.nif) : null;
+    if (hay) return hay;
+    return datosGuardados(opciones) ? null : undefined;
+  }
+
+  /* Un asunto COMPRA con «Pedido y factura»: el número pasa al «Nº» de la factura del bloque, solo si estaba vacío. */
+  async function alGuardar(asunto, factura) {
+    if (!factura || !factura.num || !asunto) return false;
+    var ficha = App.E.registro && App.E.registro.asuntos[asunto.nombre];
+    if (!ficha || !ficha.pedido || !Array.isArray(ficha.pedido.lineas) || !ficha.pedido.lineas.length) return false;
+    var puesto = false;
+    await Material.FacturaGuardar.cambiarPedido(asunto.nombre, function (p) {
+      p.factura = Object.assign({ num: '', f: '', base: '', iva: '', tot: '' }, p.factura);
+      if (!String(p.factura.num || '').trim()) { p.factura.num = factura.num; puesto = true; }
+    });
+    if (puesto && window.FacturaFicha) FacturaFicha.repintar();
+    return puesto;
+  }
+
+  return { html: html, montar: montar, paraLaFicha: paraLaFicha, alGuardar: alGuardar, esFactura: esFactura };
+})();
+window.DocumentoFactura = DocumentoFactura;
 
 ;
 /* ---- js/contexto-documentos.js ---- */
@@ -42714,7 +43071,8 @@ window.SugerenciasAsuntoExistente = (function () {
     grupo.innerHTML = '';
     var texto = textoDeLaPropuesta(propuesta);
     var botonAlta = botonDarDeAlta(propuesta, s);
-    if (!texto && !botonAlta) { grupo.parentNode && grupo.parentNode.removeChild(grupo); return; }
+    var repetida = window.FacturasRepetidas ? FacturasRepetidas.deAnalisis(propuesta) : null;   /* fila 810 */
+    if (!texto && !botonAlta && !repetida) { grupo.parentNode && grupo.parentNode.removeChild(grupo); return; }
 
     var sugerencias = (propuesta && propuesta.sugerencias) || [];
 
@@ -42728,6 +43086,9 @@ window.SugerenciasAsuntoExistente = (function () {
     sugerencias.forEach(function (sugerencia) {
       grupo.appendChild(lineaDeSugerencia(s, sugerencia));
     });
+
+    /* Fila 810: el aviso de factura repetida, debajo de lo leído; los botones de la tarjeta siguen igual. */
+    if (repetida) grupo.appendChild(FacturasRepetidas.aviso(repetida, propuesta.factura.numero));
 
     if (botonAlta) {
       var lineaAlta = document.createElement('div');
@@ -42844,7 +43205,7 @@ window.SugerenciasAsuntoExistente = (function () {
 
       if (resultados.hasOwnProperty(s.nombre)) {
         var propuesta = resultados[s.nombre];
-        var hayAlgo = textoDeLaPropuesta(propuesta) || (propuesta && propuesta.terceroDesconocido);
+        var hayAlgo = textoDeLaPropuesta(propuesta) || (propuesta && propuesta.terceroDesconocido) || (window.FacturasRepetidas && FacturasRepetidas.deAnalisis(propuesta));   /* fila 810 */
         if (!hayAlgo) return div;   /* nada que proponer: tarjeta como siempre */
         var grupo = document.createElement('div');
         grupo.className = 'tarjeta-propuesta';
@@ -87860,13 +88221,14 @@ var BandejaPantalla = (function () {
   /* Si hay varios adjuntos, se juntan los análisis: gana el primero
      que traiga cada dato. */
   function juntarAnalisis(lista) {
-    var salida = { registro: null, fecha: '', tipo: null, tercero: null };
+    var salida = { registro: null, fecha: '', tipo: null, tercero: null, factura: null };
     lista.forEach(function (a) {
       if (!a) return;
       if (!salida.registro && a.registro) salida.registro = a.registro;
       if (!salida.fecha && a.fecha) salida.fecha = a.fecha;
       if (!salida.tipo && a.tipo) salida.tipo = a.tipo;
       if (!salida.tercero && a.tercero) salida.tercero = a.tercero;
+      if (!salida.factura && a.factura) salida.factura = a.factura;   /* fila 810 */
     });
     return salida;
   }
@@ -87908,8 +88270,8 @@ var BandejaPantalla = (function () {
     if (fecha) trozos.push(fecha);
     if (tipo) trozos.push(tipo.tipo);
     if (tercero) trozos.push((window.App && App.textoTercero) ? App.textoTercero(tercero) : tercero.nombre);
-    if (!trozos.length) return null;
-    return { texto: trozos.join(' · '), tercero: tercero, tipo: tipo };
+    if (!trozos.length && !delPdf.factura) return null;
+    return { texto: trozos.join(' · '), tercero: tercero, tipo: tipo, factura: delPdf.factura || null };   /* fila 810: `factura` para el aviso de repetida */
   }
 
   function lineasDe(id) {
@@ -87928,9 +88290,11 @@ var BandejaPantalla = (function () {
      document.querySelectorAll no la encontraría. */
   function aplicar(el, r) {
     if (!el) return;
-    if (!r || !r.texto) { el.remove(); return; }
+    var repetida = r && window.FacturasRepetidas ? FacturasRepetidas.deAnalisis(r) : null;   /* fila 810 */
+    if (!r || (!r.texto && !repetida)) { el.remove(); return; }
     el.className = 'tarjeta-pie tarjeta-adjuntos-correo';
-    el.innerHTML = '<span class="marca-tipo">Del documento</span>' + U.escapar(r.texto);
+    el.innerHTML = r.texto ? '<span class="marca-tipo">Del documento</span>' + U.escapar(r.texto) : '';
+    if (repetida) el.appendChild(FacturasRepetidas.aviso(repetida, r.factura.numero));
   }
 
   /* Al terminar de leerse un correo (o de intentarlo) le puede tocar a
@@ -131051,7 +131415,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();

@@ -1808,6 +1808,11 @@ details.tipo-asunto-seccion .bloque-pie { display: inline; margin-bottom: 0; }
 .ln-error { color: var(--rojo-linea, #c0392b); font-size: 13px; margin: 0; }
 .ln-parecidos:empty { display: none; }
 
+/* ---- css/factura-repetida.css ---- */
+/* Fila 810 (docs/810-FACTURA-REPETIDA.md): el aviso rojo de «Factura repetida». Se avisa, nunca se impide guardar. */
+.factura-repetida { color: #b42318; font-size: .92em; margin: 4px 0 0; }
+.factura-repetida .boton-enlace { border: 0; background: none; color: #b42318; font-weight: 600; padding: 0 2px; text-decoration: underline; cursor: pointer; font: inherit; }
+
 /* ---- css/ficha-asunto.css ---- */
 /* ============================================================
    ficha-asunto.css — el aspecto de la pantalla de un asunto.
