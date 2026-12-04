@@ -14964,16 +14964,42 @@ var CamposNucleo = CamposNucleo || {};
   var I = CamposNucleo;
   var FICHERO = 'campos.json';
 
+  /* Fila 838: los grupos en los que se guarda un campo («De este tipo» no es uno: se calcula) y las materias de partida de «Del trámite». */
+  var GRUPOS_GUARDABLES = ['Persona', 'Tutores', 'Asunto', 'Documento', 'Fechas', 'Centro', 'Firmantes', 'Del trámite'];
+  var MATERIAS_DE_PARTIDA = ['Actividades extraescolares', 'Certificados', 'Compras y facturas', 'Convivencia', 'Matrícula'];
+  var CLAVES_CONOCIDAS = ['propios', 'calculados', 'porTipo', 'datosAlCrear', 'porTipoDocumento', 'textoPorTipoDocumento', 'materias'];
+
+  /* Las claves que esta versión no conoce se dejan tal cual: al guardar no se pierden (fila 838). */
+  function conservarDesconocidas(origen, salida) {
+    if (origen && typeof origen === 'object') Object.keys(origen).forEach(function (k) { if (!(k in salida)) salida[k] = origen[k]; });
+    return salida;
+  }
+
+  function textoLimpio(t) { return typeof t === 'string' ? t.trim() : ''; }
+
+  function normalizarMaterias(lista) {
+    var vistas = {}, salida = [];
+    (Array.isArray(lista) ? lista : []).forEach(function (m) {
+      var n = textoLimpio(m), k = n.toLowerCase();
+      if (n && !vistas[k]) { vistas[k] = true; salida.push(n); }
+    });
+    return salida;
+  }
+
   /* ---------- leer y normalizar ---------- */
 
   function normalizarPropio(p) {
-    return {
+    var salida = {
       id: String((p && p.id) || ''),
       nombre: String((p && p.nombre) || ''),
       clase: (p && window.CamposClases && CamposClases.esValida(p.clase)) ? p.clase : ((p && p.clase === 'lista') ? 'lista' : 'texto'),   /* fila 244: cinco clases */
       valores: (p && Array.isArray(p.valores)) ? p.valores.map(String).filter(Boolean) : [],
-      grupo: (p && ['Persona', 'Tutores', 'Asunto', 'Centro', 'Firmantes'].indexOf(p.grupo) !== -1) ? p.grupo : 'Asunto'   /* fila 528: el grupo de la lista de campos */
+      grupo: (p && GRUPOS_GUARDABLES.indexOf(p.grupo) !== -1) ? p.grupo : 'Asunto'   /* fila 528: el grupo de la lista de campos */
     };
+    /* Fila 838: «Qué es» y materia, solo si los hay. */
+    if (p && textoLimpio(p.que)) salida.que = textoLimpio(p.que);
+    if (p && textoLimpio(p.materia)) salida.materia = textoLimpio(p.materia);
+    return conservarDesconocidas(p, salida);
   }
 
   /* Los campos calculados que crea Francisco (fila 56, 18-sep-2026,
@@ -14994,7 +15020,9 @@ var CamposNucleo = CamposNucleo || {};
     };
     /* Fila 529: un campo creado por pasos lleva su lista de pasos y el grupo en el que sale. */
     if (salida.operacion === 'pasos') salida.pasos = (c && Array.isArray(c.pasos)) ? c.pasos.filter(function (x) { return x && typeof x === 'object' && x.op; }) : [];
-    if (c && ['Persona', 'Tutores', 'Asunto', 'Centro', 'Firmantes'].indexOf(c.grupo) !== -1) salida.grupo = c.grupo;
+    if (c && GRUPOS_GUARDABLES.indexOf(c.grupo) !== -1) salida.grupo = c.grupo;
+    if (c && textoLimpio(c.que)) salida.que = textoLimpio(c.que);   /* fila 838 */
+    if (c && textoLimpio(c.materia)) salida.materia = textoLimpio(c.materia);
     return salida;
   }
 
@@ -15091,6 +15119,9 @@ var CamposNucleo = CamposNucleo || {};
 
     var salida = { propios: propios, calculados: calculados, porTipo: porTipo };
 
+    /* Fila 838: las materias de «Del trámite», solo si el fichero las trae (sin ellas valen las de partida). */
+    if (Array.isArray(c.materias)) salida.materias = normalizarMaterias(c.materias);
+
     /* Solo si hay alguno, para no cambiar la forma del fichero de nadie que no lo use. */
     var datosAlCrear = normalizarDatosAlCrear(c.datosAlCrear);
     if (Object.keys(datosAlCrear).length) salida.datosAlCrear = datosAlCrear;
@@ -15118,6 +15149,8 @@ var CamposNucleo = CamposNucleo || {};
       if (t) textoPorTipoDocumento[tipoDoc] = t;
     });
     if (Object.keys(textoPorTipoDocumento).length) salida.textoPorTipoDocumento = textoPorTipoDocumento;
+    /* Fila 838: lo que esta versión no conoce se conserva (otra versión de la app puede haber escrito claves nuevas). */
+    Object.keys(c).forEach(function (k) { if (CLAVES_CONOCIDAS.indexOf(k) === -1 && !(k in salida)) salida[k] = c[k]; });
     return salida;
   }
 
@@ -15137,6 +15170,9 @@ var CamposNucleo = CamposNucleo || {};
   I.normalizarCampoDeTipo = normalizarCampoDeTipo;
   I.normalizarListaDeDocumento = normalizarListaDeDocumento;
   I.normalizar = normalizar;
+  I.GRUPOS_GUARDABLES = GRUPOS_GUARDABLES;
+  I.MATERIAS_DE_PARTIDA = MATERIAS_DE_PARTIDA;
+  I.normalizarMaterias = normalizarMaterias;
   I.DATOS_AL_CREAR = DATOS_AL_CREAR;
   I.normalizarDatosAlCrear = normalizarDatosAlCrear;
   I.RECETA_CURSO_DE_FABRICA = RECETA_CURSO_DE_FABRICA;
@@ -20256,7 +20292,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '04-dic-2026 · 20:56';
+App.VERSION = '04-dic-2026 · 23:09';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20409,6 +20445,7 @@ App.VERSION = '04-dic-2026 · 20:56';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '838', fecha: '2026-12-04', texto: 'La ventana de elegir un campo es más clara: se abre por «De este tipo» (los campos que ya usan las plantillas del tipo), tiene los grupos Persona, Tutores, Asunto, Documento, Fechas, Centro, Firmantes y «Del trámite» (repartido por materias), y cada campo dice qué es. El buscador también busca en lo que es cada campo. Si lo que escribes no existe, «+ Crear» te avisa de los campos parecidos antes de crearlo y te pide siempre «Qué es». En Ajustes › El centro › Campos puedes cambiar el «Qué es», el grupo y la materia de cada campo, y crear, renombrar y quitar materias.' },
   { id: '811', fecha: '2026-12-04', texto: 'Los correos y los documentos de «Por clasificar» proponen el asunto igual: si el número de un asunto (A26-…) sale en el asunto del correo, en su texto o en el documento, la tarjeta dice «Es de» y ese asunto, con «por el número»; una respuesta a un correo nuestro, igual. Si no, y la persona está reconocida, la tarjeta del correo también enseña hasta tres líneas «Podría ir en» con el asunto abierto de esa persona (primero el del mismo tipo), el porqué en gris y «Guardar aquí». Nunca se guarda nada sin pulsar.' },
   { id: '810', fecha: '2026-12-04', texto: 'La app avisa si llega una factura que ya tenemos: mismo proveedor, mismo número y mismo año. En «Por clasificar» y en los correos de la bandeja, la tarjeta dice en rojo «Factura repetida: la F-118 de … ya está en A26-…», y el número del asunto abre ese asunto. Al guardar un documento de tipo FACTURA, el cuadro del nombre tiene la casilla «Nº de factura» (rellena con lo que lee del PDF) con el mismo aviso debajo; se puede guardar igual. En un asunto de compra, el número pasa solo al «Nº» de «Pedido y factura» si estaba vacío, y escribir ahí un número de otra factura guardada también avisa.' },
   { id: '857', fecha: '2026-12-04', texto: 'Nuevo botón «Refrescar» al final del menú de la izquierda: vuelve a leer los datos y repinta la pantalla en la que estás, sin salir de la aplicación y sin perder lo que estás escribiendo.' },
@@ -79671,7 +79708,7 @@ var PlantillaSeleccion = (function () {
   /* ---------- los cuadros pequeños ---------- */
 
   /* «Cambiar por un campo variable…»: el buscador de huecos de siempre. `alElegir(hueco)`. */
-  function cambiarPorUnDato(s, alElegir) {
+  function cambiarPorUnDato(s, alElegir, tipo) {
     var viejo = document.getElementById('cep-hueco-temporal');
     if (viejo) viejo.remove();
     var caja = document.createElement('div');
@@ -79681,7 +79718,7 @@ var PlantillaSeleccion = (function () {
     boton.type = 'button';
     caja.appendChild(campo); caja.appendChild(boton);
     document.body.appendChild(caja);
-    HuecosBuscador.montar({ boton: boton, campos: [campo] });
+    HuecosBuscador.montar({ boton: boton, campos: [campo], tipo: tipo });
     campo.addEventListener('input', function () {
       var hueco = campo.value.trim();
       caja.remove();
@@ -80066,7 +80103,7 @@ var PlantillaRetocarPantalla = (function () {
   }
 
   function cambiarPorUnDato(s) {
-    PlantillaSeleccion.cambiarPorUnDato(s, function (hueco) { anadir({ tipo: 'dato', buscar: s.texto, poner: hueco }); });
+    PlantillaSeleccion.cambiarPorUnDato(s, function (hueco) { anadir({ tipo: 'dato', buscar: s.texto, poner: hueco }); }, plantilla.tipo);
   }
 
   async function cambiarPorOtroTexto(s) {
@@ -80515,7 +80552,7 @@ var ConvertirEnPlantillaPantalla = (function () {
   function cambiarPorUnDato(s) {
     PlantillaSeleccion.cambiarPorUnDato(s, function (hueco) {
       marcarManual({ tipo: 'dato', buscar: s.texto, poner: hueco, mostrarPoner: hueco, etiqueta: ConvertirEnPlantillaPropuestas.etiquetaDe(hueco) });
-    });
+    }, st.plantilla && st.plantilla.tipo);
   }
 
   /* Fila 322: un trozo por otro texto, que se escribe. Entra en «Lo que has marcado tú» como los demás. */
@@ -110868,7 +110905,10 @@ window.CamposCatalogo = CamposCatalogo;
    ============================================================ */
 var CamposLista = (function () {
 
-  var GRUPOS = ['Persona', 'Tutores', 'Asunto', 'Centro', 'Firmantes'];
+  /* Fila 838: los grupos de la ventana de elegir, en este orden. «De este tipo» no es un grupo guardado: se calcula con las plantillas del tipo. */
+  var GRUPO_DEL_TIPO = 'De este tipo';
+  var GRUPOS_GUARDABLES = ['Persona', 'Tutores', 'Asunto', 'Documento', 'Fechas', 'Centro', 'Firmantes', 'Del trámite'];
+  var GRUPOS = [GRUPO_DEL_TIPO].concat(GRUPOS_GUARDABLES);
   var GRUPO_LISTA = 'De la lista del asunto';   /* fila 722: las columnas de la lista pegada para formar el grupo */
   var ORIGENES = ['Centro de datos', 'El asunto', 'Ajustes del centro', 'Tabla de datos', 'Calculado', 'Manual'];
   var CLASES_PERSONA = { ALUMNADO: 'alumnado', PERSONAL: 'personal', EMPRESAS: 'empresas', OTROS: 'otros' };
@@ -110948,7 +110988,7 @@ var CamposLista = (function () {
   }
 
   function grupoDeCalculado(c) {
-    if (c.grupo && GRUPOS.indexOf(c.grupo) !== -1) return c.grupo;   /* fila 529: el que se eligió al crearlo */
+    if (c.grupo && GRUPOS_GUARDABLES.indexOf(c.grupo) !== -1) return c.grupo;   /* fila 529: el que se eligió al crearlo */
     return (c.categorias || []).some(function (x) { return x === 'ALUMNADO' || x === 'PERSONAL'; }) ? 'Persona' : 'Asunto';
   }
 
@@ -111026,15 +111066,19 @@ var CamposLista = (function () {
     });
     ((config.calculados) || []).forEach(function (c) {
       anadir({ id: 'c:' + c.id, nombre: c.nombre, grupo: grupoDeCalculado(c), origen: 'Calculado', tabla: 'Se calcula', columna: 'de ' + ((c.origen && (c.origen.columna || c.origen.clase)) || '?'),
-        marca: marcaDeCampo(c.nombre), clases: c.categorias || [], calculadoId: c.id });
+        marca: marcaDeCampo(c.nombre), clases: c.categorias || [], calculadoId: c.id, que: c.que || '', materia: c.materia || '' });
     });
     ((config.propios) || []).forEach(function (p) {
-      anadir({ id: 'p:' + p.id, nombre: p.nombre, grupo: GRUPOS.indexOf(p.grupo) !== -1 ? p.grupo : 'Asunto', origen: 'Manual', tabla: 'Se escribe a mano', columna: '',
-        marca: marcaDeCampo(p.nombre), clases: [], clase: p.clase || 'texto', opciones: p.valores || [], propioId: p.id });
+      anadir({ id: 'p:' + p.id, nombre: p.nombre, grupo: GRUPOS_GUARDABLES.indexOf(p.grupo) !== -1 ? p.grupo : 'Asunto', origen: 'Manual', tabla: 'Se escribe a mano', columna: '',
+        marca: marcaDeCampo(p.nombre), clases: [], clase: p.clase || 'texto', opciones: p.valores || [], propioId: p.id, que: p.que || '', materia: p.materia || '' });
     });
     camposEscritosAMano(e.textos, conocidos).forEach(function (c) { lista.push(c); });
 
     lista.forEach(function (c) {
+      /* Fila 838: «Qué es» y materia. Los del código salen de su tabla (la rellena la fila 841); sin ella, vacíos. */
+      var delCodigo = !c.propioId && !c.calculadoId && window.CamposDelCodigo ? CamposDelCodigo.de(c.id) : null;
+      if (delCodigo) { c.que = delCodigo.que || ''; c.materia = delCodigo.materia || ''; if (delCodigo.grupo) c.grupo = delCodigo.grupo; }
+      c.que = c.que || ''; c.materia = c.materia || '';
       c.usos = usosDe(c, e.textos, lista);
       c.dondeSePide = c.propioId && window.Campos ? Campos.tiposQueUsanPropio(config, c.propioId) : [];
       if (c.calculadoId && window.Campos) c.dondeSePide = Campos.tiposQueUsanCalculado(config, c.calculadoId);
@@ -111100,12 +111144,12 @@ var CamposLista = (function () {
     return lista.filter(function (c) {
       if (grupo && c.grupo !== grupo) return false;
       if (origenOTabla && c.origen !== origenOTabla && c.tabla !== origenOTabla) return false;
-      return !q || norm(c.nombre + ' ' + c.tabla + ' ' + c.columna + ' ' + c.origen).indexOf(q) !== -1;
+      return !q || norm(c.nombre + ' ' + (c.que || '') + ' ' + (c.materia || '') + ' ' + c.tabla + ' ' + c.columna + ' ' + c.origen).indexOf(q) !== -1;   /* fila 838: también «Qué es» y la materia */
     });
   }
 
   return {
-    GRUPOS: GRUPOS, GRUPO_LISTA: GRUPO_LISTA, deLista: deLista, ORIGENES: ORIGENES, CLASES_PERSONA: CLASES_PERSONA,
+    GRUPOS: GRUPOS, GRUPOS_GUARDABLES: GRUPOS_GUARDABLES, GRUPO_DEL_TIPO: GRUPO_DEL_TIPO, GRUPO_LISTA: GRUPO_LISTA, deLista: deLista, ORIGENES: ORIGENES, CLASES_PERSONA: CLASES_PERSONA,
     reunir: reunir, textoDonde: textoDonde, sePuedeQuitar: sePuedeQuitar, dondeSePide: dondeSePide, camino: camino, rutaCorta: rutaCorta,
     sirveParaClase: sirveParaClase, buscar: buscar, marcaDeCampo: marcaDeCampo
   };
@@ -111243,18 +111287,245 @@ var CamposListaDatos = (function () {
 window.CamposListaDatos = CamposListaDatos;
 
 ;
+/* ---- js/campos-del-codigo.js ---- */
+/* ============================================================
+   campos-del-codigo.js — el «Qué es», el grupo y la materia de los campos que
+   vienen en el código (huecos de `Plantillas.HUECOS`, Centro de datos, tablas)
+   (fila 838, docs/838-VENTANA-DE-ELEGIR-CAMPO.md).
+
+   Los campos propios y calculados llevan su `que` y su `materia` en
+   `campos.json`; estos no, porque no se guardan. Su sitio es esta tabla, por
+   el `id` de `CamposLista.reunir` ('h:nombre', 'd:…', 'f:…'):
+
+     TABLA['h:nombre'] = { que: 'Apellidos y nombre de la persona…', grupo: 'Persona', materia: '' }
+
+   Está vacía a propósito: la rellena la fila 841 («Poner en orden los campos
+   que ya hay»). Mientras tanto, un campo del código sale sin «Qué es» y con el
+   grupo de siempre. `grupo` y `materia` son opcionales.
+   ============================================================ */
+var CamposDelCodigo = (function () {
+  var TABLA = {};
+  function de(id) { return TABLA[id] || null; }
+  return { TABLA: TABLA, de: de };
+})();
+window.CamposDelCodigo = CamposDelCodigo;
+
+;
+/* ---- js/campos-parecidos.js ---- */
+/* ============================================================
+   campos-parecidos.js — los campos parecidos a un nombre nuevo y la palabra
+   genérica sola (fila 838, docs/838-VENTANA-DE-ELEGIR-CAMPO.md). FUNCIONES PURAS.
+
+   Antes de crear un campo, la ventana de elegir enseña los que ya existen y se
+   le parecen, para no repetir lo mismo con otro nombre:
+
+   - `esGenerica(nombre)`: una sola palabra de las que sirven para muchas cosas
+     (Importe, Fecha, Nombre, Número, Hora, Lugar, Motivo, Cantidad, Total,
+     Dato, Día). Se pide «de qué» antes de seguir.
+   - `parecidos(nombre, lista)`: los campos de `lista` ({ nombre, que }) que
+     comparten con `nombre` alguna palabra de cuatro letras o más, sin contar
+     «del», «para» y parecidas, en su nombre o en su «Qué es». Sin tildes ni
+     mayúsculas.
+   - `existe(nombre, lista)`: ya hay un campo con ese nombre.
+   ============================================================ */
+var CamposParecidos = (function () {
+
+  var GENERICAS = ['importe', 'fecha', 'nombre', 'numero', 'hora', 'lugar', 'motivo', 'cantidad', 'total', 'dato', 'dia'];
+  var VACIAS = ['para', 'como', 'donde', 'cada', 'este', 'esta', 'esto', 'estos', 'estas', 'otro', 'otra', 'desde', 'entre', 'sobre', 'hasta', 'cuando', 'sino', 'pero', 'tiene', 'sirve'];
+
+  function sinTilde(t) { return String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
+  function palabras(texto) {
+    return sinTilde(texto).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4 && VACIAS.indexOf(w) === -1; });
+  }
+
+  function esGenerica(nombre) {
+    var p = sinTilde(nombre).split(/[^a-z0-9]+/).filter(Boolean);
+    return p.length === 1 && GENERICAS.indexOf(p[0]) !== -1;
+  }
+
+  function existe(nombre, lista) {
+    var q = sinTilde(String(nombre || '').trim());
+    return !!q && (lista || []).some(function (c) { return sinTilde(String(c.nombre || '').trim()) === q; });
+  }
+
+  function parecidos(nombre, lista) {
+    var mias = palabras(nombre);
+    if (!mias.length) return [];
+    return (lista || []).filter(function (c) {
+      return palabras(String(c.nombre || '') + ' ' + String(c.que || '')).some(function (w) { return mias.indexOf(w) !== -1; });
+    });
+  }
+
+  return { GENERICAS: GENERICAS, esGenerica: esGenerica, parecidos: parecidos, existe: existe, palabras: palabras, sinTilde: sinTilde };
+})();
+window.CamposParecidos = CamposParecidos;
+
+;
+/* ---- js/campos-materias.js ---- */
+/* ============================================================
+   campos-materias.js — las materias del grupo «Del trámite» y lo que se
+   cambia de un campo desde Ajustes › El centro › Campos (fila 838,
+   docs/838-VENTANA-DE-ELEGIR-CAMPO.md).
+
+   Las materias son una lista de rótulos en `campos.json` → `materias`. Sin esa
+   clave valen las de partida (Actividades extraescolares, Certificados,
+   Compras y facturas, Convivencia, Matrícula). Un campo de «Del trámite» lleva
+   su `materia` (texto); sin materia sale bajo «Sin materia».
+
+   PURAS: `de(config)`, `agrupar(campos, materias)`, `usos(lista, materia)`.
+   Con disco: `guardar`, `cambiarCampo`; quien las llame lo hace dentro de
+   `App.enFila('campos.json', …)`, y se conservan las claves que no se conocen.
+   ============================================================ */
+var CamposMaterias = (function () {
+
+  var SIN = 'Sin materia';
+  function norm(t) { return CamposParecidos.sinTilde(String(t || '').trim()); }
+
+  function de(config) {
+    return config && Array.isArray(config.materias) ? config.materias.slice() : CamposNucleo.MATERIAS_DE_PARTIDA.slice();
+  }
+
+  /* [{ nombre, campos }]: primero las materias de la lista (las que tienen campos), luego las que solo usan los campos, y al final «Sin materia». */
+  function agrupar(campos, materias) {
+    var salida = [], vistas = {};
+    function hay(n) { return campos.filter(function (c) { return norm(c.materia) === norm(n); }); }
+    (materias || []).forEach(function (m) {
+      var l = hay(m);
+      vistas[norm(m)] = true;
+      if (l.length) salida.push({ nombre: m, campos: l });
+    });
+    var otras = [];
+    campos.forEach(function (c) { if (c.materia && !vistas[norm(c.materia)] && otras.indexOf(c.materia) === -1) otras.push(c.materia); });
+    otras.sort().forEach(function (m) { salida.push({ nombre: m, campos: hay(m) }); });
+    var sin = campos.filter(function (c) { return !c.materia; });
+    if (sin.length) salida.push({ nombre: SIN, campos: sin });
+    return salida;
+  }
+
+  /* Los campos de la lista que llevan esa materia (una materia con campos no se quita). */
+  function usos(lista, materia) {
+    return (lista || []).filter(function (c) { return c.materia && norm(c.materia) === norm(materia); });
+  }
+
+  /* Una materia nueva o con otro nombre: '' si vale, o lo que hay que decirle. */
+  function validar(nombre, materias, actual) {
+    var n = String(nombre || '').trim();
+    if (!n) return 'Ponle un nombre a la materia.';
+    if ((materias || []).some(function (m) { return norm(m) === norm(n) && norm(m) !== norm(actual); })) return 'Ya hay una materia con ese nombre.';
+    return '';
+  }
+
+  /* Cambia la lista de materias; `renombre` { de, a } pasa de nombre también a los campos que la llevan. */
+  async function guardar(gestor, lista, renombre) {
+    var actual = await CamposNucleo.leer(gestor);
+    actual.materias = CamposNucleo.normalizarMaterias(lista);
+    if (renombre && renombre.de && renombre.a) {
+      var cambia = function (c) { if (c.materia && norm(c.materia) === norm(renombre.de)) c.materia = renombre.a; };
+      actual.propios.forEach(cambia);
+      actual.calculados.forEach(cambia);
+    }
+    await Copias.guardar(gestor, CamposNucleo.FICHERO, actual);
+    return actual;
+  }
+
+  /* El «Qué es», el grupo y la materia de un campo propio o calculado. `cambios`: { que, grupo, materia } (solo lo que venga). */
+  async function cambiarCampo(gestor, campo, cambios) {
+    var actual = await CamposNucleo.leer(gestor);
+    var lista = campo.propioId ? actual.propios : actual.calculados;
+    var id = campo.propioId || campo.calculadoId;
+    var c = lista.filter(function (x) { return x.id === id; })[0];
+    if (!c) throw new Error('El campo ya no está.');
+    ['que', 'grupo', 'materia'].forEach(function (k) {
+      if (cambios[k] === undefined) return;
+      var v = String(cambios[k] || '').trim();
+      if (v) c[k] = v; else delete c[k];
+    });
+    if (c.grupo !== 'Del trámite') delete c.materia;
+    await Copias.guardar(gestor, CamposNucleo.FICHERO, actual);
+    return actual;
+  }
+
+  return { SIN: SIN, de: de, agrupar: agrupar, usos: usos, validar: validar, guardar: guardar, cambiarCampo: cambiarCampo };
+})();
+window.CamposMaterias = CamposMaterias;
+
+;
+/* ---- js/campos-de-este-tipo.js ---- */
+/* ============================================================
+   campos-de-este-tipo.js — el grupo «De este tipo» de la ventana de elegir un
+   campo (fila 838, docs/838-VENTANA-DE-ELEGIR-CAMPO.md).
+
+   No es un grupo guardado: son los campos de la lista que ya usan las
+   plantillas del tipo (las de correo y Séneca, con su asunto y sus textos, y
+   las de Word, con el texto de su documento). Sustituye a las pastillas «Los
+   más usados en este tipo».
+
+   `textosDelTipo(tipo, categoria)` da los textos; `campos(lista, textos)`
+   (PURA) los campos de `lista` cuya marca sale en alguno, de más a menos usados.
+   ============================================================ */
+var CamposDeEsteTipo = (function () {
+
+  function norm(t) { return window.U && U.normalizar ? U.normalizar(String(t || '')) : String(t || '').toLowerCase(); }
+
+  /* Los textos de las plantillas del tipo (solo las que dicen su tipo, no las generales). */
+  async function textosDelTipo(tipo, categoria) {
+    var textos = [];
+    if (!tipo || !window.Plantillas || !window.App || !App.E || !App.E.gestor) return textos;
+    try {
+      var datos = await Plantillas.cargar(App.E.gestor);
+      Plantillas.deTipo(datos, categoria, tipo).filter(function (p) { return !!p.tipo; }).forEach(function (p) {
+        textos.push((p.asunto || '') + '\n' + (p.texto || '') + '\n' + (p.textoSeneca || ''));
+      });
+      var docs = Plantillas.documentosDeTipo(datos, categoria, tipo);
+      for (var i = 0; i < docs.length; i++) {
+        textos.push(docs[i].texto || '');
+        if (docs[i].fichero && window.DatosDePlantilla) {
+          try { textos.push(await DatosDePlantilla.textoDeWord(docs[i])); } catch (e) { /* un Word que no se lee no cuenta */ }
+        }
+      }
+    } catch (e) { /* sin plantillas, sin campos de este tipo */ }
+    return textos;
+  }
+
+  /* Las marcas de un texto, sin llaves, sin espacios ni mayúsculas: {nombre}, {{NOMBRE NATURAL}} y {campo:Importe} valen igual que al rellenar. */
+  function clave(t) { return norm(String(t || '').replace(/^\{+|\}+$/g, '')).replace(/\s+/g, ''); }
+  function clavesDe(texto) {
+    var salida = {}, re = /\{+([^{}]+)\}+/g, m;
+    while ((m = re.exec(String(texto || '')))) salida[clave(m[1])] = true;
+    return salida;
+  }
+
+  function campos(lista, textos) {
+    var claves = (textos || []).map(clavesDe);
+    return (lista || []).map(function (c) {
+      var k = clave(c.marca);
+      return { c: c, n: claves.filter(function (x) { return x[k]; }).length };
+    }).filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n; }).map(function (x) { return x.c; });
+  }
+
+  return { textosDelTipo: textosDelTipo, campos: campos };
+})();
+window.CamposDeEsteTipo = CamposDeEsteTipo;
+
+;
 /* ---- js/campos-manual-nuevo.js ---- */
 /* ============================================================
-   campos-manual-nuevo.js — el formulario de «Campo manual nuevo»
-   (fila 528, docs/528-LISTA-DE-CAMPOS.md, punto 6 y 9).
+   campos-manual-nuevo.js — el formulario de un campo nuevo, el último paso de
+   crear un campo (fila 528, docs/528-LISTA-DE-CAMPOS.md, punto 6 y 9; fila 838,
+   docs/838-VENTANA-DE-ELEGIR-CAMPO.md).
 
-   Lo usan la pantalla «Campos» de Ajustes y la ventana de elegir un
-   campo de una plantilla. Se crea con nombre, grupo y clase de dato
-   (texto, lista, fecha, importe, número); si es lista, sus opciones.
-   «Cuándo se pide» NO se decide aquí: lo decide cada tipo de asunto.
+   Lo usan, a través de `CamposCrearPasos` (js/campos-crear-pasos.js), la
+   pantalla «Campos» de Ajustes y la ventana de elegir un campo. Pide:
+   Nombre (ya escrito), «Qué es» (obligatorio: una línea para que otros lo
+   encuentren y no lo repitan), la clase de dato (texto, lista, fecha, importe,
+   número; si es lista, sus opciones), «De qué trata» (los grupos, de entrada
+   «Del trámite») y, si es «Del trámite», la materia. «Cuándo se pide» NO se
+   decide aquí: lo decide cada tipo de asunto.
 
-   CamposManualNuevo.pintar(caja, { textoCrear, alCrear(propio), alCancelar() })
-   guarda el campo en `campos.json` (Campos.guardarPropios) y avisa.
+   CamposManualNuevo.pintar(caja, { nombre, textoCrear, existentes(), materias(),
+     alCrear(propio), alCancelar() }) guarda el campo en `campos.json` por su cola
+   (`App.enFila`, `Campos.guardarPropios`) y avisa.
    ============================================================ */
 var CamposManualNuevo = (function () {
 
@@ -111273,65 +111544,185 @@ var CamposManualNuevo = (function () {
     return '';
   }
 
+  var QUE_FALTA = 'Escribe en una línea qué es: así otros lo encuentran y no lo repiten.';
+
   function pintar(caja, ctx) {
-    var grupos = CamposLista.GRUPOS.map(function (g) { return { id: g, nombre: g }; });
+    var grupos = CamposLista.GRUPOS_GUARDABLES.map(function (g) { return { id: g, nombre: g }; });
     var clases = CamposClases.CLASES.map(function (c) { return { id: c.id, nombre: c.nombre }; });
+    var materias = (ctx.materias ? ctx.materias() : []).map(function (m) { return { id: m, nombre: m }; });
     caja.innerHTML =
       '<div class="campo-manual-nuevo">' +
-      '<h3 class="campo-manual-titulo">Campo manual nuevo</h3>' +
+      '<h3 class="campo-manual-titulo">Campo nuevo</h3>' +
       '<label class="etiqueta" for="cmn-nombre">Nombre</label>' +
-      '<input id="cmn-nombre" class="campo" autocomplete="off">' +
-      '<label class="etiqueta" for="cmn-grupo">Grupo</label>' +
-      '<select id="cmn-grupo" class="campo">' + opcionesHtml(grupos, 'Asunto') + '</select>' +
-      '<label class="etiqueta" for="cmn-clase">Clase de dato</label>' +
+      '<input id="cmn-nombre" class="campo" autocomplete="off" value="' + U.escapar(ctx.nombre || '') + '">' +
+      '<label class="etiqueta" for="cmn-que">Qué es (una línea; el buscador también busca aquí)</label>' +
+      '<input id="cmn-que" class="campo" autocomplete="off" placeholder="Por ejemplo: dinero que se cobra por expedir el certificado">' +
+      '<label class="etiqueta" for="cmn-clase">Qué clase de dato es</label>' +
       '<select id="cmn-clase" class="campo">' + opcionesHtml(clases, 'texto') + '</select>' +
-      '<div id="cmn-opciones-caja" class="oculto"><label class="etiqueta" for="cmn-opciones">Opciones, separadas por comas</label>' +
-      '<input id="cmn-opciones" class="campo" autocomplete="off"></div>' +
-      '<p class="suave pequeno">Cuándo se pide este dato no se decide aquí: se decide en cada tipo de asunto.</p>' +
+      '<div id="cmn-opciones-caja" class="oculto"><label class="etiqueta" for="cmn-opciones">Opciones de la lista, separadas por comas</label>' +
+      '<input id="cmn-opciones" class="campo" autocomplete="off" placeholder="Por ejemplo: Beca, Traslado, Otros"></div>' +
+      '<label class="etiqueta" for="cmn-grupo">De qué trata</label>' +
+      '<select id="cmn-grupo" class="campo">' + opcionesHtml(grupos, 'Del trámite') + '</select>' +
+      '<div id="cmn-materia-caja"><label class="etiqueta" for="cmn-materia">Materia</label>' +
+      '<select id="cmn-materia" class="campo"><option value="">Sin materia</option>' + opcionesHtml(materias, '') + '</select>' +
+      '<p class="suave pequeno">Las materias nuevas se crean en Ajustes › El centro › Campos.</p></div>' +
+      '<p class="suave pequeno">Se escribe en cada asunto. Queda en la lista para todas las plantillas.</p>' +
       '<div id="cmn-error" class="aviso-ambar oculto" role="alert"></div>' +
-      '<div class="fila-botones"><button type="button" class="boton principal" id="cmn-crear">' + U.escapar(ctx.textoCrear || 'Crear el campo') + '</button>' +
-      '<button type="button" class="boton" id="cmn-cancelar">Cancelar</button></div></div>';
+      '<div class="fila-botones"><button type="button" class="boton principal" id="cmn-crear">' + U.escapar(ctx.textoCrear || 'Crear y poner') + '</button>' +
+      '<button type="button" class="boton" id="cmn-cancelar">← Volver</button></div></div>';
 
     function $(id) { return caja.querySelector('#' + id); }
     function error(t) { var e = $('cmn-error'); e.textContent = t || ''; e.classList.toggle('oculto', !t); }
     $('cmn-clase').onchange = function () { $('cmn-opciones-caja').classList.toggle('oculto', $('cmn-clase').value !== 'lista'); };
+    $('cmn-grupo').onchange = function () { $('cmn-materia-caja').classList.toggle('oculto', $('cmn-grupo').value !== 'Del trámite'); };
     $('cmn-cancelar').onclick = function () { caja.innerHTML = ''; if (ctx.alCancelar) ctx.alCancelar(); };
     $('cmn-crear').onclick = async function () {
       var existentes = ctx.existentes ? ctx.existentes() : [];
-      var nombre = $('cmn-nombre').value.trim(), clase = $('cmn-clase').value;
+      var nombre = $('cmn-nombre').value.trim(), clase = $('cmn-clase').value, que = $('cmn-que').value.trim();
       var valores = clase === 'lista' ? $('cmn-opciones').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean) : [];
-      var fallo = validar(nombre, existentes) || (clase === 'lista' && !valores.length ? 'Escribe al menos una opción para la lista.' : '');
+      var fallo = validar(nombre, existentes) || (!que ? QUE_FALTA : '') || (clase === 'lista' && !valores.length ? 'Escribe al menos una opción para la lista.' : '');
       if (fallo) { error(fallo); return; }
-      var nuevo = { id: 'p' + Date.now() + Math.floor(Math.random() * 1000), nombre: nombre, clase: clase, valores: valores, grupo: $('cmn-grupo').value };
+      var grupo = $('cmn-grupo').value, materia = grupo === 'Del trámite' ? $('cmn-materia').value : '';
+      var nuevo = { id: 'p' + Date.now() + Math.floor(Math.random() * 1000), nombre: nombre, clase: clase, valores: valores, grupo: grupo, que: que };
+      if (materia) nuevo.materia = materia;
       try {
-        App.E.campos = await Campos.guardarPropios(App.E.gestor, function (propios) { return propios.concat([nuevo]); });
+        App.E.campos = await App.enFila('campos.json', function () {
+          return Campos.guardarPropios(App.E.gestor, function (propios) { return propios.concat([nuevo]); });
+        });
       } catch (e) { error('No he podido guardarlo: ' + U.mensajeDeError(e)); return; }
       U.aviso('Campo «' + nombre + '» creado.', 'bueno');
       caja.innerHTML = '';
       if (ctx.alCrear) ctx.alCrear(nuevo);
     };
-    $('cmn-nombre').focus();
+    $('cmn-que').focus();
   }
 
-  return { pintar: pintar, validar: validar };
+  return { pintar: pintar, validar: validar, QUE_FALTA: QUE_FALTA };
 })();
 window.CamposManualNuevo = CamposManualNuevo;
+
+;
+/* ---- js/campos-crear-pasos.js ---- */
+/* ============================================================
+   campos-crear-pasos.js — los pasos de crear un campo nuevo (fila 838,
+   docs/838-VENTANA-DE-ELEGIR-CAMPO.md). Los usan la ventana de elegir un campo
+   (el nombre llega escrito en el buscador) y «+ Campo manual nuevo» de Ajustes
+   › El centro › Campos (el nombre se pide primero): los mismos pasos en los dos.
+
+   1. Si el nombre es una sola palabra genérica (Importe, Fecha, Nombre…), sale
+      «“<nombre>” de qué» y no se sigue mientras siga siendo una sola palabra.
+   2. Si hay campos parecidos (`CamposParecidos.parecidos`), sale «¿Es alguno de
+      estos?» con ellos para pulsarlos y elegirlos, y «No, es otro: crear…».
+   3. El formulario del campo nuevo (`CamposManualNuevo`).
+
+   CamposCrearPasos.pintar(caja, { nombre, lista(), materias(), textoCrear,
+     alElegir(campo), alCrear(propio), alCancelar() })
+   ============================================================ */
+var CamposCrearPasos = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+
+  function filaParecido(c) {
+    return '<button type="button" class="campos-fila-campo" data-id="' + esc(c.id) + '"><span class="campos-fila-nombre">' + esc(c.nombre) +
+      (c.que ? '<span class="campos-fila-que suave pequeno">' + esc(c.que) + '</span>' : '') + '</span>' +
+      '<span class="campos-fila-ej suave pequeno"></span>' +
+      '<span class="campos-etq' + (c.origen === 'Manual' ? ' etq-manual' : c.origen === 'Calculado' ? ' etq-calculado' : '') + '">' + esc(CamposLista.rutaCorta(c) || c.origen) + '</span></button>';
+  }
+
+  function pintar(caja, ctx) {
+    function lista() { return ctx.lista ? ctx.lista() : []; }
+    function $(id) { return caja.querySelector('#' + id); }
+    function error(t) { var e = $('ccp-error'); if (e) { e.textContent = t || ''; e.classList.toggle('oculto', !t); } }
+    function cancelar() { caja.innerHTML = ''; if (ctx.alCancelar) ctx.alCancelar(); }
+
+    /* Paso 0 (solo sin buscador): pedir el nombre. */
+    function pedirNombre() {
+      caja.innerHTML = '<div class="campo-manual-nuevo campos-crear-paso"><h3 class="campo-manual-titulo">Campo nuevo</h3>' +
+        '<label class="etiqueta" for="ccp-nombre">Nombre del campo</label><input id="ccp-nombre" class="campo" autocomplete="off">' +
+        '<p class="suave pequeno">Antes de crearlo te enseño si ya hay uno parecido.</p>' +
+        '<div id="ccp-error" class="aviso-ambar oculto" role="alert"></div>' +
+        '<div class="fila-botones"><button type="button" class="boton principal" id="ccp-seguir">Seguir</button><button type="button" class="boton" id="ccp-volver">Cancelar</button></div></div>';
+      $('ccp-volver').onclick = cancelar;
+      $('ccp-seguir').onclick = function () {
+        var n = $('ccp-nombre').value.trim();
+        var fallo = CamposManualNuevo.validar(n, lista());
+        if (fallo) { error(fallo); return; }
+        paso1(n);
+      };
+      $('ccp-nombre').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $('ccp-seguir').click(); } };
+      $('ccp-nombre').focus();
+    }
+
+    /* Paso 1: una sola palabra genérica pide de qué es. */
+    function paso1(nombre) {
+      if (!CamposParecidos.esGenerica(nombre)) { paso2(nombre); return; }
+      caja.innerHTML = '<div class="campos-crear-paso"><h3>«' + esc(nombre) + '» de qué</h3>' +
+        '<p class="suave pequeno">Un nombre de una sola palabra sirve para muchas cosas. Di de qué es: «' + esc(nombre) + ' de …».</p>' +
+        '<div class="fila-botones"><input id="ccp-nombre" class="campo" autocomplete="off" value="' + esc(nombre) + ' de "><button type="button" class="boton principal" id="ccp-seguir">Seguir</button></div>' +
+        '<div id="ccp-error" class="aviso-ambar oculto" role="alert"></div>' +
+        '<div class="fila-botones"><button type="button" class="boton" id="ccp-volver">← Volver</button></div></div>';
+      $('ccp-volver').onclick = cancelar;
+      $('ccp-seguir').onclick = function () {
+        var v = $('ccp-nombre').value.trim().replace(/\s+de$/i, '').trim();
+        if (v.split(/\s+/).length < 2 || CamposParecidos.esGenerica(v)) { error('Añade de qué es: una sola palabra no basta.'); return; }
+        paso2(v);
+      };
+      $('ccp-nombre').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $('ccp-seguir').click(); } };
+      var i = $('ccp-nombre'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
+    }
+
+    /* Paso 2: campos parecidos. */
+    function paso2(nombre) {
+      var parecidos = CamposParecidos.existe(nombre, lista()) ? [] : CamposParecidos.parecidos(nombre, lista());
+      if (!parecidos.length) { paso3(nombre); return; }
+      caja.innerHTML = '<div class="campos-crear-paso"><h3>¿Es alguno de estos?</h3>' +
+        '<p class="suave pequeno">Ya existen campos parecidos a «' + esc(nombre) + '». Si es uno de ellos, púlsalo.</p>' +
+        '<div class="campos-parecidos" id="ccp-parecidos">' + parecidos.map(filaParecido).join('') + '</div>' +
+        '<div class="fila-botones"><button type="button" class="boton" id="ccp-volver">← Volver</button>' +
+        '<button type="button" class="boton principal" id="ccp-otro">No, es otro: crear «' + esc(nombre) + '»</button></div></div>';
+      $('ccp-volver').onclick = cancelar;
+      $('ccp-otro').onclick = function () { paso3(nombre); };
+      Array.prototype.forEach.call(caja.querySelectorAll('[data-id]'), function (b) {
+        b.onclick = function () {
+          var c = parecidos.filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
+          if (c && ctx.alElegir) ctx.alElegir(c);
+        };
+      });
+    }
+
+    /* Paso 3: el formulario. */
+    function paso3(nombre) {
+      CamposManualNuevo.pintar(caja, { nombre: nombre, textoCrear: ctx.textoCrear, existentes: lista, materias: ctx.materias, alCrear: ctx.alCrear, alCancelar: ctx.alCancelar });
+    }
+
+    if (ctx.nombre) paso1(ctx.nombre); else pedirNombre();
+  }
+
+  return { pintar: pintar };
+})();
+window.CamposCrearPasos = CamposCrearPasos;
 
 ;
 /* ---- js/campos-elegir.js ---- */
 /* ============================================================
    campos-elegir.js — la ventana de «Campo variable» (fila 528,
-   docs/528-LISTA-DE-CAMPOS.md, puntos 8 a 10). Sustituye al buscador
+   docs/528-LISTA-DE-CAMPOS.md, puntos 8 a 10; fila 838,
+   docs/838-VENTANA-DE-ELEGIR-CAMPO.md). Sustituye al buscador
    pequeño de js/huecos-buscador.js, que sigue siendo quien monta el
    botón y mete el texto donde estaba el cursor (`HuecosBuscador.montar`).
 
-   Arriba: buscador en todos los grupos (campo, tabla o columna) y los
-   campos más usados en ese tipo de asunto. A la izquierda, los grupos;
-   en el centro, los campos del grupo, cada uno con un ejemplo y su
-   tabla. Primero salen los que sirven para la clase de persona del
-   tipo; los demás, tras «Ver N de otra clase de persona». Abajo,
-   «+ Campo manual nuevo» y «+ Crear a partir de otros»: el campo se
-   crea sin salir de la plantilla y queda insertado.
+   Arriba: buscador en todos los grupos (nombre, «Qué es», materia, tabla
+   o columna). A la izquierda, los grupos: De este tipo (los campos que ya
+   usan las plantillas del tipo; sin tipo, la ventana se abre por Persona),
+   Persona, Tutores, Asunto, Documento, Fechas, Centro, Firmantes y Del
+   trámite (por materias). En el centro, los campos del grupo, cada uno con
+   su nombre, lo que es, un ejemplo y su origen. Primero salen los que sirven
+   para la clase de persona del tipo; los demás, tras «Ver N de otra clase de
+   persona». Si lo escrito en el buscador no es un campo que exista, la última
+   línea es «+ Crear «…»»: los pasos de js/campos-crear-pasos.js (palabra
+   genérica sola, campos parecidos, formulario) y el campo queda puesto.
+   Crear un campo a partir de otros ya no se ofrece aquí: Ajustes › El centro
+   › Campos.
 
    CamposElegir.abrir({ tipo: 'nombre del tipo' | función, alElegir(campo, para) })
 
@@ -111362,16 +111753,6 @@ var CamposElegir = (function () {
     if (a.capa.parentNode) a.capa.parentNode.removeChild(a.capa);
   }
 
-  /* Los campos que más se usan en las plantillas de ese tipo, de más a menos (solo los que se usan de verdad). */
-  function masUsados(lista, textos, tipo) {
-    var q = U.normalizar(tipo || '');
-    var propios = textos.filter(function (t) { return !q || U.normalizar(t.tipo || '') === q; });
-    return lista.map(function (c) {
-      var m = U.normalizar(c.marca);
-      return { c: c, n: propios.filter(function (t) { return U.normalizar(t.texto).indexOf(m) !== -1; }).length };
-    }).filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 6).map(function (x) { return x.c; });
-  }
-
   async function abrir(ctx) {
     cerrar();
     var tipo = typeof ctx.tipo === 'function' ? ctx.tipo() : (ctx.tipo || '');
@@ -111389,8 +111770,11 @@ var CamposElegir = (function () {
     var hayLista = lista.some(function (c) { return c.grupo === CamposLista.GRUPO_LISTA; });
     var personas = await CamposListaDatos.personas(categoria === 'PERSONAL' ? 'PERSONAL' : 'ALUMNADO');
     var persona = personas[0];
-    var usados = masUsados(lista, entrada.textos, tipo);
-    var st = { q: '', g: 'Persona', verOtros: false, modo: 'lista', sel: 0, para: ctx.para && ctx.para.length ? ctx.para[0].valor : '' };
+    /* Fila 838: «De este tipo», los campos que ya usan las plantillas del tipo; sin tipo, se abre por Persona. */
+    var delTipo = tipo ? CamposDeEsteTipo.campos(lista, await CamposDeEsteTipo.textosDelTipo(tipo, categoria)) : [];
+    var materias = CamposMaterias.de(entrada.config);
+    var textoCrear = ctx.textoCrear || (ctx.soloGuardables ? 'Crear y añadir' : 'Crear y poner');
+    var st = { q: '', g: tipo ? CamposLista.GRUPO_DEL_TIPO : 'Persona', verOtros: false, modo: 'lista', sel: 0, para: ctx.para && ctx.para.length ? ctx.para[0].valor : '' };
 
     var capa = document.createElement('div');
     capa.className = 'capa capa-campos';
@@ -111416,44 +111800,69 @@ var CamposElegir = (function () {
 
     function pintar() {
       var q = st.q.trim();
-      var visibles = q ? CamposLista.buscar(lista, q) : lista.filter(function (c) { return c.grupo === st.g; });
+      var visibles = q ? CamposLista.buscar(lista, q) : (st.g === CamposLista.GRUPO_DEL_TIPO ? delTipo : lista.filter(function (c) { return c.grupo === st.g; }));
       var buenos = visibles.filter(function (c) { return CamposLista.sirveParaClase(c, categoria); });
       var otros = visibles.filter(function (c) { return !CamposLista.sirveParaClase(c, categoria); });
+      var puedeCrear = !!q && !CamposParecidos.existe(q, lista);
       function fila(c) {
         var ej = ejemplos[c.id];
         return '<button type="button" class="campos-fila-campo" data-id="' + esc(c.id) + '"><span class="campos-fila-nombre">' + esc(c.nombre) +
-          (q ? ' <span class="suave pequeno">· ' + esc(c.grupo) + '</span>' : '') + '</span>' +
+          (q ? ' <span class="suave pequeno">· ' + esc(c.grupo) + (c.materia ? ' · ' + esc(c.materia) : '') + '</span>' : '') +
+          (c.que ? '<span class="campos-fila-que suave pequeno">' + esc(c.que) + '</span>' : '') + '</span>' +
           '<span class="campos-fila-ej suave pequeno">' + (ej ? '→ ' + esc(ej) : '<em>sin dato</em>') + '</span>' +
           '<span class="campos-etq' + (c.origen === 'Manual' ? ' etq-manual' : c.origen === 'Calculado' ? ' etq-calculado' : '') + '">' + esc(CamposLista.rutaCorta(c) || c.origen) + '</span></button>';
       }
+      /* «Del trámite» sin buscar: por materias, cada una con su rótulo. */
+      var porMaterias = !q && st.g === 'Del trámite' ? CamposMaterias.agrupar(buenos, materias) : null;
+      var buenosEnOrden = porMaterias ? porMaterias.reduce(function (t, m) { return t.concat(m.campos); }, []) : buenos;
+      var vacio = q ? 'Ningún campo con ese nombre.' : (st.g === CamposLista.GRUPO_DEL_TIPO ? 'Las plantillas de este tipo todavía no usan ningún campo.' : 'Este grupo no tiene campos.');
       var centro;
-      if (st.modo === 'manual') centro = '<div id="ce-manual"></div>';
-      else if (st.modo === 'calculado') centro = '<div id="ce-calculado"></div>';
+      if (st.modo === 'crear') centro = '<div id="ce-crear" class="campos-elegir-crear"></div>';
       else {
-        centro = (buenos.length ? buenos.map(fila).join('') : (otros.length ? '' : '<p class="suave" style="margin:6px">' + (q ? 'Ningún campo con ese nombre. Puedes crearlo abajo.' : 'Este grupo no tiene campos.') + '</p>')) +
+        centro = (st.g === CamposLista.GRUPO_DEL_TIPO && !q && tipo ? '<p class="suave pequeno" style="margin:2px 6px 6px">Los que ya usan las plantillas de ' + esc(tipo) + '</p>' : '') +
+          (q ? '<p class="suave pequeno" style="margin:2px 6px 6px">' + visibles.length + ' en todos los grupos (busca en el nombre y en «Qué es»)</p>' : '') +
+          (porMaterias ? porMaterias.map(function (m) { return '<h4 class="campos-materia">' + esc(m.nombre) + '</h4>' + m.campos.map(fila).join(''); }).join('')
+            : buenos.map(fila).join('')) +
+          (!buenos.length && !otros.length ? '<p class="suave" style="margin:6px" id="ce-vacio">' + vacio + '</p>' : '') +
           (otros.length ? (st.verOtros ? '<p class="suave pequeno" style="margin:10px 6px 2px">Son de otra clase de persona: en este tipo pueden salir vacíos.</p>' + otros.map(fila).join('')
-            : '<button type="button" class="boton" id="ce-ver-otros" style="margin-top:8px">Ver ' + otros.length + ' de otra clase de persona</button>') : '');
+            : '<button type="button" class="boton" id="ce-ver-otros" style="margin-top:8px">Ver ' + otros.length + ' de otra clase de persona</button>') : '') +
+          (puedeCrear ? '<button type="button" class="campos-crear-linea" id="ce-crear-linea"><span>+ Crear «' + esc(q) + '»</span><span class="suave pequeno">Un dato nuevo que se escribe en el asunto</span></button>' : '');
       }
       cuadro.innerHTML =
         '<div class="campos-elegir-cab"><div class="campos-elegir-titulo"><h3>Elegir un campo</h3>' + (tipo ? '<span class="suave pequeno">para ' + esc(tipo) + '</span>' : '') +
         '<button type="button" class="boton" id="ce-cerrar" style="margin-left:auto">Cerrar</button></div>' +
-        '<input type="search" id="ce-buscar" class="campo" placeholder="Buscar por campo, tabla o columna" aria-label="Buscar por campo, tabla o columna" autocomplete="off" value="' + esc(st.q) + '">' +
-        '<div class="campos-elegir-usados"><span class="suave pequeno">Los más usados en este tipo:</span> ' +
-        (usados.length ? usados.map(function (c) { return '<button type="button" class="campos-pastilla" data-id="' + esc(c.id) + '">' + esc(c.nombre) + '</button>'; }).join('') : '<span class="suave pequeno">todavía ninguno</span>') + '</div></div>' +
+        (st.modo === 'crear' ? '' : '<input type="search" id="ce-buscar" class="campo" placeholder="Busca por nombre o por lo que es, o escribe el nombre de un campo nuevo" aria-label="Buscar un campo, o escribir el nombre de uno nuevo" autocomplete="off" value="' + esc(st.q) + '">') + '</div>' +
+        (st.modo === 'crear' ? '<div class="campos-elegir-cuerpo campos-elegir-cuerpo-crear"><div class="campos-elegir-centro" id="ce-centro">' + centro + '</div></div>' :
         '<div class="campos-elegir-cuerpo"><div class="campos-elegir-grupos">' +
         CamposLista.GRUPOS.concat(hayLista ? [CamposLista.GRUPO_LISTA] : []).map(function (g) {
-          var n = lista.filter(function (c) { return c.grupo === g && CamposLista.sirveParaClase(c, categoria); }).length;
+          var de = g === CamposLista.GRUPO_DEL_TIPO ? delTipo : lista.filter(function (c) { return c.grupo === g; });
+          var n = de.filter(function (c) { return CamposLista.sirveParaClase(c, categoria); }).length;
           return '<button type="button" class="campos-grupo' + (!q && st.g === g && st.modo === 'lista' ? ' on' : '') + '" data-g="' + esc(g) + '"><span>' + esc(g) + '</span><span>' + n + '</span></button>';
-        }).join('') + '</div><div class="campos-elegir-centro" id="ce-centro">' + centro + '</div></div>' +
+        }).join('') + '</div><div class="campos-elegir-centro" id="ce-centro">' + centro + '</div></div>') +
         '<div class="campos-elegir-pie">' +
         (ctx.para && ctx.para.length > 1 ? '<span class="campos-elegir-para"><label class="suave pequeno" for="ce-para">Para</label> <select id="ce-para" class="campo">' +
           ctx.para.map(function (o) { return '<option value="' + esc(o.valor) + '"' + (o.valor === st.para ? ' selected' : '') + '>' + esc(o.texto) + '</option>'; }).join('') + '</select></span>' : '') +
         '<span class="suave pequeno">' + (persona ? 'Ejemplos con ' + esc(persona.nombre) : '') + '</span>' +
-        '<span><button type="button" class="boton" id="ce-nuevo-manual">+ Campo manual nuevo</button> <button type="button" class="boton" id="ce-nuevo-calculado">+ Crear a partir de otros</button></span></div>';
+        '<span class="suave pequeno" id="ce-pie-ajustes">Crear un campo a partir de otros: Ajustes › El centro › Campos</span></div>';
 
+      cuadro.querySelector('#ce-cerrar').onclick = cerrar;
+      var paraSel = cuadro.querySelector('#ce-para');
+      if (paraSel) paraSel.onchange = function () { st.para = paraSel.value; };
+      if (st.modo === 'crear') {
+        CamposCrearPasos.pintar(cuadro.querySelector('#ce-crear'), {
+          nombre: q,
+          textoCrear: textoCrear,
+          lista: function () { return lista; },
+          materias: function () { return materias; },
+          alElegir: elegir,
+          alCrear: function (p) { cerrar(); ctx.alElegir({ nombre: p.nombre, marca: CamposLista.marcaDeCampo(p.nombre), id: 'p:' + p.id, propioId: p.id }, st.para); },
+          alCancelar: function () { st.modo = 'lista'; pintar.yaEnfocado = false; pintar(); }
+        });
+        return;
+      }
       var b = cuadro.querySelector('#ce-buscar');
       b.oninput = function () { st.q = b.value; st.modo = 'lista'; st.sel = 0; pintar(); var n = cuadro.querySelector('#ce-buscar'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
-      var ordenVisible = buenos.concat(st.verOtros ? otros : []);
+      var ordenVisible = buenosEnOrden.concat(st.verOtros ? otros : []);
       var filas = cuadro.querySelectorAll('.campos-fila-campo');
       function marcar(i) {
         if (!ordenVisible.length) return;
@@ -111462,38 +111871,20 @@ var CamposElegir = (function () {
         if (filas[st.sel] && filas[st.sel].scrollIntoView) filas[st.sel].scrollIntoView({ block: 'nearest' });
       }
       marcar(st.sel < ordenVisible.length ? st.sel : 0);
+      function crear() { st.modo = 'crear'; pintar(); }
       b.onkeydown = function (ev) {
         if (ev.key === 'ArrowDown') { ev.preventDefault(); marcar(st.sel + 1); }
         else if (ev.key === 'ArrowUp') { ev.preventDefault(); marcar(st.sel - 1); }
-        else if (ev.key === 'Enter') { ev.preventDefault(); if (ordenVisible[st.sel]) elegir(ordenVisible[st.sel]); }
+        else if (ev.key === 'Enter') { ev.preventDefault(); if (ordenVisible[st.sel]) elegir(ordenVisible[st.sel]); else if (puedeCrear) crear(); }
       };
-      cuadro.querySelector('#ce-cerrar').onclick = cerrar;
-      var paraSel = cuadro.querySelector('#ce-para');
-      if (paraSel) paraSel.onchange = function () { st.para = paraSel.value; };
       Array.prototype.forEach.call(cuadro.querySelectorAll('[data-id]'), function (x) { x.onclick = function () { elegir(porId(x.getAttribute('data-id'))); }; });
       Array.prototype.forEach.call(cuadro.querySelectorAll('.campos-grupo'), function (x) { x.onclick = function () { st.g = x.getAttribute('data-g'); st.q = ''; st.modo = 'lista'; st.verOtros = false; st.sel = 0; pintar(); }; });
       var vo = cuadro.querySelector('#ce-ver-otros');
       if (vo) vo.onclick = function () { st.verOtros = true; pintar(); };
-      cuadro.querySelector('#ce-nuevo-manual').onclick = function () { st.modo = 'manual'; pintar(); };
-      cuadro.querySelector('#ce-nuevo-calculado').onclick = function () { st.modo = 'calculado'; pintar(); };
-      if (st.modo === 'manual') {
-        CamposManualNuevo.pintar(cuadro.querySelector('#ce-manual'), {
-          textoCrear: 'Crear e insertar',
-          existentes: function () { return lista; },
-          alCrear: function (p) { cerrar(); ctx.alElegir({ nombre: p.nombre, marca: CamposLista.marcaDeCampo(p.nombre), id: 'p:' + p.id, propioId: p.id }, st.para); },
-          alCancelar: function () { st.modo = 'lista'; pintar(); }
-        });
-      } else if (st.modo === 'calculado') {
-        /* Hasta la fila 529, el editor de siempre. */
-        CamposCalculadosEditor.abrir(cuadro.querySelector('#ce-calculado'), {
-          existente: null,
-          alGuardar: function (cal) { cerrar(); ctx.alElegir({ nombre: cal.nombre, marca: CamposLista.marcaDeCampo(cal.nombre), id: 'c:' + cal.id, calculadoId: cal.id }, st.para); },
-          alCancelar: function () { st.modo = 'lista'; pintar(); }
-        });
-      } else {
-        var enfocar = cuadro.querySelector('#ce-buscar');
-        if (enfocar && !pintar.yaEnfocado) { enfocar.focus(); pintar.yaEnfocado = true; }
-      }
+      var cl = cuadro.querySelector('#ce-crear-linea');
+      if (cl) cl.onclick = crear;
+      var enfocar = cuadro.querySelector('#ce-buscar');
+      if (enfocar && !pintar.yaEnfocado) { enfocar.focus(); pintar.yaEnfocado = true; }
     }
     pintar();
   }
@@ -111501,6 +111892,219 @@ var CamposElegir = (function () {
   return { abrir: abrir, cerrar: cerrar, categoriaDelTipo: categoriaDelTipo };
 })();
 window.CamposElegir = CamposElegir;
+
+;
+/* ---- js/campos-lista-detalle.js ---- */
+/* ============================================================
+   campos-lista-detalle.js — el panel de la derecha de Ajustes › El centro ›
+   Campos: el detalle de un campo (fila 528, docs/528-LISTA-DE-CAMPOS.md; sacado
+   de js/campos-lista-pantalla.js en la fila 838 para que el panel pueda ampliarse).
+
+   Arriba, el detalle de siempre: de dónde sale, el «Qué es», el ejemplo, cómo se
+   escribe en una plantilla, dónde se pide y dónde se usa, y «Quitar el campo».
+   Debajo, los bloques que otras piezas añaden con `alAnadir`:
+
+     CamposListaDetalle.alAnadir({ id, siempre, pintar(campo, caja, ctx) })
+
+   `pintar` recibe una caja vacía en la que escribir; `campo` es null cuando no hay
+   ninguno elegido (solo se llama entonces si el bloque lleva `siempre: true`).
+   `ctx`: { lista(), persona(), ficheros(), recargar(), elegir(id) }. Los bloques de la
+   fila 838 («Qué es», grupo y materia; «Materias de Del trámite») están en
+   js/campos-lista-editar.js y js/campos-materias-panel.js.
+   ============================================================ */
+var CamposListaDetalle = (function () {
+
+  var bloques = [];
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function ejemploHtml(v) { return v ? esc(v) : '<span class="suave">sin dato</span>'; }
+  function etiqueta(c) {
+    var extra = c.origen === 'Manual' ? ' etq-manual' : (c.origen === 'Calculado' ? ' etq-calculado' : '');
+    return '<span class="campos-etq' + extra + '">' + esc(c.origen) + '</span>';
+  }
+
+  function alAnadir(b) { if (b && b.id && !bloques.some(function (x) { return x.id === b.id; })) bloques.push(b); }
+
+  function pintarBloques(caja, campo, ctx) {
+    bloques.forEach(function (b) {
+      if (!campo && !b.siempre) return;
+      var c = document.createElement('div');
+      c.className = 'campos-bloque';
+      c.setAttribute('data-bloque', b.id);
+      caja.appendChild(c);
+      try { b.pintar(campo, c, ctx); } catch (e) { c.textContent = ''; U.accesorio('No he podido pintar una parte del detalle del campo', e); }
+    });
+  }
+
+  async function quitar(campo, ctx) {
+    if (!CamposLista.sePuedeQuitar(campo)) return;
+    var ok = await U.preguntar('Quitar el campo', '<p>' + esc('¿Quitar el campo «' + campo.nombre + '»? No se usa en ningún sitio.') + '</p>', 'Quitar');
+    if (!ok) return;
+    try {
+      if (campo.propioId) App.E.campos = await App.enFila('campos.json', function () { return Campos.guardarPropios(App.E.gestor, function (l) { return l.filter(function (x) { return x.id !== campo.propioId; }); }); });
+      else App.E.campos = await App.enFila('campos.json', function () { return Campos.guardarCalculados(App.E.gestor, function (l) { return l.filter(function (x) { return x.id !== campo.calculadoId; }); }); });
+      ctx.elegir('');
+      U.aviso('Campo quitado.', 'bueno');
+      await ctx.recargar();
+    } catch (e) { U.aviso('No he podido quitarlo: ' + U.mensajeDeError(e), 'malo'); }
+  }
+
+  /* `ejemplos`: los ejemplos ya calculados de la lista (para no calcular dos veces). */
+  async function pintar(caja, campo, ctx, ejemplos) {
+    if (!campo) {
+      caja.innerHTML = '<h3>Pulsa un campo de la lista</h3><p class="suave pequeno">Aquí verás de dónde sale, qué es, cuándo llegó el fichero y dónde se usa.</p>';
+      pintarBloques(caja, null, ctx);
+      return;
+    }
+    var persona = ctx.persona();
+    var ej = (ejemplos && ejemplos[campo.id] !== undefined) ? ejemplos[campo.id] : await CamposListaDatos.ejemplo(campo, persona);
+    var fecha = await CamposListaDatos.fechaDelFichero(campo, ctx.ficheros());
+    var clases = campo.clases.length ? 'vale para ' + campo.clases.map(function (x) { return CamposLista.CLASES_PERSONA[x] || x; }).join(', ') : 'vale para todos';
+    var h = '<h3>' + esc(campo.nombre) + '</h3><div>' + etiqueta(campo) + ' <span class="suave pequeno">Grupo ' + esc(campo.grupo) + (campo.materia ? ' · ' + esc(campo.materia) : '') + ' · ' + esc(clases) + '</span></div>' +
+      '<p><strong class="pequeno">Qué es</strong><br>' + (campo.que ? '<span id="cl-que">' + esc(campo.que) + '</span>' : '<span class="suave" id="cl-que">Todavía no lo dice.</span>') + '</p>' +
+      '<p class="campos-camino"><strong class="pequeno">De dónde sale</strong><br><span id="cl-camino">' + esc(CamposLista.camino(campo)) + '</span>' +
+      (fecha ? '<br><span class="suave pequeno" id="cl-fecha">' + esc(fecha) + '</span>' : '') + '</p>' +
+      '<p><strong class="pequeno">Ejemplo con ' + esc(persona ? persona.nombre : 'nadie') + '</strong><br>' + ejemploHtml(ej) + '</p>' +
+      '<p><strong class="pequeno">Se escribe así en una plantilla</strong><br><code>' + esc(campo.marca) + '</code></p>';
+    if (campo.propioId) {
+      h += '<p class="pequeno">Clase de dato: ' + esc(CamposClases.nombreDe(campo.clase)) + (campo.clase === 'lista' ? ' · ' + esc((campo.opciones || []).join(', ')) : '') + '</p>' +
+        '<div><strong class="pequeno">Dónde se pide</strong>' +
+        (campo.dondeSePide.length ? '<ul class="campos-usos" id="cl-donde-pide">' + (campo.dondeDetalle || []).map(function (d) {
+          var paso = d.donde === 'hito' && window.CamposDeHito ? CamposDeHito.pasosDeLaGuia(d.tipo).filter(function (x) { return x.id === d.hito; })[0] : null;
+          return '<li>' + esc(CamposLista.textoDonde(d, paso && paso.titulo)) + '</li>';   /* fila 530: lo que hace cada tipo */
+        }).join('') + '</ul>'
+          : '<p class="suave pequeno" id="cl-donde-pide">Se pide al usarlo, en la tarea que lo necesite.</p>') +
+        '<p class="suave pequeno">No se decide aquí: se decide en cada tipo de asunto.</p></div>';
+    }
+    h += '<div><strong class="pequeno">Se usa en</strong>' + (campo.usos.length ? '<ul class="campos-usos" id="cl-usos">' + campo.usos.map(function (u) { return '<li>' + esc(u) + '</li>'; }).join('') + '</ul>'
+      : '<p class="suave pequeno" id="cl-usos">Todavía no se usa.</p>') + '</div>';
+    if (campo.propioId || campo.calculadoId) {
+      h += CamposLista.sePuedeQuitar(campo) ? '<div><button type="button" class="boton boton-peligro" id="cl-quitar">Quitar el campo</button></div>'
+        : '<p class="suave pequeno" id="cl-no-quitar">No se puede quitar mientras se use.</p>';
+    }
+    caja.innerHTML = h;
+    var q = caja.querySelector('#cl-quitar');
+    if (q) q.onclick = function () { quitar(campo, ctx); };
+    pintarBloques(caja, campo, ctx);
+  }
+
+  return { pintar: pintar, alAnadir: alAnadir };
+})();
+window.CamposListaDetalle = CamposListaDetalle;
+
+;
+/* ---- js/campos-lista-editar.js ---- */
+/* ============================================================
+   campos-lista-editar.js — en el detalle de un campo de Ajustes › El centro ›
+   Campos: cambiar su «Qué es», su grupo («De qué trata») y su materia (fila 838,
+   docs/838-VENTANA-DE-ELEGIR-CAMPO.md). Es un bloque de `CamposListaDetalle`.
+
+   Solo los campos propios y los calculados se pueden cambiar: se guardan en
+   `campos.json`. Los que vienen en el código (huecos, Centro de datos, tablas)
+   llevan su «Qué es» en `CamposDelCodigo`, que rellena la fila 841.
+   ============================================================ */
+(function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+
+  function pintar(campo, caja, ctx) {
+    if (!campo.propioId && !campo.calculadoId) {
+      caja.innerHTML = '<p class="suave pequeno" id="ce-solo-lectura">Este campo viene del programa: su «Qué es», su grupo y su materia se ponen en orden aparte.</p>';
+      return;
+    }
+    var materias = CamposMaterias.de(App.E.campos);
+    if (campo.materia && materias.indexOf(campo.materia) === -1) materias = materias.concat([campo.materia]);
+    var grupos = CamposLista.GRUPOS_GUARDABLES;
+    caja.innerHTML = '<div class="campos-editar"><h4>Cambiar cómo se ve en la lista</h4>' +
+      '<label class="etiqueta" for="ced-que">Qué es</label>' +
+      '<input id="ced-que" class="campo" autocomplete="off" value="' + esc(campo.que) + '" placeholder="Una línea que diga qué es">' +
+      '<label class="etiqueta" for="ced-grupo">De qué trata</label>' +
+      '<select id="ced-grupo" class="campo">' + grupos.map(function (g) { return '<option' + (g === campo.grupo ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select>' +
+      '<div id="ced-materia-caja"' + (campo.grupo === 'Del trámite' ? '' : ' class="oculto"') + '><label class="etiqueta" for="ced-materia">Materia</label>' +
+      '<select id="ced-materia" class="campo"><option value="">Sin materia</option>' +
+      materias.map(function (m) { return '<option' + (m === campo.materia ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
+      '<div id="ced-error" class="aviso-ambar oculto" role="alert"></div>' +
+      '<div><button type="button" class="boton principal" id="ced-guardar">Guardar</button></div></div>';
+    function $(id) { return caja.querySelector('#' + id); }
+    $('ced-grupo').onchange = function () { $('ced-materia-caja').classList.toggle('oculto', $('ced-grupo').value !== 'Del trámite'); };
+    $('ced-guardar').onclick = async function () {
+      var que = $('ced-que').value.trim();
+      if (!que) { var e = $('ced-error'); e.textContent = CamposManualNuevo.QUE_FALTA; e.classList.remove('oculto'); return; }
+      var grupo = $('ced-grupo').value;
+      try {
+        App.E.campos = await App.enFila('campos.json', function () {
+          return CamposMaterias.cambiarCampo(App.E.gestor, campo, { que: que, grupo: grupo, materia: grupo === 'Del trámite' ? $('ced-materia').value : '' });
+        });
+      } catch (err) { U.aviso('No he podido guardarlo: ' + U.mensajeDeError(err), 'malo'); return; }
+      U.aviso('Campo «' + campo.nombre + '» cambiado.', 'bueno');
+      await ctx.recargar();
+    };
+  }
+
+  CamposListaDetalle.alAnadir({ id: 'editar', pintar: pintar });
+})();
+
+;
+/* ---- js/campos-materias-panel.js ---- */
+/* ============================================================
+   campos-materias-panel.js — «Materias de «Del trámite»» en el panel de la
+   derecha de Ajustes › El centro › Campos (fila 838,
+   docs/838-VENTANA-DE-ELEGIR-CAMPO.md). Es el único sitio donde se crean
+   materias: se crean, cambian de nombre y se quitan aquí mismo; una materia con
+   campos no se quita. Es un bloque de `CamposListaDetalle` que se ve siempre.
+   ============================================================ */
+(function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+
+  function pintar(campo, caja, ctx) {
+    var materias = CamposMaterias.de(App.E.campos);
+    var lista = ctx.lista();
+    caja.innerHTML = '<div class="campos-materias-panel"><h4>Materias de «Del trámite»</h4>' +
+      '<p class="suave pequeno">Los campos de «Del trámite» se reparten por materias en la ventana de elegir un campo.</p>' +
+      materias.map(function (m, i) {
+        var n = CamposMaterias.usos(lista, m).length;
+        return '<div class="campos-materia-fila" data-i="' + i + '"><input class="campo" aria-label="Nombre de la materia" value="' + esc(m) + '" autocomplete="off">' +
+          '<button type="button" class="boton" data-accion="renombrar">Cambiar nombre</button>' +
+          (n ? '<span class="suave pequeno">Tiene ' + n + (n === 1 ? ' campo' : ' campos') + ': no se puede quitar.</span>' : '<button type="button" class="boton boton-peligro" data-accion="quitar">Quitar</button>') + '</div>';
+      }).join('') +
+      '<div class="campos-materia-fila"><input class="campo" id="cm-nueva" aria-label="Materia nueva" placeholder="Materia nueva" autocomplete="off">' +
+      '<button type="button" class="boton" id="cm-anadir">+ Añadir materia</button></div>' +
+      '<div id="cm-error" class="aviso-ambar oculto" role="alert"></div></div>';
+
+    function error(t) { var e = caja.querySelector('#cm-error'); e.textContent = t || ''; e.classList.toggle('oculto', !t); }
+    async function guardar(nueva, renombre) {
+      try {
+        App.E.campos = await App.enFila('campos.json', function () { return CamposMaterias.guardar(App.E.gestor, nueva, renombre); });
+      } catch (e) { error('No he podido guardarlo: ' + U.mensajeDeError(e)); return; }
+      await ctx.recargar();
+    }
+    caja.querySelector('#cm-anadir').onclick = function () {
+      var n = caja.querySelector('#cm-nueva').value.trim();
+      var fallo = CamposMaterias.validar(n, materias);
+      if (fallo) { error(fallo); return; }
+      guardar(materias.concat([n]));
+    };
+    Array.prototype.forEach.call(caja.querySelectorAll('.campos-materia-fila[data-i]'), function (fila) {
+      var i = +fila.getAttribute('data-i');
+      var ren = fila.querySelector('[data-accion="renombrar"]');
+      ren.onclick = function () {
+        var n = fila.querySelector('input').value.trim();
+        if (n === materias[i]) return;
+        var fallo = CamposMaterias.validar(n, materias, materias[i]);
+        if (fallo) { error(fallo); return; }
+        var nueva = materias.slice(); nueva[i] = n;
+        guardar(nueva, { de: materias[i], a: n });
+      };
+      var q = fila.querySelector('[data-accion="quitar"]');
+      if (q) q.onclick = function () {
+        if (CamposMaterias.usos(lista, materias[i]).length) return;
+        guardar(materias.filter(function (m, k) { return k !== i; }));
+      };
+    });
+  }
+
+  CamposListaDetalle.alAnadir({ id: 'materias', siempre: true, pintar: pintar });
+})();
 
 ;
 /* ---- js/campos-lista-pantalla.js ---- */
@@ -111513,7 +112117,10 @@ window.CamposElegir = CamposElegir;
    columna), Ejemplo, Dónde se pide y En cuántos sitios se usa. A la
    derecha, al pulsar un campo: el camino entero, cuándo llegó el
    fichero, un ejemplo y dónde se usa. Filtros por grupo, origen o
-   tabla; el buscador mira campo, tabla y columna.
+   tabla; el buscador mira campo, «Qué es», materia, tabla y columna.
+   Fila 838: el detalle (js/campos-lista-detalle.js) deja cambiar el «Qué es»,
+   el grupo y la materia, y trae «Materias de Del trámite»; «+ Campo manual»
+   pasa por los pasos de js/campos-crear-pasos.js.
    ============================================================ */
 var CamposListaPantalla = (function () {
 
@@ -111555,14 +112162,14 @@ var CamposListaPantalla = (function () {
     raiz.innerHTML =
       '<div class="campos-lista-dos"><div class="campos-lista-izq">' +
       '<div class="campos-lista-barra">' +
-      '<input type="search" id="cl-buscar" class="campo" placeholder="Buscar por campo, tabla o columna" aria-label="Buscar un campo" autocomplete="off" value="' + esc(estado.q) + '">' +
+      '<input type="search" id="cl-buscar" class="campo" placeholder="Buscar por campo, qué es, tabla o columna" aria-label="Buscar un campo" autocomplete="off" value="' + esc(estado.q) + '">' +
       '<select id="cl-origen" class="campo" aria-label="De dónde sale"><option value="">De cualquier origen</option>' +
       '<optgroup label="Origen">' + origenes.map(function (o) { return '<option' + (o === estado.origen ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</optgroup>' +
       '<optgroup label="Tabla">' + tablas.map(function (o) { return '<option' + (o === estado.origen ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</optgroup></select>' +
       '<button type="button" class="boton" id="cl-nuevo-manual">+ Campo manual</button>' +
       '<button type="button" class="boton principal" id="cl-nuevo-calculado">+ Crear a partir de otros</button></div>' +
       '<div class="campos-lista-grupos"><button type="button" class="campos-pastilla' + (estado.grupo ? '' : ' on') + '" data-g="">Todos (' + estado.lista.length + ')</button>' +
-      CamposLista.GRUPOS.map(function (g) {
+      CamposLista.GRUPOS_GUARDABLES.map(function (g) {
         var n = estado.lista.filter(function (c) { return c.grupo === g; }).length;
         return '<button type="button" class="campos-pastilla' + (estado.grupo === g ? ' on' : '') + '" data-g="' + esc(g) + '">' + esc(g) + ' (' + n + ')</button>';
       }).join('') + '</div>' +
@@ -111580,63 +112187,34 @@ var CamposListaPantalla = (function () {
     await pintarDetalle(ejemplos);
   }
 
+  /* El panel de la derecha: el detalle y sus bloques viven en js/campos-lista-detalle.js (fila 838). */
+  function contexto() {
+    return {
+      lista: function () { return estado.lista; },
+      persona: function () { return estado.personas[estado.persona]; },
+      ficheros: function () { return estado.ficheros; },
+      recargar: recargar,
+      elegir: function (id) { estado.sel = id; }
+    };
+  }
+
   async function pintarDetalle(ejemplos) {
     var c = $('cl-detalle');
     if (!c) return;
     if (estado.nuevo) {
-      CamposManualNuevo.pintar(c, {
-        existentes: function () { return estado.lista; },
+      /* Fila 838: los mismos pasos que en la ventana de elegir un campo (palabra genérica, parecidos, formulario). */
+      CamposCrearPasos.pintar(c, {
+        lista: function () { return estado.lista; },
+        materias: function () { return CamposMaterias.de(App.E.campos); },
+        textoCrear: 'Crear el campo',
+        alElegir: function (campo) { estado.nuevo = false; estado.sel = campo.id; pintar(); },
         alCrear: function (p) { estado.nuevo = false; estado.sel = 'p:' + p.id; recargar(); },
         alCancelar: function () { estado.nuevo = false; pintarDetalle(ejemplos); }
       });
       return;
     }
     var campo = estado.lista.filter(function (x) { return x.id === estado.sel; })[0];
-    if (!campo) {
-      c.innerHTML = '<h3>Pulsa un campo de la lista</h3><p class="suave pequeno">Aquí verás de dónde sale, cuándo llegó el fichero y dónde se usa.</p>';
-      return;
-    }
-    var persona = estado.personas[estado.persona];
-    var ej = (ejemplos && ejemplos[campo.id] !== undefined) ? ejemplos[campo.id] : await CamposListaDatos.ejemplo(campo, persona);
-    var fecha = await CamposListaDatos.fechaDelFichero(campo, estado.ficheros);
-    var clases = campo.clases.length ? 'vale para ' + campo.clases.map(function (x) { return CamposLista.CLASES_PERSONA[x] || x; }).join(', ') : 'vale para todos';
-    var h = '<h3>' + esc(campo.nombre) + '</h3><div>' + etiqueta(campo) + ' <span class="suave pequeno">Grupo ' + esc(campo.grupo) + ' · ' + esc(clases) + '</span></div>' +
-      '<p class="campos-camino"><strong class="pequeno">De dónde sale</strong><br><span id="cl-camino">' + esc(CamposLista.camino(campo)) + '</span>' +
-      (fecha ? '<br><span class="suave pequeno" id="cl-fecha">' + esc(fecha) + '</span>' : '') + '</p>' +
-      '<p><strong class="pequeno">Ejemplo con ' + esc(persona ? persona.nombre : 'nadie') + '</strong><br>' + ejemploHtml(ej) + '</p>' +
-      '<p><strong class="pequeno">Se escribe así en una plantilla</strong><br><code>' + esc(campo.marca) + '</code></p>';
-    if (campo.propioId) {
-      h += '<p class="pequeno">Clase de dato: ' + esc(CamposClases.nombreDe(campo.clase)) + (campo.clase === 'lista' ? ' · ' + esc((campo.opciones || []).join(', ')) : '') + '</p>' +
-        '<div><strong class="pequeno">Dónde se pide</strong>' +
-        (campo.dondeSePide.length ? '<ul class="campos-usos" id="cl-donde-pide">' + (campo.dondeDetalle || []).map(function (d) {
-          var paso = d.donde === 'hito' && window.CamposDeHito ? CamposDeHito.pasosDeLaGuia(d.tipo).filter(function (x) { return x.id === d.hito; })[0] : null;
-          return '<li>' + esc(CamposLista.textoDonde(d, paso && paso.titulo)) + '</li>';   /* fila 530: lo que hace cada tipo */
-        }).join('') + '</ul>'
-          : '<p class="suave pequeno" id="cl-donde-pide">Se pide al usarlo, en la tarea que lo necesite.</p>') +
-        '<p class="suave pequeno">No se decide aquí: se decide en cada tipo de asunto.</p></div>';
-    }
-    h += '<div><strong class="pequeno">Se usa en</strong>' + (campo.usos.length ? '<ul class="campos-usos" id="cl-usos">' + campo.usos.map(function (u) { return '<li>' + esc(u) + '</li>'; }).join('') + '</ul>'
-      : '<p class="suave pequeno" id="cl-usos">Todavía no se usa.</p>') + '</div>';
-    if (campo.propioId || campo.calculadoId) {
-      h += CamposLista.sePuedeQuitar(campo) ? '<div><button type="button" class="boton boton-peligro" id="cl-quitar">Quitar el campo</button></div>'
-        : '<p class="suave pequeno" id="cl-no-quitar">No se puede quitar mientras se use.</p>';
-    }
-    c.innerHTML = h;
-    var q = $('cl-quitar');
-    if (q) q.onclick = function () { quitar(campo); };
-  }
-
-  async function quitar(campo) {
-    if (!CamposLista.sePuedeQuitar(campo)) return;
-    var ok = await U.preguntar('Quitar el campo', '<p>' + esc('¿Quitar el campo «' + campo.nombre + '»? No se usa en ningún sitio.') + '</p>', 'Quitar');
-    if (!ok) return;
-    try {
-      if (campo.propioId) App.E.campos = await Campos.guardarPropios(App.E.gestor, function (l) { return l.filter(function (x) { return x.id !== campo.propioId; }); });
-      else App.E.campos = await Campos.guardarCalculados(App.E.gestor, function (l) { return l.filter(function (x) { return x.id !== campo.calculadoId; }); });
-      estado.sel = '';
-      U.aviso('Campo quitado.', 'bueno');
-      await recargar();
-    } catch (e) { U.aviso('No he podido quitarlo: ' + U.mensajeDeError(e), 'malo'); }
+    await CamposListaDetalle.pintar(c, campo, contexto(), ejemplos);
   }
 
   function ligar() {
@@ -113048,7 +113626,7 @@ var DatosDePlantilla = (function () {
   }
 
   return { marcasDe: marcasDe, datosDeTexto: datosDeTexto, datosDeTextos: datosDeTextos, datosDeLaPlantilla: datosDeLaPlantilla,
-    textoDeXml: textoDeXml, olvidar: olvidar };
+    textoDeXml: textoDeXml, textoDeWord: textoDeWord, olvidar: olvidar };
 })();
 window.DatosDePlantilla = DatosDePlantilla;
 
