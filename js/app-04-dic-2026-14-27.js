@@ -19053,6 +19053,18 @@ $('btn-archivo').onclick = function () {
   App.pedirCarpeta('archivo', 'gestor-archivo', 'estado-archivo');
 };
 
+/* Fila 857 (docs/857-BOTON-REFRESCAR.md): leer de _GESTOR los datos del centro. Lo usan «Entrar» y «Refrescar» (js/refrescar.js). */
+App.cargarDatosDelCentro = async function () {
+  await App.cargarTipos();
+  await App.cargarTiposDocumento();
+  if (window.TiposDocumentoCortos) await TiposDocumentoCortos.cargar();   /* fila 239 */
+  if (window.RecorridoTipo) await RecorridoTipo.cargar();   /* fila 698 */
+  await App.cargarCampos();
+  if (window.Grupos) await Grupos.cargar();
+  await App.cargarRegistro();
+  if (window.InicioColumnas) await InicioColumnas.cargar();   /* fila 368: el orden de columnas de esta persona, antes del primer pintado */
+};
+
 $('btn-entrar').onclick = async function () {
   var M = window.Medidas ? Medidas.tiempo : function () { return function () {}; };   /* fila 332: cuánto tarda entrar */
   var paso = function (t) { if (window.EntrarPasos) EntrarPasos.paso(t); };   /* fila 740: dice en qué se ha quedado */
@@ -19132,14 +19144,7 @@ $('btn-entrar').onclick = async function () {
 
     var finCargar = M('entrar.cargar');
     paso('Leyendo los datos del centro…');
-    await App.cargarTipos();
-    await App.cargarTiposDocumento();
-    if (window.TiposDocumentoCortos) await TiposDocumentoCortos.cargar();   /* fila 239 */
-    if (window.RecorridoTipo) await RecorridoTipo.cargar();   /* fila 698 */
-    await App.cargarCampos();
-    if (window.Grupos) await Grupos.cargar();
-    await App.cargarRegistro();
-    if (window.InicioColumnas) await InicioColumnas.cargar();   /* fila 368: el orden de columnas de esta persona, antes del primer pintado */
+    await App.cargarDatosDelCentro();
     finCargar();
 
     Documentos.configurar({
@@ -20242,7 +20247,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '04-dic-2026 · 12:53';
+App.VERSION = '04-dic-2026 · 14:27';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20395,6 +20400,7 @@ App.VERSION = '04-dic-2026 · 12:53';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '857', fecha: '2026-12-04', texto: 'Nuevo botón «Refrescar» al final del menú de la izquierda: vuelve a leer los datos y repinta la pantalla en la que estás, sin salir de la aplicación y sin perder lo que estás escribiendo.' },
   { id: '856', fecha: '2026-12-04', texto: 'La aplicación abre mucho más deprisa. Mientras abre, la pantalla de entrada dice «Abriendo el Gestor…» (o «Hay una versión nueva: poniéndola…») y «Entrar» no se puede pulsar hasta que esté lista.' },
   { id: '805', fecha: '2026-12-03', texto: 'El horario de atención al público y el horario lectivo se escriben una sola vez, en el Centro de datos, y salen solos en el aviso de recogida del título y en la matrícula con horario, sin preguntarlos. En Ajustes › El centro los verás con «Se cambia en el Centro de datos».' },
   { id: '804', fecha: '2026-11-29', texto: 'Al abrir un documento de un asunto, la vista pasa a tres columnas: las tareas a la izquierda, el documento en el centro y los datos a la derecha, para leerlos a la vez. «← Carpeta» es ahora «Cerrar el documento»; «Solo el documento» lo deja a todo el ancho. En pantalla estrecha, las tareas (y los datos) se pliegan en una tira que se abre al pulsarla.' },
@@ -137407,6 +137413,98 @@ window.EntrarPasos = EntrarPasos;
 
   window.PasarADireccionNueva = { repasar: repasar };
 })();
+
+;
+/* ---- js/refrescar.js ---- */
+/* ============================================================
+   refrescar.js — el botón «Refrescar» (fila 857, docs/857-BOTON-REFRESCAR.md).
+
+   Al final del menú de la izquierda, encima de la línea de la sesión. Vuelve a leer de las
+   carpetas los datos del centro y los asuntos, y repinta la pantalla que se está viendo, sin
+   pasar por la pantalla de entrar, sin recargar la página y sin perder lo escrito
+   (U.conservandoLoEscrito). No escribe nada en las carpetas. Con un guardado en marcha,
+   espera a que termine. Si falla, un aviso en rojo y lo que se veía se queda como estaba.
+   No pone la versión nueva de la aplicación.
+   ============================================================ */
+(function () {
+  'use strict';
+  var pie = document.querySelector('.lateral-pie');
+  var usuario = document.getElementById('usuario-pie');
+  if (!pie || !usuario) return;
+
+  var boton = document.createElement('button');
+  boton.type = 'button';
+  boton.id = 'btn-refrescar';
+  boton.className = 'refrescar-boton';
+  boton.title = 'Vuelve a leer los datos y repinta esta pantalla, sin salir de la aplicación';
+  boton.innerHTML = '<span class="refrescar-flecha" aria-hidden="true">↻</span><span class="refrescar-texto">Refrescar</span>';
+  pie.insertBefore(boton, usuario);
+
+  function texto(t) { boton.querySelector('.refrescar-texto').textContent = t; }
+  function esperar(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+
+  /* Un guardado en marcha se espera (hasta 30 s): leer a medias un fichero que se está escribiendo da lecturas falsas. */
+  async function esperarGuardados() {
+    var limite = Date.now() + 30000;
+    while (window.ColaGuardado && ColaGuardado.hayGuardado() && Date.now() < limite) await esperar(100);
+  }
+
+  /* La ficha abierta se rehace con el asunto recién leído (el de antes ya no es el de la lista). */
+  function repintarFicha() {
+    var N = window.FichaNucleo;
+    if (!N || !N.actual) return;
+    if (N.modoActual === 'abierto') {
+      var nuevo = (App.E.listaAbiertos || []).filter(function (a) { return a.nombre === N.actual.nombre; })[0];
+      if (nuevo) N.actual = nuevo;
+    } else {
+      N.actual.ficha = App.E.registro.asuntos[N.actual.nombre] || N.actual.ficha;
+    }
+    if (N.pintar) N.pintar();
+  }
+
+  async function repintarLaPantalla() {
+    var cual = window.Navegacion ? Navegacion.pantallaVisible() : '';
+    var raiz = document.getElementById('pantalla-' + cual);
+    var hacer = null;
+    if (cual === 'asunto') hacer = repintarFicha;
+    else if (cual === 'archivo') hacer = function () { return App.verArchivo && App.verArchivo(); };
+    else if (cual === 'personas') hacer = function () { return App.pintarPersonas && App.pintarPersonas(); };
+    else if (cual === 'herramientas') hacer = function () { return App.pintarHerramientas && App.pintarHerramientas(); };
+    else if (cual === 'ajustes') hacer = function () {
+      var p = App.pintarAjustes && App.pintarAjustes();
+      if (App.avisarALosModulos) App.avisarALosModulos();
+      return p;
+    };
+    /* Inicio ya se repinta con App.verAbiertos; «Nuevo asunto» y las demás no se tocan (no se pierde lo que se está rellenando). */
+    if (!hacer) return;
+    await U.conservandoLoEscrito(raiz, hacer);
+  }
+
+  var enMarcha = false;
+  boton.onclick = async function () {
+    if (enMarcha || !window.App || !App.E || !App.E.abiertos) return;
+    enMarcha = true;
+    boton.disabled = true;
+    boton.classList.add('refrescando');
+    texto('Refrescando…');
+    var fin = window.Medidas ? Medidas.tiempo('refrescar') : function () {};
+    try {
+      await esperarGuardados();
+      await App.cargarDatosDelCentro();
+      await App.verAbiertos();
+      await repintarLaPantalla();
+      U.aviso('Refrescado', 'bueno');
+    } catch (e) {
+      U.aviso('No he podido refrescar: ' + U.mensajeDeError(e), 'malo');
+    } finally {
+      fin();
+      enMarcha = false;
+      boton.disabled = false;
+      boton.classList.remove('refrescando');
+      texto('Refrescar');
+    }
+  };
+}());
 
 ;
 /* ---- js/abriendo-fin.js ---- */
