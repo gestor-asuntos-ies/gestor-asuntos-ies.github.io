@@ -20292,7 +20292,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '04-dic-2026 · 23:14';
+App.VERSION = '04-dic-2026 · 23:25';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20446,6 +20446,7 @@ App.VERSION = '04-dic-2026 · 23:14';
    ============================================================ */
 window.NOVEDADES = [
   { id: '838', fecha: '2026-12-04', texto: 'La ventana de elegir un campo es más clara: se abre por «De este tipo» (los campos que ya usan las plantillas del tipo), tiene los grupos Persona, Tutores, Asunto, Documento, Fechas, Centro, Firmantes y «Del trámite» (repartido por materias), y cada campo dice qué es. El buscador también busca en lo que es cada campo. Si lo que escribes no existe, «+ Crear» te avisa de los campos parecidos antes de crearlo y te pide siempre «Qué es». En Ajustes › El centro › Campos puedes cambiar el «Qué es», el grupo y la materia de cada campo, y crear, renombrar y quitar materias.' },
+  { id: '826', fecha: '2026-12-04', texto: 'Cuando Dirección firma y la Ventanilla Electrónica lo envía, los dos PDF que bajas (la comunicación y el documento, con el mismo número de registro de salida) se colocan solos: el documento queda como enviado y registrado, y la comunicación se guarda en el asunto, con «Ver la comunicación» junto a «Enviado» y su línea en el Registro. Si se ha equivocado de cuál es cuál, «Es el documento, no la comunicación» los cambia de sitio. En «Por clasificar», un PDF con ese registro dice «Es de» su asunto, «por el registro».' },
   { id: '811', fecha: '2026-12-04', texto: 'Los correos y los documentos de «Por clasificar» proponen el asunto igual: si el número de un asunto (A26-…) sale en el asunto del correo, en su texto o en el documento, la tarjeta dice «Es de» y ese asunto, con «por el número»; una respuesta a un correo nuestro, igual. Si no, y la persona está reconocida, la tarjeta del correo también enseña hasta tres líneas «Podría ir en» con el asunto abierto de esa persona (primero el del mismo tipo), el porqué en gris y «Guardar aquí». Nunca se guarda nada sin pulsar.' },
   { id: '810', fecha: '2026-12-04', texto: 'La app avisa si llega una factura que ya tenemos: mismo proveedor, mismo número y mismo año. En «Por clasificar» y en los correos de la bandeja, la tarjeta dice en rojo «Factura repetida: la F-118 de … ya está en A26-…», y el número del asunto abre ese asunto. Al guardar un documento de tipo FACTURA, el cuadro del nombre tiene la casilla «Nº de factura» (rellena con lo que lee del PDF) con el mismo aviso debajo; se puede guardar igual. En un asunto de compra, el número pasa solo al «Nº» de «Pedido y factura» si estaba vacío, y escribir ahí un número de otra factura guardada también avisa.' },
   { id: '857', fecha: '2026-12-04', texto: 'Nuevo botón «Refrescar» al final del menú de la izquierda: vuelve a leer los datos y repinta la pantalla en la que estás, sin salir de la aplicación y sin perder lo que estás escribiendo.' },
@@ -42703,7 +42704,7 @@ var ContextoDocumentos = (function () {
    (fila 811, docs/811-RECONOCER-EL-ASUNTO.md).
 
    Una sola pieza que ordena las propuestas para los dos sitios (la bandeja de correos y «Por clasificar»), con el mismo orden:
-     1. el número de un asunto (A26-0588) → «Es de» (`esDe`, «por el número»);
+     1. el número de un asunto (A26-0588) → «Es de» (`esDe`, «por el número»); justo detrás, el registro de salida de un documento ya registrado del asunto («por el registro», fila 826);
      2. solo en correos, la respuesta a un correo nuestro → «Es de» («responde a nuestro correo»);
      3. un asunto abierto del mismo tercero y del mismo tipo que propone la app → «Podría ir en»;
      4. un asunto del mismo tercero, de otro tipo → «Podría ir en», con «otro tipo»;
@@ -42750,6 +42751,7 @@ window.PropuestaDeAsunto = (function () {
   function ordenar(datos, abiertos, archivados) {
     datos = datos || {};
     if (datos.porNumero) return { esDe: { nombre: datos.porNumero.nombre, ficha: datos.porNumero.ficha || {}, por: 'por el número' }, podria: [] };
+    if (datos.porRegistro) return { esDe: { nombre: datos.porRegistro.nombre, ficha: datos.porRegistro.ficha || {}, por: 'por el registro' }, podria: [] };   /* fila 826 */
     if (datos.respuesta) return { esDe: { nombre: datos.respuesta.nombre, ficha: datos.respuesta.ficha || {}, por: 'responde a nuestro correo' }, podria: [] };
 
     var tercero = datos.tercero, tipo = datos.tipo || '';
@@ -43002,6 +43004,8 @@ window.SugerenciasAsuntoExistente = (function () {
   var resultados = {};
   /* Fila 760: nombre del fichero -> el asunto cuyo número lleva el texto del PDF. */
   var porNumero = {};
+  /* Fila 826: nombre del fichero -> el asunto que tiene un documento con el registro de salida de su sello (la comunicación de la Ventanilla). */
+  var porRegistro = {};
   var enCola = {};
   var cola = [];
   var procesando = false;
@@ -43199,9 +43203,12 @@ window.SugerenciasAsuntoExistente = (function () {
     lineasDe(nombre).forEach(function (grupo) { rellenarLinea(grupo, s, propuesta); });
     /* Fila 760: ya leído, el asunto del número del texto sale en la tarjeta (después de rellenar la línea, que toca los botones). */
     var delNumero = s && window.SueltoConNumero && (porNumero[nombre] || SueltoConNumero.delNombre(nombre));
-    if (delNumero) {
+    var delRegistro = s && !delNumero && window.SueltoConNumero && porRegistro[nombre];   /* fila 826 */
+    if (delNumero || delRegistro) {
       Array.prototype.forEach.call(document.querySelectorAll('.tarjeta-suelto'), function (t) {
-        if (t.dataset.suelto === nombre) SueltoConNumero.aplicar(t, s, delNumero);
+        if (t.dataset.suelto !== nombre) return;
+        if (delNumero) SueltoConNumero.aplicar(t, s, delNumero);
+        else SueltoConNumero.aplicar(t, s, delRegistro, { por: 'por el registro', guardar: function () { return VentanillaComunicacion.guardarSuelto(s, delRegistro); } });
       });
     }
   }
@@ -43216,6 +43223,10 @@ window.SugerenciasAsuntoExistente = (function () {
         /* Fila 760: con el número de un asunto en el texto, manda el número (sin sugerencias por tercero). */
         var delTexto = texto && window.Bandeja && Bandeja.asuntoPorNumeroEnElTexto(texto);
         if (delTexto) porNumero[nombre] = delTexto;
+        else if (window.VentanillaComunicacion) {   /* fila 826: sin número de asunto, el registro de salida de un documento ya registrado */
+          var delRegistro = VentanillaComunicacion.asuntoDelRegistro(await RegistroLector.leerSello(fichero));
+          if (delRegistro) porRegistro[nombre] = delRegistro;
+        }
         if (texto) {
           var ctx = await contexto();
           var analisis = LectorDocumentos.analizar(texto, ctx);
@@ -43232,7 +43243,7 @@ window.SugerenciasAsuntoExistente = (function () {
          Mismo "mejor esfuerzo" que el análisis de arriba: si falla,
          la propuesta se queda sin sugerencias, no se rompe nada. */
       if (propuesta && propuesta.tercero && window.SugerenciasAsuntoExistente &&
-          !porNumero[nombre] && !(window.SueltoConNumero && SueltoConNumero.delNombre(nombre))) {
+          !porNumero[nombre] && !porRegistro[nombre] && !(window.SueltoConNumero && SueltoConNumero.delNombre(nombre))) {
         try {
           propuesta.sugerencias = await SugerenciasAsuntoExistente.calcular(propuesta);
         } catch (e) {
@@ -43318,6 +43329,7 @@ window.SugerenciasAsuntoExistente = (function () {
      había nada que proponer. */
   window.LectorDeSueltos = {
     asuntoPorNumero: function (nombre) { return porNumero[nombre] || null; },   /* fila 760 */
+    asuntoPorRegistro: function (nombre) { return porRegistro[nombre] || null; },   /* fila 826 */
     resultadoDe: function (nombre) {
       return resultados.hasOwnProperty(nombre) ? resultados[nombre] : undefined;
     }
@@ -43366,7 +43378,9 @@ window.SugerenciasAsuntoExistente = (function () {
   }
 
   /* Pone en la tarjeta `div` la propuesta del asunto `asunto` ({nombre, ficha}). Se puede llamar más de una vez. */
-  function aplicar(div, s, asunto) {
+  /* Fila 826: `opciones.por` cambia el porqué («por el registro») y `opciones.guardar` lo que hace «Guardar en ese asunto». */
+  function aplicar(div, s, asunto, opciones) {
+    opciones = opciones || {};
     var texto = div && div.querySelector('.tarjeta-texto');
     var acciones = div && div.querySelector('.acciones');
     if (!texto || !acciones || !asunto) return;
@@ -43379,7 +43393,7 @@ window.SugerenciasAsuntoExistente = (function () {
     linea.className = 'tarjeta-pie propuesta-numero';
     linea.innerHTML = '<span class="marca-tipo">Es de</span>' + U.escapar(asunto.nombre) +
       (cerrado ? '  ·  <strong>asunto cerrado</strong>' : '') +
-      '<span class="suave porque-propuesta">  ·  por el número</span>';   /* fila 811: el porqué */
+      '<span class="suave porque-propuesta">  ·  ' + (opciones.por || 'por el número') + '</span>';   /* fila 811: el porqué */
     var pie = texto.querySelector('.tarjeta-pie');
     if (pie && pie.nextSibling) texto.insertBefore(linea, pie.nextSibling); else texto.appendChild(linea);
 
@@ -43388,7 +43402,7 @@ window.SugerenciasAsuntoExistente = (function () {
     var nuevos = cerrado
       ? [boton('Reabrir y guardar aquí', true, 'numero-reabrir', function () { return App.meterSueltoEnAsuntoElegido(s, elegido(), undefined, 'reabrir'); }),
          boton('Guardar sin reabrir', false, 'numero-guardar', function () { return App.meterSueltoEnAsuntoElegido(s, elegido(), undefined, 'guardar'); })]
-      : [boton('Guardar en ese asunto', true, 'numero-guardar', function () { return App.meterSueltoEnAsuntoElegido(s, elegido()); })];
+      : [boton('Guardar en ese asunto', true, 'numero-guardar', function () { return opciones.guardar ? opciones.guardar() : App.meterSueltoEnAsuntoElegido(s, elegido()); })];
     nuevos.forEach(function (b) { acciones.insertBefore(b, primero); });
 
     var crear = acciones.querySelector('[data-accion-suelto="crear"]');
@@ -43401,6 +43415,10 @@ window.SugerenciasAsuntoExistente = (function () {
       var asunto = delNombre(s.nombre);
       if (!asunto && window.LectorDeSueltos && LectorDeSueltos.asuntoPorNumero) asunto = LectorDeSueltos.asuntoPorNumero(s.nombre);
       if (asunto) aplicar(div, s, asunto);
+      else if (window.LectorDeSueltos && LectorDeSueltos.asuntoPorRegistro && LectorDeSueltos.asuntoPorRegistro(s.nombre)) {   /* fila 826 */
+        var porReg = LectorDeSueltos.asuntoPorRegistro(s.nombre);
+        aplicar(div, s, porReg, { por: 'por el registro', guardar: function () { return VentanillaComunicacion.guardarSuelto(s, porReg); } });
+      }
       return div;
     };
   });
@@ -49478,6 +49496,9 @@ window.RepartirFicheros = RepartirFicheros;
     try { detectados = await RegistroSellado.detectar(a); }
     catch (e) { detectados = []; }
     if (N.actual !== a) return;   /* se ha cambiado de ficha mientras se leía */
+    /* Fila 826: lo que devuelve la Ventanilla (la comunicación y el documento con el mismo registro de salida) se coloca solo. */
+    if (window.VentanillaComunicacion) detectados = await VentanillaComunicacion.alDetectar(a, detectados);
+    if (N.actual !== a) return;
     /* Fila 285: con un hito esperando su PDF sellado, se coloca solo sin preguntar (si no hay dudas). */
     if (window.HacerEsteHitoSello) detectados = await HacerEsteHitoSello.alDetectar(a, detectados);
     if (N.actual !== a) return;
@@ -97481,7 +97502,7 @@ window.DocumentoATarea = (function () {
   function sinTarea(hitos, nombre) {
     var cuelga = false;
     if (!window.TareasConDocumento) return false;
-    if (/^\d{6} (CORREO|HILO)(\s|\.)/.test(String(nombre || ''))) return false;   /* fila 661: el PDF del correo y el del hilo no cuelgan de ninguna tarea */
+    if (/^\d{6} (CORREO|HILO|COMUNICACION VENTANILLA)(\s|\.)/.test(String(nombre || ''))) return false;   /* fila 661: el PDF del correo y el del hilo no cuelgan de ninguna tarea */
     TareasConDocumento.recorrer(hitos, function (h) {
       var m = h.guionDocumento || {};
       Object.keys(m).forEach(function (id) {
@@ -98250,6 +98271,251 @@ window.TareaCogerDeBandeja = (function () {
 })();
 
 ;
+/* ---- js/ventanilla-comunicacion.js ---- */
+/* ============================================================
+   ventanilla-comunicacion.js — lo que devuelve la Ventanilla Electrónica (fila 826, docs/826-COMUNICACION-DE-LA-VENTANILLA.md).
+
+   Al firmar Dirección, la Ventanilla envía y registra de salida, y Administración descarga dos PDF con el mismo número de registro:
+   la comunicación («es el correo») y el documento («el adjunto»). Esta pieza los reconoce como del mismo envío por el sello de registro
+   de salida, coloca cada uno en su sitio sin preguntar y deja la comunicación en el Registro del asunto, sin atarla a ninguna tarea.
+
+   - `emparejar(pdfs, ficha, candidatos)` es la parte pura. `pdfs`: [{nombre, sello, texto, paginas}] (los PDF con sello de la carpeta);
+     `candidatos`: [{numero, nombre, texto}] (documentos de la aplicación aún sin registro de salida). Devuelve
+     [{documento: pdf|null, original, comunicacion: pdf, numeroDoc}]: `documento` es null si el documento ya estaba registrado.
+   - `alDetectar(a, detectados)`: lo que llama la ficha (js/ficha-sellos.js) antes de preguntar «¿De qué documento es el registro?».
+   - `asuntoDelRegistro(sello)` y `guardarSuelto(s, asunto)`: «Por clasificar» (js/documentos-sueltos-numero.js).
+   - `cambiar(asuntoNombre, numeroDoc)`: «Es el documento, no la comunicación»: los dos ficheros se cambian de sitio, sin borrar ninguno.
+   Nunca se guarda nada que no sea un PDF con sello de salida cuyo registro ya tiene un documento del asunto, o dos PDF con el mismo sello.
+   ============================================================ */
+window.VentanillaComunicacion = (function () {
+
+  var RX = /^\d{6} COMUNICACION VENTANILLA(\s|\.)/;
+
+  function esComunicacion(nombre) { return RX.test(String(nombre || '')); }
+
+  function codigoDe(s) { return Nombres.codigoRegistro({ ano: s.anio, sentido: s.tipo, modo: s.serie, numero: s.numero }); }
+
+  /* Los códigos de salida de un sello (un PDF puede traer varios: `sello.todos`). */
+  function salidas(sello) {
+    var todos = sello && sello.todos && sello.todos.length ? sello.todos : (sello ? [sello] : []);
+    return todos.filter(function (x) { return x && x.tipo === 'S'; }).map(codigoDe).filter(Boolean);
+  }
+
+  /* Cuánto se parecen dos textos: palabras de cuatro letras o más en común sobre las del más corto (0 si falta alguno). */
+  function parecido(a, b) {
+    var pal = function (t) {
+      var r = {};
+      U.normalizar(String(t || '')).split(/[^a-z0-9ñ]+/).forEach(function (p) { if (p.length >= 4) r[p] = true; });
+      return r;
+    };
+    var x = pal(a), y = pal(b), nx = Object.keys(x).length, ny = Object.keys(y).length;
+    if (!nx || !ny) return 0;
+    var comunes = Object.keys(x).filter(function (p) { return y[p]; }).length;
+    return comunes / Math.min(nx, ny);
+  }
+
+  /* Los registros de salida que la ficha ya tiene apuntados: código → número del documento. */
+  function registradosDe(ficha) {
+    var salida = {};
+    var docs = (ficha && ficha.documentos) || {};
+    Object.keys(docs).forEach(function (n) {
+      ((docs[n] && docs[n].registros) || []).forEach(function (r) {
+        if (r && r.codigo && (r.sentido === 'S' || /^\d{2}S/.test(r.codigo))) salida[r.codigo] = n;
+      });
+    });
+    return salida;
+  }
+
+  function emparejar(pdfs, ficha, candidatos) {
+    var hechos = [], usados = {};
+    var registrados = registradosDe(ficha);
+    pdfs = (pdfs || []).filter(function (p) { return p && salidas(p.sello).length; });
+
+    /* 1. Un PDF con el registro de salida de un documento ya registrado: es la comunicación. */
+    pdfs.forEach(function (p) {
+      var c = salidas(p.sello).filter(function (x) { return registrados[x]; })[0];
+      if (!c) return;
+      usados[p.nombre] = true;
+      hechos.push({ documento: null, original: '', comunicacion: p, numeroDoc: registrados[c] });
+    });
+
+    /* 2. Dos PDF con el mismo registro de salida: el que se parece al documento que hicimos es el documento. */
+    var grupos = {};
+    pdfs.filter(function (p) { return !usados[p.nombre]; }).forEach(function (p) {
+      var c = salidas(p.sello)[0];
+      (grupos[c] = grupos[c] || []).push(p);
+    });
+    Object.keys(grupos).forEach(function (c) {
+      var g = grupos[c];
+      if (g.length < 2 || !(candidatos || []).length) return;
+      var mejor = null;
+      g.forEach(function (p) {
+        candidatos.forEach(function (k) {
+          var puntos = parecido(p.texto, k.texto) + (k.numero && p.nombre.indexOf(k.numero) !== -1 ? 1 : 0);
+          if (!mejor || puntos > mejor.puntos) mejor = { p: p, k: k, puntos: puntos };
+        });
+      });
+      var doc, cand;
+      if (mejor && mejor.puntos > 0) { doc = mejor.p; cand = mejor.k; }
+      else if (candidatos.length === 1) {
+        /* Sin nada que comparar: el de más páginas es el documento. */
+        doc = g.slice().sort(function (x, y) { return (y.paginas || 0) - (x.paginas || 0); })[0];
+        cand = candidatos[0];
+      } else return;
+      var otro = g.filter(function (p) { return p !== doc; })[0];
+      hechos.push({ documento: doc, original: cand.nombre, comunicacion: otro, numeroDoc: cand.numero });
+    });
+    return hechos;
+  }
+
+  /* ---------- la parte con disco ---------- */
+
+  function aaMmDd(sello) {
+    var iso = window.FechaDeRegistro && sello && sello.fecha ? FechaDeRegistro.isoDeSello(sello.fecha) : '';
+    if (!iso) iso = new Date().toISOString().slice(0, 10);
+    return iso.slice(2, 4) + iso.slice(5, 7) + iso.slice(8, 10);
+  }
+
+  async function leer(p, handles) {
+    var f = await handles[p.nombre].getFile();
+    var paginas = [];
+    try { paginas = RegistroLector.textoPorPagina ? await RegistroLector.textoPorPagina(f, 40) : []; } catch (e) { paginas = []; }
+    return { nombre: p.nombre, sello: p.sello, texto: paginas.join(' '), paginas: paginas.length };
+  }
+
+  /* Deja la comunicación en el asunto: nombre propio, datos del documento y línea del Registro (sin hito ni tarea). */
+  async function guardarComunicacion(a, nombreActual, numeroDoc, sello, nombreDelDocumento, dir) {
+    var codigo = salidas(sello)[0] || '';
+    var ficheros = await Carpetas.ficheros(dir || a.handle);
+    var nombres = ficheros.map(function (f) { return f.nombre; });
+    var nuevo = RegistroSellado.nombreLibreEntre(nombres, aaMmDd(sello) + ' COMUNICACION VENTANILLA ' + numeroDoc + '.pdf');
+    return { nuevo: nuevo, codigo: codigo, nombreDoc: nombreDelDocumento };
+  }
+
+  async function apuntar(a, numeroDoc, nuevo, codigo, nombreDoc) {
+    await DocumentosDatos.anotar(a.nombre, numeroDoc, { comunicacion: nuevo });
+    if (window.Notas) {
+      await window.Notas.sustituir(a, 'Comunicación de la Ventanilla del ' + nombreDoc + ' · registro ' + codigo,
+        'comunicacionVentanilla', numeroDoc, {
+          auto: true,
+          abrir: [{ texto: 'Abrir la comunicación', fichero: nuevo },
+                  { texto: 'Es el documento, no la comunicación', cambiar: numeroDoc }]
+        });
+    }
+    U.aviso('Guardada la comunicación de la Ventanilla del ' + nombreDoc, 'bueno');
+  }
+
+  /* Lo que llama la ficha: coloca lo reconocido y devuelve solo los PDF que siguen necesitando la pregunta de siempre. */
+  async function alDetectar(a, detectados) {
+    try {
+      if (!(detectados || []).some(function (d) { return salidas(d.sello).length; })) return detectados;
+      var lista = await Carpetas.ficheros(a.handle);
+      var handles = {};
+      lista.forEach(function (f) { handles[f.nombre] = f.handle; });
+      var pdfs = [];
+      for (var i = 0; i < detectados.length; i++) {
+        if (salidas(detectados[i].sello).length && handles[detectados[i].nombre]) pdfs.push(await leer(detectados[i], handles));
+      }
+      var registrados = registradosDe(a.ficha);
+      var conSalida = {};
+      Object.keys(registrados).forEach(function (c) { conSalida[registrados[c]] = true; });
+      var candidatos = [];
+      for (var j = 0; j < lista.length; j++) {
+        var n = lista[j].nombre;
+        if (!/\.(pdf|docx?)$/i.test(n) || esComunicacion(n) || !Documentos.pareceDeLaAplicacion(n)) continue;
+        var numero = (Documentos.leerNombre(n, a.ficha) || {}).numero;
+        if (!numero || conSalida[numero]) continue;
+        var texto = '';
+        if (/\.pdf$/i.test(n)) { try { texto = (await RegistroLector.textoPorPagina(await lista[j].handle.getFile(), 40)).join(' '); } catch (e1) { texto = ''; } }
+        candidatos.push({ numero: numero, nombre: n, texto: texto });
+      }
+      var hechos = emparejar(pdfs, a.ficha, candidatos), colocados = {};
+      for (var k = 0; k < hechos.length; k++) {
+        var h = hechos[k];
+        var nombreDoc = h.original || (lista.filter(function (f) { return f.nombre.indexOf(h.numeroDoc) !== -1 && !esComunicacion(f.nombre); })[0] || {}).nombre || h.numeroDoc;
+        try {
+          if (h.documento) {
+            var puesto = await RegistroSellado.asociar(a, h.documento.nombre, h.original, h.documento.sello);
+            if (!puesto) continue;   /* ya ha avisado: los dos PDF siguen con la pregunta de siempre */
+            colocados[h.documento.nombre] = true;
+          }
+          var c = await guardarComunicacion(a, h.comunicacion.nombre, h.numeroDoc, h.comunicacion.sello, nombreDoc);
+          await Carpetas.renombrarFichero(a.handle, h.comunicacion.nombre, c.nuevo);
+          await apuntar(a, h.numeroDoc, c.nuevo, c.codigo, nombreDoc);
+          colocados[h.comunicacion.nombre] = true;
+        } catch (e2) { U.accesorio('No he podido guardar la comunicación de la Ventanilla', e2); }
+      }
+      return detectados.filter(function (d) { return !colocados[d.nombre]; });
+    } catch (e) { return detectados; }
+  }
+
+  /* «Por clasificar»: el asunto abierto que tiene un documento con el registro de salida de este sello, o null. */
+  function asuntoDelRegistro(sello) {
+    var cods = salidas(sello);
+    if (!cods.length) return null;
+    var registro = (window.App && App.E.registro && App.E.registro.asuntos) || {};
+    var hallado = null;
+    Object.keys(registro).forEach(function (nombre) {
+      var ficha = registro[nombre] || {};
+      if (hallado || ficha.estado === 'cerrado') return;
+      var reg = registradosDe(ficha);
+      var c = cods.filter(function (x) { return reg[x]; })[0];
+      if (c) hallado = { nombre: nombre, ficha: ficha, numeroDoc: reg[c], codigo: c };
+    });
+    return hallado;
+  }
+
+  /* «Guardar en ese asunto» de un suelto que es la comunicación: va a la carpeta del asunto, sin preguntar, con su nombre y su línea. */
+  async function guardarSuelto(s, asunto) {
+    var dir = await ElegirAsunto.carpetaDelAsunto(asunto.nombre, asunto.ficha);
+    var fichero = await s.handle.getFile();
+    var sello = await RegistroLector.leerSello(fichero);
+    var ficheros = await Carpetas.ficheros(dir);
+    var nombreDoc = (ficheros.filter(function (f) { return f.nombre.indexOf(asunto.numeroDoc) !== -1 && !esComunicacion(f.nombre); })[0] || {}).nombre || asunto.numeroDoc;
+    var nuevo = RegistroSellado.nombreLibreEntre(ficheros.map(function (f) { return f.nombre; }), aaMmDd(sello) + ' COMUNICACION VENTANILLA ' + asunto.numeroDoc + '.pdf');
+    await Carpetas.moverFichero(App.E.abiertos, s.nombre, dir, nuevo);
+    await apuntar({ nombre: asunto.nombre, ficha: asunto.ficha, handle: dir }, asunto.numeroDoc, nuevo, asunto.codigo, nombreDoc);
+    if (App.pintarSueltos) App.pintarSueltos();
+  }
+
+  /* «Es el documento, no la comunicación»: los dos PDF se cambian de nombre entre sí. No se borra ninguno. */
+  async function cambiar(asuntoNombre, numeroDoc) {
+    var ficha = (App.E.registro.asuntos || {})[asuntoNombre] || {};
+    var dir = await ElegirAsunto.carpetaDelAsunto(asuntoNombre, ficha);
+    var comunicacion = (ficha.documentos && ficha.documentos[numeroDoc] || {}).comunicacion;
+    var ficheros = await Carpetas.ficheros(dir);
+    var nombres = ficheros.map(function (f) { return f.nombre; });
+    var documento = nombres.filter(function (n) { return n.indexOf(numeroDoc) !== -1 && /\.pdf$/i.test(n) && !esComunicacion(n); })[0];
+    if (!comunicacion || !documento || nombres.indexOf(comunicacion) === -1) { U.aviso('No encuentro los dos PDF en la carpeta del asunto.', 'ambar'); return; }
+    var tmp = RegistroSellado.nombreLibreEntre(nombres, 'cambiando ' + numeroDoc + '.pdf');
+    await Carpetas.renombrarFichero(dir, comunicacion, tmp);
+    await Carpetas.renombrarFichero(dir, documento, comunicacion);
+    await Carpetas.renombrarFichero(dir, tmp, documento);
+    if (window.Notas) await window.Notas.anadirAuto({ nombre: asuntoNombre, ficha: ficha }, 'Cambiados de sitio el documento y la comunicación de la Ventanilla de ' + numeroDoc + '. No se ha borrado ninguno.');
+    U.aviso('Cambiados: ahora «' + documento + '» es la comunicación.', 'bueno');
+  }
+
+  return { emparejar: emparejar, alDetectar: alDetectar, asuntoDelRegistro: asuntoDelRegistro, guardarSuelto: guardarSuelto, cambiar: cambiar,
+           esComunicacion: esComunicacion, salidas: salidas, parecido: parecido };
+})();
+/* «Ver la comunicación», en la tarea de papel: abre el PDF (un solo oyente de clics, como el del Registro). */
+document.addEventListener('click', async function (ev) {
+  var b = ev.target && ev.target.closest ? ev.target.closest('[data-ver-comunicacion]') : null;
+  if (!b) return;
+  ev.stopPropagation();
+  var caja = b.closest('[data-clave]');
+  var a = window.FichaNucleo && FichaNucleo.actual;
+  var asunto = (caja && caja.dataset.clave) || (a && a.nombre) || '';
+  try {
+    var dir = await ElegirAsunto.carpetaDelAsunto(asunto, (App.E.registro.asuntos || {})[asunto] || {});
+    var fichero = await (await dir.getFileHandle(b.dataset.verComunicacion)).getFile();
+    var url = URL.createObjectURL(fichero);
+    window.open(url, '_blank');
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  } catch (e) { U.aviso('No he podido abrir la comunicación: ' + U.mensajeDeError(e), 'malo'); }
+}, true);
+
+;
 /* ---- js/registro-abrir-pdf.js ---- */
 /* ============================================================
    registro-abrir-pdf.js — «Abrir el correo» y «Abrir el hilo» en la línea del Registro de un correo (14-nov-2026, fila 661,
@@ -98277,6 +98543,8 @@ window.RegistroAbrirPdf = (function () {
   }
 
   async function abrir(asunto, accion) {
+    /* Fila 826: «Es el documento, no la comunicación». */
+    if (accion.cambiar) { await window.VentanillaComunicacion.cambiar(asunto, accion.cambiar); return; }
     var dir = await window.ElegirAsunto.carpetaDelAsunto(asunto, (window.App && App.E.registro.asuntos || {})[asunto] || {});
     var nombre = accion.fichero || '';
     if (accion.hilo !== undefined) {
@@ -100635,6 +100903,7 @@ var HacerEsteHitoSello = (function () {
         if (!entrada || !esperandoDe(entrada.hitos).length) continue;
         if (window.Presencia && Presencia.ocupantePor && Presencia.ocupantePor(a.nombre)) continue;
         var detectados = await RegistroSellado.detectar(a);
+        if (window.VentanillaComunicacion) detectados = await VentanillaComunicacion.alDetectar(a, detectados);   /* fila 826 */
         await resolver(a, detectados);
       }
     } catch (e) { /* es una mirada de fondo: sin respuesta, se vuelve a mirar en el siguiente refresco */
@@ -132541,7 +132810,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -134677,8 +134946,13 @@ var TareaPapelPintar = (function () {
   /* Lo que va en lugar de la casilla y la frase: el icono, la frase y la línea del recorrido. */
   function centroHTML(g, a) {
     var est = TareaPapel.estado(a, g);
+    /* Fila 826: junto a «Enviado», «Ver la comunicación» si la Ventanilla devolvió su comunicación. */
+    var ficha = a && ((window.App && App.E.registro && App.E.registro.asuntos || {})[a.nombre] || a.ficha);
+    var doc = g.papelDoc && g.papelDoc.numero && window.DocumentosDatos ? DocumentosDatos.de(ficha, g.papelDoc.numero) : null;
+    var ver = doc && doc.comunicacion
+      ? ' <button type="button" class="boton boton-chico tp-comunicacion" data-ver-comunicacion="' + esc(doc.comunicacion) + '">Ver la comunicación</button>' : '';
     return '<span class="tp-icono" title="Tarea de papel">📄</span><div class="tp-centro"><span class="ash-texto-tarea">' + esc(g.texto) + '</span>' +
-      '<div class="tp-recorrido"><span class="tp-tipo">' + esc(g.papel) + '</span>' + pasosHTML(est) + '</div></div>';
+      '<div class="tp-recorrido"><span class="tp-tipo">' + esc(g.papel) + '</span>' + pasosHTML(est) + ver + '</div></div>';
   }
 
   /* El hueco del botón del paso que toca. */
