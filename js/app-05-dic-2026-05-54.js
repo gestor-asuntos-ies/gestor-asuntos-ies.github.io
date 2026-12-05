@@ -14618,9 +14618,10 @@ var Genero = (function () {
 
   /* Fila 836: la palabra suelta de delante de una forma doble («el alumno/a», «del alumno/a», «los alumnos/as»), si la hay.
      No vale con un par conocido («el/la alumno/a», que ya resuelve el otro) ni con una forma doble (nunca delante). */
-  var ARTICULOS = { el: 'la', del: 'de la', al: 'a la', un: 'una', los: 'las', unos: 'unas', este: 'esta', ese: 'esa', aquel: 'aquella', estos: 'estas', esos: 'esas' };
+  var ARTICULOS = { el: 'la', del: 'de la', al: 'a la', un: 'una', los: 'las', unos: 'unas', este: 'esta', ese: 'esa', aquel: 'aquella', estos: 'estas', esos: 'esas', nuestro: 'nuestra', vuestro: 'vuestra', nuestros: 'nuestras', vuestros: 'vuestras', aquellos: 'aquellas' };
   function articuloDeDelante(texto, e, anterior) {
-    if (PARES.some(function (p) { return p[0].toLowerCase() === e.formas[0].toLowerCase() && p[1].toLowerCase() === e.formas[1].toLowerCase(); })) return null;
+    /* Fila 846: «hijo/a», «padre/madre»… sí llevan artículo delante («nuestro hijo/a»); solo el par de un artículo («el/la») no. */
+    if (ARTICULOS[e.formas[0].toLowerCase()]) return null;
     var m = new RegExp('(^|[^' + LETRA + '0-9\\/.:@])(' + Object.keys(ARTICULOS).join('|') + ')[ \\t]+$', 'i').exec(texto.slice(0, e.inicio));
     if (!m) return null;
     var inicio = m.index + m[1].length;
@@ -20292,7 +20293,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 04:02';
+App.VERSION = '05-dic-2026 · 05:54';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20445,6 +20446,7 @@ App.VERSION = '05-dic-2026 · 04:02';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '846', fecha: '2026-12-05', texto: 'Con una alumna, las plantillas dicen «nuestra hija» (y «vuestra», «nuestras», «aquellas»), no «nuestro hija».' },
   { id: '839', fecha: '2026-12-05', texto: 'En «Retocar» una plantilla de Word y en «Convertir en plantilla», ya se puede poner un campo en cualquier sitio, también donde no hay texto: pulsa entre dos palabras, al final de una línea o en una línea vacía y elige «Poner un campo aquí…»; sale la ventana de elegir un campo y el campo queda justo ahí, en amarillo. Si señalas un trozo de texto, la primera opción es ahora «Poner un campo en su lugar…» (antes «Cambiar por un campo variable…»). «Esto se pregunta cada vez» ya no está en el menú: un dato nuevo se crea desde la ventana de elegir. «Lo que has cambiado» apunta «Campo «…» puesto». En Ajustes › Tipo › «Plantilla de documento de Word» se ha quitado la lista «Campos variables que se pueden usar en el Word».' },
   { id: '762', fecha: '2026-12-05', texto: 'En Problemas, la lista de carpetas encontradas ya no falta si la app estaba guardando.' },
   { id: '806', fecha: '2026-12-05', texto: 'Nueva plantilla de Word, «Relación del grupo para firmar»: en un asunto de grupo (por ejemplo, el alumnado de 3º de ESO en adelante), «Generar documento ▾ › Otra plantilla…» saca un solo Word con una página por unidad, el nombre de la unidad arriba y sus personas por apellidos, con columnas «Sí», «No» y «Firma» en blanco para marcar a mano; las personas sin unidad van juntas en la última página. En el editor de plantillas, «Insertar › Campo variable» trae «Tabla de las personas del grupo» para hacer otras relaciones con las columnas que quieras («Nº escolar» y «Unidad» salen rellenas).' },
