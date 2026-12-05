@@ -20292,7 +20292,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 02:47';
+App.VERSION = '05-dic-2026 · 03:04';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20445,6 +20445,7 @@ App.VERSION = '05-dic-2026 · 02:47';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '762', fecha: '2026-12-05', texto: 'En Problemas, la lista de carpetas encontradas ya no falta si la app estaba guardando.' },
   { id: '806', fecha: '2026-12-05', texto: 'Nueva plantilla de Word, «Relación del grupo para firmar»: en un asunto de grupo (por ejemplo, el alumnado de 3º de ESO en adelante), «Generar documento ▾ › Otra plantilla…» saca un solo Word con una página por unidad, el nombre de la unidad arriba y sus personas por apellidos, con columnas «Sí», «No» y «Firma» en blanco para marcar a mano; las personas sin unidad van juntas en la última página. En el editor de plantillas, «Insertar › Campo variable» trae «Tabla de las personas del grupo» para hacer otras relaciones con las columnas que quieras («Nº escolar» y «Unidad» salen rellenas).' },
   { id: '859', fecha: '2026-12-04', texto: 'En Ajustes › El centro › Campos, un campo que ha creado el centro tiene ahora «Cambiar» y «Unir con otro campo…». «Cambiar» deja cambiar el nombre (antes dice en cuántas plantillas cambia y en cuáles), el «Qué es», el grupo, la materia, la clase y el texto de cada opción de una lista; una opción que algún asunto tiene elegida no se quita, y si el campo pasa a otra clase, los valores que no encajan se quedan y salen en amarillo en el asunto. «Unir» junta dos campos repetidos: el valor pasa al que se queda y, si estaban rellenos los dos, el otro queda apuntado en el registro del asunto.' },
   { id: '838', fecha: '2026-12-04', texto: 'La ventana de elegir un campo es más clara: se abre por «De este tipo» (los campos que ya usan las plantillas del tipo), tiene los grupos Persona, Tutores, Asunto, Documento, Fechas, Centro, Firmantes y «Del trámite» (repartido por materias), y cada campo dice qué es. El buscador también busca en lo que es cada campo. Si lo que escribes no existe, «+ Crear» te avisa de los campos parecidos antes de crearlo y te pide siempre «Qué es». En Ajustes › El centro › Campos puedes cambiar el «Qué es», el grupo y la materia de cada campo, y crear, renombrar y quitar materias.' },
@@ -31051,10 +31052,17 @@ window.Problemas = Problemas;
     Problemas.registrar('carpetas', d);
   }
 
+  var reintentoPendiente = false;   /* un solo reintento a la vez */
   async function buscarSiToca(forzar) {
     if (!window.CarpetasPerdidasBuscar || !window.CarpetasPerdidasEnlazar) return;
     if (estado.buscando || !problemasALaVista()) return;
-    if (window.ColaGuardado && ColaGuardado.hayGuardado()) return;
+    if (window.ColaGuardado && ColaGuardado.hayGuardado()) {   /* con un guardado en marcha se vuelve a intentar enseguida (fila 762) */
+      if (!reintentoPendiente) {
+        reintentoPendiente = true;
+        setTimeout(function () { reintentoPendiente = false; buscarSiToca(forzar); }, 500);
+      }
+      return;
+    }
     var claves = estado.claves.slice();
     if (!claves.length) { estado.propuestas = []; estado.firma = ''; return; }
     var firma = claves.slice().sort().join('|');
