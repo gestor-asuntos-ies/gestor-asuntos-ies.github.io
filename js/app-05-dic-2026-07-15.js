@@ -11301,6 +11301,8 @@ var GuiasGuion = (function () {
       /* Fila 785: «Después se espera a» (js/guia-espera-a.js): el id de a quién se espera al hacer la tarea. */
       var esperaA = String((g && g.esperaA) || '').trim();
       if (esperaA) base.esperaA = esperaA;
+      /* Fila 864: «nace esperando» (js/asunto-sin-hitos-guia.js): al nacer el asunto, esta tarea ya espera a `esperaA`. */
+      if (esperaA && g && g.naceEsperando) base.naceEsperando = true;
       if (g && g.comun) base.comun = String(g.comun);   /* fila 531: viene de la lista común de tareas (js/comunes.js) */
       /* Fila 138: algo que hay que reunir. */
       if (g && (g.reunir === 'documento' || g.reunir === 'dato')) {
@@ -20293,7 +20295,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 06:01';
+App.VERSION = '05-dic-2026 · 07:15';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20446,6 +20448,7 @@ App.VERSION = '05-dic-2026 · 06:01';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '864', fecha: '2026-12-05', texto: 'El alumnado absentista ya tiene su oficio mensual: «Oficio de remisión de alumnado absentista», con los meses puestos y, en hoja aparte, el listado de contacto (alumno o alumna, unidad, tutores y teléfonos). Al crear el asunto desde uno que se repite, «Primer mes» y «Último mes» salen propuestos, y la guía lleva cuatro tareas, con «Pedir a Jefatura el informe» esperando a Jefatura.' },
   { id: '863', fecha: '2026-12-05', texto: 'El aviso de los asuntos que se repiten ya no se pierde: si ninguna vez se ha creado y su día ya pasó, sigue avisando hasta que lo crees, y en la lista pone «toca desde el…».' },
   { id: '846', fecha: '2026-12-05', texto: 'Con una alumna, las plantillas dicen «nuestra hija» (y «vuestra», «nuestras», «aquellas»), no «nuestro hija».' },
   { id: '839', fecha: '2026-12-05', texto: 'En «Retocar» una plantilla de Word y en «Convertir en plantilla», ya se puede poner un campo en cualquier sitio, también donde no hay texto: pulsa entre dos palabras, al final de una línea o en una línea vacía y elige «Poner un campo aquí…»; sale la ventana de elegir un campo y el campo queda justo ahí, en amarillo. Si señalas un trozo de texto, la primera opción es ahora «Poner un campo en su lugar…» (antes «Cambiar por un campo variable…»). «Esto se pregunta cada vez» ya no está en el menú: un dato nuevo se crea desde la ventana de elegir. «Lo que has cambiado» apunta «Campo «…» puesto». En Ajustes › Tipo › «Plantilla de documento de Word» se ha quitado la lista «Campos variables que se pueden usar en el Word».' },
@@ -32036,7 +32039,7 @@ var Administraciones = (function () {
     return (vivo && vivo.correo) || (dep && dep.correo) || o.correo || '';
   }
 
-  /* Los huecos de plantilla nuevos: {departamento}, {departamentocorreo}, {organismooficial}. */
+  /* Los huecos de plantilla nuevos: {departamento}, {departamentocorreo}, {organismooficial} (y, fila 864, {organismodireccion} y {organismocorreo}). */
   function valoresDe(a) {
     var o = organismoDelAsunto(a);
     var dep = a && a.ficha && a.ficha.departamento;
@@ -32044,7 +32047,9 @@ var Administraciones = (function () {
     return {
       departamento: (vivo && vivo.nombre) || (dep && dep.nombre) || '',
       departamentocorreo: (vivo && vivo.correo) || (dep && dep.correo) || '',
-      organismooficial: o ? (o.oficial || o.corto) : ''
+      organismooficial: o ? (o.oficial || o.corto) : '',
+      organismodireccion: o ? (o.direccion || '') : '',   /* fila 864: la dirección y el correo del organismo, para el destinatario de un oficio */
+      organismocorreo: o ? (o.correo || '') : ''
     };
   }
 
@@ -34420,6 +34425,7 @@ window.ConflictosDiferencias = ConflictosDiferencias;
 
   var lista = [];
   var yaLeido = false;
+  var alCrearFicha = [];   /* fila 864: funciones (r, ficha, hoyIso) que ponen datos a la ficha de un asunto nuevo */
 
   function $(id) { return document.getElementById(id); }
 
@@ -34615,6 +34621,10 @@ window.ConflictosDiferencias = ConflictosDiferencias;
       abiertoEl: U.ahora(), abiertoPor: window.Gestor.usuario()
     };
     if (r.plazo) ficha.limite = Plazos.sumarDias(hoy, r.plazo);
+    /* Fila 864: lo que un tipo pone al nacer desde un asunto que se repite (los meses del absentismo, js/absentismo-meses.js). */
+    for (var k = 0; k < alCrearFicha.length; k++) {
+      try { await alCrearFicha[k](r, ficha, hoy); } catch (eFicha) { U.accesorio('El asunto se crea, pero no he podido ponerle sus datos de partida', eFicha); }
+    }
     await window.Gestor.anotar(nombre, ficha);
 
     r.ultima = hoy;
@@ -34998,6 +35008,7 @@ window.ConflictosDiferencias = ConflictosDiferencias;
     contarDeTipo: contarDeTipo,
     alActivarTipo: alActivarTipo,
     alta: alta,
+    alCrearFicha: alCrearFicha,
     /* para pruebas/recurrentes.mjs (fila 69, docs/PRUEBAS-QUE-FALTAN.md, 2.3;
        fila 75, docs/HUECOS-ENCONTRADOS-FILA-69.md, 2) */
     _cargar: cargar,
@@ -66978,6 +66989,8 @@ var Plantillas = (function () {
     { clave: 'departamento', etiqueta: 'Departamento del organismo' },
     { clave: 'departamentocorreo', etiqueta: 'Correo del departamento' },
     { clave: 'organismooficial', etiqueta: 'Nombre oficial del organismo o del centro' },
+    { clave: 'organismodireccion', etiqueta: 'Dirección del organismo' },   /* fila 864 */
+    { clave: 'organismocorreo', etiqueta: 'Correo del organismo' },
     /* "Lo pide" (17-sep-2026, fila 28, docs/LO-PIDE.md): quién ha
        pedido esta gestión, si se ha apuntado. */
     { clave: 'quienlopide', etiqueta: 'Quien lo pide' },
@@ -67052,8 +67065,11 @@ var Plantillas = (function () {
     { clave: 'especialidad visto bueno', etiqueta: 'Especialidad de quien da el visto bueno (del RelPerCen)' },
     { clave: '{TABLA CONSEJO ESCOLAR}', etiqueta: 'Tabla de periodos como miembro del Consejo Escolar: sector, cargo, nombramiento y cese' },
     { clave: '{TABLA ACTIVIDADES EXTRAESCOLARES}', etiqueta: 'Tabla de las actividades extraescolares realizadas: fecha, actividad, lugar y participación (y horas)' },
+    /* Fila 864 (js/absentismo-meses.js): la frase de los meses del oficio del alumnado absentista, de «Primer mes» y «Último mes». */
+    { clave: 'meses', etiqueta: 'Meses' },
     { clave: 'actividades periodo', etiqueta: 'El periodo de «Actividades desde» y «Actividades hasta»: «, entre el … y el …»' },
     { clave: '{TABLA PERSONAS DEL GRUPO: Apellidos y nombre | Nº escolar | Unidad}', etiqueta: 'Tabla de las personas del grupo' },
+    { clave: '{TABLA ALUMNADO ABSENTISTA}', etiqueta: 'Listado de contacto del alumnado absentista: alumno, unidad, tutores y teléfonos' },   /* fila 864 */
     { clave: '{TABLA TUTORIAS}', etiqueta: 'Tabla de periodos de tutoría: cargo, curso, toma de posesión y cese' },
     { clave: '{DATO tabla: columna}', etiqueta: 'Un dato suelto de una tabla de datos (el de su curso más reciente)' },
     { clave: '{TABLA tabla: columna | columna}', etiqueta: 'Una tabla de datos entera, con esas columnas' }
@@ -67733,6 +67749,7 @@ var Plantillas = (function () {
     valores['tipo de documento'] = docOp.tipo || '';
     valores['fecha del documento'] = /^\d{4}-\d{2}-\d{2}$/.test(docOp.fecha || '') ? U.fechaLegible(U.aAaMmDd(docOp.fecha)) : '';
     valores['numero del documento'] = docOp.numero || '';
+    if (window.AbsentismoMeses) AbsentismoMeses.poner(valores);   /* fila 864: {meses} del oficio del alumnado absentista */
     if (window.AulaConvivenciaTexto) AulaConvivenciaTexto.poner(valores);   /* fila 723: {{PRIMER DÍA}}, {{DURACIÓN}} y {{COMENZARÁN}} */
     /* Fila 238: sin documento en el tercero, el campo «DNI para el certificado». */
     if (!valores.dni) {
@@ -73408,6 +73425,7 @@ var Docx = (function () {
 
   function rellenarXml(textoXml, valores, faltanTotal) {
     return textoXml.replace(RE_PARRAFO, function (parrafo) {
+      if (parrafo.indexOf('w:rsidRDefault="00864864"') !== -1 && /^<w:p\s[^>]*w:rsidRDefault="00864864"/.test(parrafo)) return parrafo;   /* fila 864: celdas de una tabla de personas, ya puestas (js/docx-tabla.js) */
       var teniaTexto = !!textoPlanoDeXml(parrafo);
       var relleno = repararYRellenarParrafo(parrafo, valores, faltanTotal);
       if (teniaTexto && !textoPlanoDeXml(relleno)) return '';
@@ -76364,6 +76382,7 @@ window.ExportarInforme = ExportarInforme;
      negrita, bordes finos y el ancho útil de la página.
      Fila 872: 5.º parámetro opcional `{ repetirCabecera: true }` (la fila de
      títulos lleva `w:tblHeader` y se repite en cada hoja); sin él, igual que siempre.
+     Fila 864: `{ titulo: 'texto' }` pone encima una fila de título de ancho completo (y, con `repetirCabecera`, se repite también).
    - `Docx.tablaXml(cabecera, filas, opciones)` y `Docx.ponerBloque(buffer,
      nombreHueco, xml)` (fila 872): el XML de una tabla, y poner en el sitio
      del hueco cualquier XML de cuerpo (varias tablas con título, saltos…).
@@ -76431,15 +76450,26 @@ window.ExportarInforme = ExportarInforme;
     return new RegExp('\\{\\{\\s*' + nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*') + '\\s*\\}\\}', 'i');
   }
 
-  function celda(texto, ancho, negrita) {
-    return '<w:tc><w:tcPr><w:tcW w:w="' + ancho + '" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="40" w:after="40"/></w:pPr>' +
+  /* Fila 864: un párrafo «literal» (`opciones.literal`) no se vuelve a rellenar al generar el Word: son datos ya puestos (nombres, «Alumno/a»…). */
+  var P_LITERAL = '<w:p w:rsidRDefault="00864864">';
+
+  function celda(texto, ancho, negrita, literal) {
+    return '<w:tc><w:tcPr><w:tcW w:w="' + ancho + '" w:type="dxa"/></w:tcPr>' + (literal ? P_LITERAL : '<w:p>') + '<w:pPr><w:spacing w:before="40" w:after="40"/></w:pPr>' +
       '<w:r>' + (negrita ? '<w:rPr><w:b/></w:rPr>' : '') + '<w:t xml:space="preserve">' + escapar(texto) + '</w:t></w:r></w:p></w:tc>';
+  }
+
+  /* Fila 864: una fila de título que ocupa todo el ancho, encima de la de las columnas; con `repetirCabecera`, sale también en cada hoja. */
+  function filaDeTitulo(texto, columnas, total, literal) {
+    return '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:tcW w:w="' + total + '" w:type="dxa"/><w:gridSpan w:val="' + columnas + '"/></w:tcPr>' +
+      (literal ? P_LITERAL : '<w:p>') + '<w:pPr><w:spacing w:before="60" w:after="60"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="26"/></w:rPr>' +
+      String(texto).split('\n').map(function (l) { return '<w:t xml:space="preserve">' + escapar(l) + '</w:t>'; }).join('<w:br/>') + '</w:r></w:p></w:tc></w:tr>';
   }
 
   /* Una tabla de Word: cabecera en negrita, bordes finos, a 9.000 dxa
      (el ancho útil de un A4 con los márgenes de las plantillas del centro). */
   function tablaXml(cabecera, filas, opciones) {
     var repetir = !!(opciones && opciones.repetirCabecera);
+    var literal = !!(opciones && opciones.literal);
     var total = 9000;
     var ancho = Math.floor(total / Math.max(1, cabecera.length));
     var borde = '<w:top w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:left w:val="single" w:sz="4" w:space="0" w:color="808080"/>' +
@@ -76448,8 +76478,9 @@ window.ExportarInforme = ExportarInforme;
     return '<w:tbl><w:tblPr><w:tblW w:w="' + total + '" w:type="dxa"/><w:tblBorders>' + borde + '</w:tblBorders>' +
       '<w:tblLook w:val="04A0"/></w:tblPr><w:tblGrid>' +
       cabecera.map(function () { return '<w:gridCol w:w="' + ancho + '"/>'; }).join('') + '</w:tblGrid>' +
-      '<w:tr>' + (repetir ? '<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' : '') + cabecera.map(function (c) { return celda(c, ancho, true); }).join('') + '</w:tr>' +
-      filas.map(function (f) { return '<w:tr>' + f.map(function (c) { return celda(c, ancho, false); }).join('') + '</w:tr>'; }).join('') +
+      (opciones && opciones.titulo ? filaDeTitulo(opciones.titulo, cabecera.length, total, literal) : '') +
+      '<w:tr>' + (repetir ? '<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' : '') + cabecera.map(function (c) { return celda(c, ancho, true, literal); }).join('') + '</w:tr>' +
+      filas.map(function (f) { return '<w:tr>' + f.map(function (c) { return celda(c, ancho, false, literal); }).join('') + '</w:tr>'; }).join('') +
       '</w:tbl><w:p/>';
   }
 
@@ -76902,6 +76933,8 @@ window.ExportarInforme = ExportarInforme;
       /* Fila 285 («Hacer este hito»): quien lo pide hace algo con el visor ya pintado (guardar el PDF solo). */
       if (opciones && opciones.alAbrirVisor) await opciones.alAbrirVisor(nombreDoc, abierto);
     }
+    /* Fila 864: los avisos del listado salen al final, después de «Documento generado» y de abrir la ficha (que quita los avisos fijos), para que nada los pise. */
+    if (window.AbsentismoListado) AbsentismoListado.avisarPendientes();
     return { nombre: nombreDoc, numero: numeroDoc, plantilla: plantillaDoc };   /* fila 703: la tarea de papel guarda el número */
   }
 
@@ -81981,7 +82014,9 @@ window.TablasDatosTutorias = TablasDatosTutorias;
 
    API (todo sale en `window.TablaPersonas`; se carga después de js/docx-tabla.js):
 
-   - `registrar(nombre, { personas: async (asunto) => [persona…], columnas: [..], porUnidad: bool })`
+   - `registrar(nombre, { personas: async (asunto) => [persona…], columnas: [..], porUnidad: bool, titulo: async (asunto) => 'texto' })`
+     Fila 864: `titulo` (opcional) pone en el hueco una fila de título de ancho completo sobre la de las columnas, que se repite en cada hoja.
+     Una columna repetida («Teléfono | … | Teléfono») lee de `datos` «Teléfono» y, la segunda vez, «Teléfono 2».
      Da de alta un hueco `{{TABLA <nombre>: col | col | …}}`. `columnas` son las de
      fábrica (sin nada tras los dos puntos); `porUnidad` es lo de fábrica de ese
      hueco, y el texto «<nombre> POR UNIDAD» / «<nombre> SIN UNIDADES» lo cambia.
@@ -82021,11 +82056,14 @@ window.TablasDatosTutorias = TablasDatosTutorias;
 
   /* ---------- el XML (puro) ---------- */
 
+  /* Una columna repetida («Teléfono | … | Teléfono», fila 864) lee de `datos` la primera vez «Teléfono», la segunda «Teléfono 2», etc. */
   function celdasDe(columnas, persona) {
-    var datos = {};
+    var datos = {}, vistas = {};
     Object.keys((persona && persona.datos) || {}).forEach(function (k) { datos[claveColumna(k)] = persona.datos[k]; });
     return columnas.map(function (c) {
-      var v = datos[claveColumna(c)];
+      var k = claveColumna(c);
+      vistas[k] = (vistas[k] || 0) + 1;
+      var v = datos[vistas[k] > 1 ? k + ' ' + vistas[k] : k];
       return v === undefined || v === null ? '' : String(v);
     });
   }
@@ -82042,13 +82080,14 @@ window.TablasDatosTutorias = TablasDatosTutorias;
       '<w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">' + Docx.escaparTexto(texto) + '</w:t></w:r></w:p>';
   }
 
-  function tabla(columnas, personas) {
-    return Docx.tablaXml(columnas, ordenadas(personas, columnas).map(function (p) { return celdasDe(columnas, p); }), { repetirCabecera: true });
+  function tabla(columnas, personas, titulo) {
+    return Docx.tablaXml(columnas, ordenadas(personas, columnas).map(function (p) { return celdasDe(columnas, p); }), { repetirCabecera: true, titulo: titulo || '', literal: true });
   }
 
   function xml(columnas, personas, opciones) {
     personas = personas || [];
-    if (!(opciones && opciones.porUnidad)) return tabla(columnas, personas);
+    var tituloTabla = (opciones && opciones.titulo) || '';   /* fila 864: una fila de título que se repite en cada hoja */
+    if (!(opciones && opciones.porUnidad)) return tabla(columnas, personas, tituloTabla);
     var porUnidad = {}, sin = [];
     personas.forEach(function (p) {
       var u = String((p && p.unidad) || '').trim();
@@ -82057,8 +82096,8 @@ window.TablasDatosTutorias = TablasDatosTutorias;
     });
     var grupos = Object.keys(porUnidad).sort(compararUnidades).map(function (u) { return { titulo: u, personas: porUnidad[u] }; });
     if (sin.length) grupos.push({ titulo: SIN_UNIDAD, personas: sin });
-    if (!grupos.length) return tabla(columnas, []);
-    return grupos.map(function (g, i) { return titulo(g.titulo, i > 0) + tabla(columnas, g.personas); }).join('');
+    if (!grupos.length) return tabla(columnas, [], tituloTabla);
+    return grupos.map(function (g, i) { return titulo(g.titulo, i > 0) + tabla(columnas, g.personas, tituloTabla); }).join('');
   }
 
   /* ---------- los huecos ---------- */
@@ -82076,14 +82115,15 @@ window.TablasDatosTutorias = TablasDatosTutorias;
     if (!r) return null;
     var columnas = (m[2] || '').split('|').map(function (c) { return c.trim(); }).filter(Boolean);
     return { nombre: r.nombre, columnas: columnas.length ? columnas : (r.def.columnas || []).slice(),
-      porUnidad: porUnidad === null ? !!r.def.porUnidad : porUnidad, personas: r.def.personas || null, falta: r.def.falta || '' };
+      porUnidad: porUnidad === null ? !!r.def.porUnidad : porUnidad, personas: r.def.personas || null, falta: r.def.falta || '', titulo: r.def.titulo || null };
   }
 
   async function ponerEn(buffer, textoDelHueco, personas, opciones) {
     var d = deHueco(textoDelHueco) || {};
     var columnas = (opciones && opciones.columnas) || d.columnas || [];
     var porUnidad = opciones && opciones.porUnidad !== undefined ? !!opciones.porUnidad : !!d.porUnidad;
-    return Docx.ponerBloque(buffer, textoDelHueco.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, ''), function () { return xml(columnas, personas, { porUnidad: porUnidad }); });
+    var titulo = (opciones && typeof opciones.titulo === 'string') ? opciones.titulo : '';
+    return Docx.ponerBloque(buffer, textoDelHueco.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, ''), function () { return xml(columnas, personas, { porUnidad: porUnidad, titulo: titulo }); });
   }
 
   /* ---------- las personas de un asunto (relacionados) ---------- */
@@ -82403,7 +82443,8 @@ var TablasDatos = (function () {
           valores.datosTablas[U.normalizar(h)] = Docx.MARCA_FALTA(dePersonas.falta || dePersonas.nombre);
           continue;
         }
-        buffer = (await TablaPersonas.ponerEn(buffer, h, gente, dePersonas)).bytes;
+        var tituloDeLaTabla = dePersonas.titulo ? await dePersonas.titulo(asunto) : '';   /* fila 864 */
+        buffer = (await TablaPersonas.ponerEn(buffer, h, gente, Object.assign({}, dePersonas, { titulo: tituloDeLaTabla }))).bytes;
         continue;
       }
       var tabla = h.match(/^TABLA\s+([^:]+?)\s*(?::\s*(.*))?$/i);
@@ -100190,7 +100231,7 @@ var GenerarParaRelacionados = (function () {
   function botonHTML(a, plantilla) {
     var n = relacionadosDe(a).length;
     if (!n) return '';
-    if (window.RelacionGrupo && RelacionGrupo.sabidaDelGrupo(plantilla) && window.AsuntoDeGrupo && AsuntoDeGrupo.esGrupo(a)) return '';   /* fila 806 */
+    if (window.RelacionGrupo && RelacionGrupo.sabidaDelGrupo(plantilla) && RelacionGrupo.seHaceUnaVez(a)) return '';   /* fila 806 (y 864: el oficio del absentismo) */
     /* Fila 306: en un asunto de actividad los relacionados son el alumnado; la plantilla de los profesores no se ofrece. */
     if (window.Actividades && Actividades.tieneActividad(a) && Actividades.esPlantillaVieja(plantilla)) return '';
     return '<button type="button" class="boton boton-chico mesa-plantilla-cada" ' +
@@ -120514,7 +120555,7 @@ var MoldeNuevoAplicar = (function () {
     if (t.comoSeHace) g.comoSeHace = t.comoSeHace;
     if (t.papel) g.papel = t.papel;
     if (t.soloSi) g.soloSi = { campo: t.soloSi.campo, valores: (t.soloSi.valores || []).slice() };
-    if (t.esperaA) { var id = M.idDeEspera(t.esperaA, ajustes); if (id) g.esperaA = id; }
+    if (t.esperaA) { var id = M.idDeEspera(t.esperaA, ajustes); if (id) { g.esperaA = id; if (t.naceEsperando) g.naceEsperando = true; } }   /* fila 864: nace esperando */
     if (t.copiar) { g.accion = 'copiar'; g.receta = { carpeta: '', carpetaId: '', patron: t.copiar.nombre || '' }; }
     return g;
   }
@@ -120786,6 +120827,12 @@ var PaqueteDeTipoCalculo = (function () {
         if (pos(t.texto) !== -1) { r.saltado.push('«' + t.texto + '»: ya está'); return; }
         var detras = op.detras ? pos(op.detras) : g.length - 1;
         if (op.detras && detras === -1) { r.saltado.push('«' + t.texto + '»: no está la tarea «' + op.detras + '», detrás de la que iba'); return; }
+        /* Fila 864: `antesDe` pone la tarea delante de otra (con `detras`, manda `detras`). */
+        if (op.antesDe && !op.detras) {
+          var delante = pos(op.antesDe);
+          if (delante === -1) { r.saltado.push('«' + t.texto + '»: no está la tarea «' + op.antesDe + '», delante de la que iba'); return; }
+          detras = delante - 1;
+        }
         g.splice(detras + 1, 0, hacerTarea(t));
         r.cambia = true; r.hecho.push('Tarea «' + t.texto + '» añadida');
       } else if (op.accion === 'cambiar') {
@@ -126377,8 +126424,10 @@ var CambiarDato = (function () {
   /* Los datos de los que sale un hueco calculado (en minúsculas y sin acentos). */
   function datosDelHueco(hueco) {
     var h = norm(hueco), salida = [h];
-    var d = window.AulaConvivenciaTexto && AulaConvivenciaTexto.datosDe;
-    if (d) Object.keys(d).forEach(function (k) { if (norm(k) === h) d[k].forEach(function (x) { salida.push(norm(x)); }); });
+    [window.AulaConvivenciaTexto, window.AbsentismoMeses].forEach(function (m) {   /* fila 864: también los meses del oficio del absentismo */
+      var d = m && m.datosDe;
+      if (d) Object.keys(d).forEach(function (k) { if (norm(k) === h) d[k].forEach(function (x) { salida.push(norm(x)); }); });
+    });
     return salida;
   }
 
@@ -133969,7 +134018,7 @@ var RelacionGrupo = (function () {
   var FICHERO = 'relacion-del-grupo-para-firmar.docx';
   var ID = 'pd-centro-relacion-grupo-para-firmar';
   var HUECO = 'PERSONAS DEL GRUPO';
-  var RE_HUECO = /TABLA\s+PERSONAS\s+DEL\s+GRUPO/i;
+  var RE_HUECO = /TABLA\s+(?:PERSONAS\s+DEL\s+GRUPO|ALUMNADO\s+ABSENTISTA)/i;   /* fila 864: el listado del alumnado absentista también se hace una sola vez */
   var corriendo = false;
   var porClave = {};   /* fichero|tamaño|fecha -> ¿lleva el hueco? (no se vuelve a abrir un Word que no ha cambiado) */
   var porId = {};      /* id de plantilla -> lo último que se supo, para pintar sin esperar */
@@ -133977,6 +134026,8 @@ var RelacionGrupo = (function () {
   function n(t) { return U.normalizar(String(t || '')).trim(); }
   function gestor() { return window.Gestor && window.Gestor.carpetaGestor(); }
   function esGrupo(a) { return !!(window.AsuntoDeGrupo && AsuntoDeGrupo.esGrupo(a)); }
+  /* Fila 864: un asunto de grupo, o uno de alumnado absentista (con su listado de contacto), hace UNA vez una plantilla con ese hueco. */
+  function seHaceUnaVez(a) { return esGrupo(a) || !!(window.AbsentismoListado && AbsentismoListado.esDelTipo(a)); }
 
   /* ---------- 1. el hueco ---------- */
 
@@ -134010,7 +134061,7 @@ var RelacionGrupo = (function () {
 
   /* `lista` sin las plantillas con el hueco, si el asunto es de grupo; si no, tal cual. */
   async function sinLasDelGrupo(lista, a) {
-    if (!esGrupo(a)) return lista;
+    if (!seHaceUnaVez(a)) return lista;
     var salida = [];
     for (var i = 0; i < lista.length; i++) { if (!(await esDelGrupo(lista[i]))) salida.push(lista[i]); }
     return salida;
@@ -134018,7 +134069,7 @@ var RelacionGrupo = (function () {
 
   /* En la mesa del hito de un asunto de grupo: sin «… para cada relacionado (N)» en las plantillas con el hueco. */
   async function alPintarMesa(caja, a, plantillas) {
-    if (!caja || !esGrupo(a)) return;
+    if (!caja || !seHaceUnaVez(a)) return;
     for (var i = 0; i < (plantillas || []).length; i++) {
       var p = plantillas[i];
       if (!(await esDelGrupo(p))) continue;
@@ -134092,11 +134143,332 @@ var RelacionGrupo = (function () {
 
   return {
     VERSION: VERSION, MARCA: MARCA, NOMBRE: NOMBRE, FICHERO: FICHERO, pasada: pasada,
-    esDelGrupo: esDelGrupo, sabidaDelGrupo: sabidaDelGrupo, sinLasDelGrupo: sinLasDelGrupo, alPintarMesa: alPintarMesa,
+    esDelGrupo: esDelGrupo, seHaceUnaVez: seHaceUnaVez, sabidaDelGrupo: sabidaDelGrupo, sinLasDelGrupo: sinLasDelGrupo, alPintarMesa: alPintarMesa,
     _alEntrar: function () { yaMirado = false; alEntrar(); }
   };
 })();
 window.RelacionGrupo = RelacionGrupo;
+
+;
+/* ---- js/absentismo-meses.js ---- */
+/* ============================================================
+   absentismo-meses.js — los meses del oficio de alumnado absentista
+   (fila 864, 5-dic-2026, docs/notas-diseno/absentista-oficio-y-listado.md, apartado 2).
+
+   El asunto del tipo «ALUMNADO ABSENTISTA» lleva dos datos, «Primer mes» y «Último mes» (texto, «octubre de 2026»), que la
+   app propone al crear el asunto desde un asunto que se repite (`Recurrentes.alCrearFicha`) y que se pueden cambiar. De ellos
+   sale el hueco `{meses}` del oficio (`poner(valores)`, que llama `Plantillas.valoresDeAsunto`):
+     un mes ................ «al mes de SEPTIEMBRE de 2026»
+     dos meses del mismo año  «a los meses de OCTUBRE y NOVIEMBRE de 2026»
+     tres o más, mismo año .. «a los meses de OCTUBRE a DICIEMBRE de 2026»
+     cruzando de año ........ «a los meses de NOVIEMBRE de 2026 a ENERO de 2027» (con dos: «… DICIEMBRE de 2026 y ENERO de 2027»)
+   Lo que propone: desde el mes siguiente al último que cubrió el asunto anterior del tipo (leído con `Base.leer`, abiertos y
+   archivados) hasta el mes anterior al de hoy; sin anterior, solo el mes anterior.
+   Las funciones de arriba son puras; las dos de abajo (`ultimoCubierto`, `alCrear`) leen y escriben.
+   ============================================================ */
+var AbsentismoMeses = (function () {
+
+  var TIPO = 'ALUMNADO ABSENTISTA';
+  var PRIMERO = 'Primer mes';
+  var ULTIMO = 'Último mes';
+  var NOMBRES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+  function limpio(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+  function esTipo(nombre) { return limpio(nombre) === limpio(TIPO); }
+
+  /* ---------- un mes: { a, m } (m de 1 a 12) ---------- */
+
+  /* «octubre de 2026», «oct 2026», «10/2026», «2026-10», «2026-10-01» y «01/10/2026» -> { a, m }; si no se entiende, null. */
+  function mesDe(texto) {
+    var t = limpio(texto).replace(/\s+/g, ' ');
+    var r;
+    if ((r = /^(\d{4})-(\d{1,2})(?:-\d{1,2})?$/.exec(t))) return valido(+r[1], +r[2]);
+    if ((r = /^(\d{1,2})[\/\-.](\d{4})$/.exec(t))) return valido(+r[2], +r[1]);
+    if ((r = /^\d{1,2}[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(t))) return valido(+r[2], +r[1]);
+    if ((r = /^([a-z]+)\.?(?: de)?\s+(\d{4})$/.exec(t))) {
+      for (var i = 0; i < 12; i++) {
+        if (r[1] === NOMBRES[i] || (r[1].length >= 3 && NOMBRES[i].indexOf(r[1]) === 0) || (i === 8 && r[1] === 'set')) return valido(+r[2], i + 1);
+      }
+    }
+    return null;
+  }
+  function valido(a, m) { return (m >= 1 && m <= 12 && a >= 2000 && a <= 2100) ? { a: a, m: m } : null; }
+
+  function indice(mes) { return mes.a * 12 + mes.m - 1; }
+  function deIndice(i) { return { a: Math.floor(i / 12), m: (i % 12) + 1 }; }
+  function sumar(mes, n) { return deIndice(indice(mes) + n); }
+  function textoDe(mes) { return mes ? NOMBRES[mes.m - 1] + ' de ' + mes.a : ''; }
+  function enMayusculas(mes) { return NOMBRES[mes.m - 1].toUpperCase(); }
+
+  /* ---------- la frase del oficio ---------- */
+
+  /* `primero` y `ultimo` son textos de los datos del asunto. Sin ninguno que se entienda, ''. Con uno solo, ese mes. */
+  function frase(primero, ultimo) {
+    var p = mesDe(primero), u = mesDe(ultimo);
+    if (!p && !u) return '';
+    if (!p) p = u;
+    if (!u) u = p;
+    var n = indice(u) - indice(p) + 1;
+    if (n < 1) return '';
+    if (n === 1) return 'al mes de ' + enMayusculas(p) + ' de ' + p.a;
+    if (p.a === u.a) return 'a los meses de ' + enMayusculas(p) + (n === 2 ? ' y ' : ' a ') + enMayusculas(u) + ' de ' + u.a;
+    return 'a los meses de ' + enMayusculas(p) + ' de ' + p.a + (n === 2 ? ' y ' : ' a ') + enMayusculas(u) + ' de ' + u.a;
+  }
+
+  function dato(campos, nombre) {
+    var k = Object.keys(campos || {}).filter(function (x) { return limpio(x) === limpio(nombre); })[0];
+    return k ? String(campos[k] || '').trim() : '';
+  }
+
+  /* `Plantillas.valoresDeAsunto` lo llama con lo que lleva ya: el hueco {meses}. Sin dato, vacío (sale en «Faltan datos»). */
+  function poner(valores) { valores.meses = frase(dato(valores.campos, PRIMERO), dato(valores.campos, ULTIMO)); }
+
+  /* Fila 837: de qué datos del asunto sale cada hueco (para «Volver a generar» al cambiar un dato). */
+  var datosDe = { meses: [PRIMERO, ULTIMO] };
+
+  /* ---------- lo que se propone ---------- */
+
+  /* `hoyIso`: 'AAAA-MM-DD'. `ultimoCubierto`: { a, m } o null. Devuelve { primero, ultimo } (los dos { a, m }). */
+  function proponer(hoyIso, ultimoCubierto) {
+    var hoy = mesDe(hoyIso);
+    var ultimo = sumar(hoy, -1);
+    var primero = ultimoCubierto ? sumar(ultimoCubierto, 1) : ultimo;
+    if (indice(primero) > indice(ultimo)) primero = ultimo;   /* ya estaba todo cubierto: solo el mes anterior (se puede cambiar) */
+    return { primero: primero, ultimo: ultimo };
+  }
+
+  /* El último mes que cubre algún asunto de este tipo, de lo que da `Base.leer` (cada asunto con su lista `campos`
+     { nombre, valor }). Un asunto con «Primer mes» y sin «Último mes» cuenta con el primero. null si ninguno. */
+  function ultimoCubierto(asuntos) {
+    var mejor = null;
+    (asuntos || []).forEach(function (a) {
+      if (!a || !esTipo(a.tipo)) return;
+      var campos = {};
+      (a.campos || []).forEach(function (c) { campos[c.nombre] = c.valor; });
+      var m = mesDe(dato(campos, ULTIMO)) || mesDe(dato(campos, PRIMERO));
+      if (m && (!mejor || indice(m) > indice(mejor))) mejor = m;
+    });
+    return mejor;
+  }
+
+  /* Los dos datos como los guarda la ficha: { <clave del campo>: { valor, enNombre } }, o {} si el centro aún no los tiene. */
+  function clavesDeLosDatos() {
+    var propios = (window.App && App.E && App.E.campos && App.E.campos.propios) || [];
+    var salida = {};
+    [PRIMERO, ULTIMO].forEach(function (nombre) {
+      var p = propios.filter(function (x) { return limpio(x.nombre) === limpio(nombre); })[0];
+      if (p) salida[nombre] = Campos.claveDeCampo({ origen: 'propio', id: p.id });
+    });
+    return salida;
+  }
+
+  /* Se engancha en `Recurrentes.alCrearFicha`: al nacer un asunto de este tipo desde un asunto que se repite, le pone los meses. */
+  async function alCrear(r, ficha, hoyIso) {
+    if (!r || !ficha || !esTipo(r.tipo)) return;
+    var claves = clavesDeLosDatos();
+    if (!claves[PRIMERO] || !claves[ULTIMO]) return;   /* el tipo aún no tiene los datos: se crea sin meses */
+    var anterior = null;
+    try { anterior = window.Base ? ultimoCubierto((await Base.leer({ conAbiertos: true })).asuntos) : null; }
+    catch (e) { U.accesorio('No he podido mirar qué meses cubrió el asunto anterior; propongo solo el mes pasado', e); }
+    var p = proponer(hoyIso, anterior);
+    ficha.campos = ficha.campos || {};
+    ficha.campos[claves[PRIMERO]] = { valor: textoDe(p.primero), enNombre: false };
+    ficha.campos[claves[ULTIMO]] = { valor: textoDe(p.ultimo), enNombre: false };
+  }
+
+  if (window.Recurrentes && Recurrentes.alCrearFicha) Recurrentes.alCrearFicha.push(alCrear);
+
+  return {
+    TIPO: TIPO, PRIMERO: PRIMERO, ULTIMO: ULTIMO, datosDe: datosDe,
+    mesDe: mesDe, textoDe: textoDe, frase: frase, proponer: proponer, ultimoCubierto: ultimoCubierto, poner: poner, alCrear: alCrear, esTipo: esTipo
+  };
+})();
+window.AbsentismoMeses = AbsentismoMeses;
+
+;
+/* ---- js/absentismo-listado.js ---- */
+/* ============================================================
+   absentismo-listado.js — el listado de contacto del alumnado absentista
+   (fila 864, 5-dic-2026, docs/notas-diseno/absentista-oficio-y-listado.md, apartados 3 y 4).
+
+   El oficio «Oficio de remisión de alumnado absentista» (plantillas/oficio-remision-absentismo.md) lleva, en hoja aparte, el hueco
+   `{{TABLA ALUMNADO ABSENTISTA}}`: una tabla de Word, con la pieza común de la fila 872 (js/tabla-personas.js), con una fila por
+   alumno o alumna relacionado con el asunto:  Alumno/a · Unidad · Tutor/a 1 · Teléfono · Tutor/a 2 · Teléfono.
+   - Los datos salen del Centro de datos (el RegAlum): nada se escribe a mano. Van por unidad (orden natural: 1º, 2º, 10º) y, dentro,
+     por apellidos.
+   - Entran solo el alumnado de este curso: quien ya no está en el centro, o no se encuentra, no sale en el listado (el aviso lo cuenta).
+   - Encima de las columnas, una fila de título con los meses y el nombre del centro, que se repite en cada hoja.
+   - El segundo tutor vacío es normal y no avisa. Un alumno sin teléfono de ninguno de sus tutores sale con la celda vacía y el
+     aviso ámbar «A N alumnos les falta el teléfono» (no impide seguir; nunca «[falta: …]» dentro de la tabla).
+   - Como la relación del grupo (fila 806), un Word con este hueco se hace UNA vez por asunto, no una por relacionado:
+     `RelacionGrupo.seHaceUnaVez` lo pregunta aquí (`esDelTipo`).
+   Las funciones puras (`ordenar`, `faltaTelefono`, `textoAviso`) se prueban solas; el resto lee el Centro de datos.
+   ============================================================ */
+var AbsentismoListado = (function () {
+
+  var NOMBRE = 'ALUMNADO ABSENTISTA';
+  var COLUMNAS = ['Alumno/a', 'Unidad', 'Tutor/a 1', 'Teléfono', 'Tutor/a 2', 'Teléfono'];
+  var TITULO = 'Listado de contacto del alumnado absentista';
+
+  function limpio(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+  function esDelTipo(a) {
+    var tipo = a && ((a.leido && a.leido.tipo) || (a.ficha && a.ficha.tipo));
+    return !!tipo && limpio(tipo) === limpio(NOMBRE);
+  }
+
+  /* ---------- lo puro ---------- */
+
+  /* Por unidad (en orden natural) y, dentro, por apellidos. `filas`: [{ unidad, datos: { 'Alumno/a': … } }]. Devuelve una copia. */
+  function ordenar(filas) {
+    return (filas || []).slice().sort(function (a, b) {
+      var u = limpio(a.unidad).localeCompare(limpio(b.unidad), 'es', { numeric: true, sensitivity: 'base' });
+      if (u) return u;
+      return limpio(a.datos['Alumno/a']).localeCompare(limpio(b.datos['Alumno/a']), 'es', { sensitivity: 'base' });
+    });
+  }
+
+  /* ¿A este alumno le falta el teléfono? Sí, si ninguno de sus dos tutores lo tiene. Sin segundo tutor no cuenta aparte. */
+  function faltaTelefono(datos) { return !String(datos['Teléfono'] || '').trim() && !String(datos['Teléfono 2'] || '').trim(); }
+
+  function textoAviso(n) {
+    return n === 1 ? 'A 1 alumno le falta el teléfono. Sale con la celda vacía.' : 'A ' + n + ' alumnos les falta el teléfono. Salen con la celda vacía.';
+  }
+  function textoFuera(n) {
+    return n === 1 ? '1 alumno ya no está en el centro y no sale en el listado.' : n + ' alumnos ya no están en el centro y no salen en el listado.';
+  }
+
+  /* ---------- lo que lee ---------- */
+
+  function nombreSinNumero(t) { return String(t || '').replace(/\s+\S*\d\S*\s*$/, '').trim(); }
+
+  /* De la ficha de un alumno en el Centro de datos, sus dos tutores: nombre («Apellidos, Nombre») y teléfonos. */
+  function tutoresDe(e) {
+    var lista = (window.Datos && Datos.tutoresDe) ? Datos.tutoresDe(e) : [];
+    function de(n) {
+      var t = lista.filter(function (x) { return x.numero === n; })[0];
+      return t ? { nombre: String(t.nombreApellidos || t.nombre || '').trim(), telefono: (t.telefonos || []).join(' / ') } : { nombre: '', telefono: '' };
+    }
+    return [de(1), de(2)];
+  }
+
+  /* Las filas del listado de un asunto, y cuántos no están en el centro. */
+  async function filasDe(asunto) {
+    var rels = (((asunto && asunto.ficha) || {}).relacionados) || [];
+    var filas = [], fuera = 0, lista = null;
+    for (var i = 0; i < rels.length; i++) {
+      var rel = rels[i];
+      if (!rel || !rel.nombre || rel.categoria !== 'ALUMNADO') continue;
+      var e = null;
+      try {
+        lista = lista || (await Datos.cargar(App.E.datos, 'ALUMNADO')).lista;
+        var h = Datos.buscar(lista, rel.nombre, 1);
+        if (!h.length) h = Datos.buscar(lista, rel.nombre.replace(/[\s\d]+$/, ''), 1);
+        e = h[0] || null;
+      } catch (x) { e = null; }
+      if (!e || !e.matriculado) { fuera++; continue; }
+      var t = tutoresDe(e);
+      filas.push({ unidad: String(e.unidad || '').trim(), datos: {
+        'Alumno/a': nombreSinNumero(e.nombre || rel.nombre), 'Unidad': String(e.unidad || '').trim(),
+        'Tutor/a 1': t[0].nombre, 'Teléfono': t[0].telefono, 'Tutor/a 2': t[1].nombre, 'Teléfono 2': t[1].telefono } });
+    }
+    return { filas: ordenar(filas), fuera: fuera };
+  }
+
+  /* Las personas del hueco. Con `U.aviso` ámbar (sin impedir seguir) lo que falta. */
+  async function personas(asunto) {
+    var r = await filasDe(asunto);
+    var sinTelefono = r.filas.filter(function (f) { return faltaTelefono(f.datos); }).length;
+    pendientes = [];
+    if (sinTelefono) pendientes.push(textoAviso(sinTelefono));
+    if (r.fuera) pendientes.push(textoFuera(r.fuera));
+    return r.filas;
+  }
+
+  /* Los avisos se enseñan al acabar de generar (js/plantillas-documento.js), después del «Documento generado», que si no los pisa.
+     Ámbar y fijos; no impiden nada. */
+  var pendientes = [];
+  function avisarPendientes() {
+    var l = pendientes; pendientes = [];
+    l.forEach(function (t) { U.aviso(t, 'ambar', { fijo: true }); });
+  }
+
+  /* «Listado de contacto del alumnado absentista · a los meses de … · IES …», en dos líneas. */
+  async function titulo(asunto) {
+    var v = {};
+    try { v = await Plantillas.valoresDeAsunto(asunto, { fecha: U.hoyIso() }); } catch (e) { v = {}; }
+    return [TITULO + (v.meses ? ' · ' + v.meses : ''), v.centro || ''].filter(Boolean).join('\n');
+  }
+
+  if (window.TablaPersonas) {
+    TablaPersonas.registrar(NOMBRE, { personas: personas, columnas: COLUMNAS, porUnidad: false, titulo: titulo });
+  }
+
+  return { NOMBRE: NOMBRE, COLUMNAS: COLUMNAS, esDelTipo: esDelTipo, ordenar: ordenar, faltaTelefono: faltaTelefono, textoAviso: textoAviso,
+    textoFuera: textoFuera, filasDe: filasDe, personas: personas, titulo: titulo, avisarPendientes: avisarPendientes };
+})();
+window.AbsentismoListado = AbsentismoListado;
+
+;
+/* ---- js/absentismo-tipo.js ---- */
+/* ============================================================
+   absentismo-tipo.js — el tipo «ALUMNADO ABSENTISTA» recibe su guía y sus datos
+   (fila 864, 5-dic-2026, docs/notas-diseno/absentista-oficio-y-listado.md, apartados 1 a 3).
+
+   Una pasada, una sola vez por centro, al entrar, con la pieza común de la fila 871 (`PaqueteDeTipo`) y
+   `datos-biblioteca/alumnado-absentista.json`: fusiona y no pisa, los asuntos abiertos no cambian, y no hace nada con
+   solo consulta, con un guardado en marcha ni si el centro no tiene ese tipo (no lo crea). Lo que pone:
+   - «Sin hitos» en el tipo; los dos datos del asunto «Primer mes» y «Último mes» (js/absentismo-meses.js);
+   - el tipo de documento «INFORME ABSENTISMO» (nos llega, no se registra);
+   - la plantilla «Oficio de remisión de alumnado absentista» (plantillas/oficio-remision-absentismo.md);
+   - la guía, en cuatro tareas: «Pedir a Jefatura el informe…» (nace esperando a Jefatura), «Señalar al alumnado del informe»,
+     «Revisar y escanear los protocolos» (la que ya estaba) y «Oficio con el listado de contacto» (papel OFICIO).
+   La pasada también puede lanzarla a mano quien la necesite: `AbsentismoTipo.pasada({ forzar: true })`.
+   ============================================================ */
+var AbsentismoTipo = (function () {
+
+  var PAQUETE = 'alumnado-absentista';
+  var TIPO = 'ALUMNADO ABSENTISTA';
+
+  /* Devuelve lo que devuelve `PaqueteDeTipo.aplicar` (o null si no se puede en este momento). */
+  async function pasada(opciones) {
+    if (!window.PaqueteDeTipo || !window.App || !App.E || !App.E.gestor) return null;
+    if (window.SoloConsulta && SoloConsulta.activo()) return null;
+    return PaqueteDeTipo.aplicarDe(PAQUETE, opciones);
+  }
+
+  /* La frase del aviso verde; vacía si no ha cambiado nada. */
+  function textoAviso(r) {
+    return (r && r.estado === 'hecho' && r.hecho && r.hecho.length) ? 'El tipo «' + TIPO + '» ya lleva su guía de tareas, con el oficio y el listado de contacto.' : '';
+  }
+
+  /* Al entrar: en segundo plano, nunca con un guardado en marcha; si falla, solo ámbar. */
+  var yaMirado = false;
+  function alEntrar() {
+    if (yaMirado || !window.App || !App.E || !App.E.gestor || !window.Gestor || !Gestor.carpetaGestor()) return;
+    yaMirado = true;
+    var intentos = 0;
+    (function turno() {
+      setTimeout(async function () {
+        if (window.ColaGuardado && ColaGuardado.hayGuardado() && ++intentos < 10) return turno();
+        if (window.Demo && Demo.montando) return;
+        /* La copia de pruebas y los navegadores automáticos (las pruebas, con su disco de mentira) solo la llevan con ?absentismo=1. */
+        if ((/[?&]demo=1/.test(location.search) || navigator.webdriver) && !/[?&]absentismo=1/.test(location.search)) return;
+        try {
+          var texto = textoAviso(await pasada());
+          if (texto) U.aviso(texto, 'bueno');
+        } catch (e) { U.accesorio('No he podido poner al día el tipo del alumnado absentista', e); }
+      }, 5500);
+    })();
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alEntrar);
+
+  return {
+    PAQUETE: PAQUETE, TIPO: TIPO, pasada: pasada, textoAviso: textoAviso,
+    /* para las pruebas */
+    _alEntrar: function () { yaMirado = false; alEntrar(); }
+  };
+})();
+window.AbsentismoTipo = AbsentismoTipo;
 
 ;
 /* ---- js/informar-al-tutor.js ---- */
@@ -134443,7 +134815,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -136118,6 +136490,12 @@ var AsuntoSinHitosGuia = (function () {
     return c;
   }
 
+  /* El día para volver a mirar una tarea que nace esperando: el que propone la app (hoy más los días hábiles de Ajustes). */
+  function diaDeVolver() {
+    try { if (window.TareaPapel && TareaPapel.diaPropuesto) return TareaPapel.diaPropuesto(); } catch (e) { /* hoy */ }
+    return U.hoyIso();
+  }
+
   /* Pone en el hito oculto `h` las tareas de la guía que no le habían llegado. Devuelve cuántas. */
   function darTareas(h, tareas) {
     var conocidas = h.tareasConocidas || [];
@@ -136128,7 +136506,13 @@ var AsuntoSinHitosGuia = (function () {
       /* Fila 824: si el asunto ya tenía esa misma frase como tarea «solo aquí», esa pasa a ser la de la guía (no sale dos veces). */
       var misma = (h.guionPropio || []).filter(function (x) { return !x.deGuia && !x.origenGuia && U.normalizar(x.texto || '') === U.normalizar(g.texto || ''); })[0];
       if (misma) { misma.deGuia = true; misma.origenGuia = g.id; return; }
-      h.guionPropio = (h.guionPropio || []).concat([copia(g)]);
+      var nueva = copia(g);
+      h.guionPropio = (h.guionPropio || []).concat([nueva]);
+      /* Fila 864: una tarea de la guía con «nace esperando» (`naceEsperando` + `esperaA`) llega ya esperando, con el día que propone la app. */
+      if (g.naceEsperando && g.esperaA) {
+        h.guionHecho = h.guionHecho || {};
+        h.guionHecho[nueva.id] = { espera: { quien: g.esperaA, desde: U.hoyIso(), volver: diaDeVolver() }, esperaPuesta: true };
+      }
       n++;
     });
     h.tareasConocidas = conocidas;
@@ -137292,7 +137676,7 @@ var GuiaEsperaA = (function () {
 
   /* Al guardar: sin papel ni nada, la tarea no lleva el dato; un rótulo tampoco. */
   function limpiar(g) {
-    if (g.rotulo || !g.esperaA) delete g.esperaA;
+    if (g.rotulo || !g.esperaA) { delete g.esperaA; delete g.naceEsperando; }   /* fila 864: sin a quién, no nace esperando */
     if (g.rotulo) delete g.esperaAlEnviar;
   }
 
