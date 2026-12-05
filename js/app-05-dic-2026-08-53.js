@@ -20295,7 +20295,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 07:30';
+App.VERSION = '05-dic-2026 · 08:53';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20448,6 +20448,7 @@ App.VERSION = '05-dic-2026 · 07:30';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '860', fecha: '2026-12-05', texto: 'En Herramientas hay un botón nuevo, «Poner en orden los campos»: antes de hacer nada enseña qué cambia, y al pulsarlo cada campo del centro recibe su grupo, su materia y su «Qué es», y se unen los campos repetidos. Los campos que trae la app ya enseñan su «Qué es» en la lista de campos.' },
   { id: '708', fecha: '2026-12-05', texto: 'Un asunto con lista de tareas de un tipo que se liquida (como el seguro escolar) pasa solo a «Por liquidar» al marcar su última tarea, con el aviso «Pasa a Por liquidar.» y «Deshacer». En Inicio, un asunto que está en «Por liquidar» lo dice en su estado aunque le queden tareas, y el botón del panel «Listo para cerrar» dice «Pasar a Por liquidar» cuando toca.' },
   { id: '864', fecha: '2026-12-05', texto: 'El alumnado absentista ya tiene su oficio mensual: «Oficio de remisión de alumnado absentista», con los meses puestos y, en hoja aparte, el listado de contacto (alumno o alumna, unidad, tutores y teléfonos). Al crear el asunto desde uno que se repite, «Primer mes» y «Último mes» salen propuestos, y la guía lleva cuatro tareas, con «Pedir a Jefatura el informe» esperando a Jefatura.' },
   { id: '863', fecha: '2026-12-05', texto: 'El aviso de los asuntos que se repiten ya no se pierde: si ninguna vez se ha creado y su día ya pasó, sigue avisando hasta que lo crees, y en la lista pone «toca desde el…».' },
@@ -112217,7 +112218,8 @@ window.CamposListaDatos = CamposListaDatos;
 /* ============================================================
    campos-del-codigo.js — el «Qué es», el grupo y la materia de los campos que
    vienen en el código (huecos de `Plantillas.HUECOS`, Centro de datos, tablas)
-   (fila 838, docs/838-VENTANA-DE-ELEGIR-CAMPO.md).
+   (fila 838, docs/838-VENTANA-DE-ELEGIR-CAMPO.md; rellenada por la fila 860,
+   docs/860-PONER-EN-ORDEN-LOS-CAMPOS.md, con la lista que aprobó Francisco: docs/860-DATOS.json).
 
    Los campos propios y calculados llevan su `que` y su `materia` en
    `campos.json`; estos no, porque no se guardan. Su sitio es esta tabla, por
@@ -112225,12 +112227,100 @@ window.CamposListaDatos = CamposListaDatos;
 
      TABLA['h:nombre'] = { que: 'Apellidos y nombre de la persona…', grupo: 'Persona', materia: '' }
 
-   Está vacía a propósito: la rellena la fila 841 («Poner en orden los campos
-   que ya hay»). Mientras tanto, un campo del código sale sin «Qué es» y con el
-   grupo de siempre. `grupo` y `materia` son opcionales.
+   Un campo del código que no está aquí (uno nuevo) sale sin «Qué es» y con el
+   grupo de siempre. `grupo` y `materia` son opcionales. Las claves de `{DATO …}` y
+   `{TABLA …}` están con `d:` (lo que usa la lista cuando el hueco no tiene sitio propio) y con `h:`.
    ============================================================ */
 var CamposDelCodigo = (function () {
-  var TABLA = {};
+  var TABLA = {
+    'h:nombre': { que: 'Nombre y apellidos de la persona del asunto, apellidos primero.', grupo: 'Persona' },
+    'h:nombreNatural': { que: 'Nombre de la persona del asunto, nombre primero.', grupo: 'Persona' },
+    'h:grupo': { que: 'Grupo del instituto en que está matriculado el alumno o la alumna.', grupo: 'Persona' },
+    'h:referencia': { que: 'Número que identifica a la persona: escolar, DNI o NIF.', grupo: 'Persona' },
+    'h:dni': { que: 'DNI del alumnado o del personal.', grupo: 'Persona' },
+    'h:telefono': { que: 'Teléfono de la persona del asunto.', grupo: 'Persona' },
+    'h:correo': { que: 'Correo de la persona del asunto.', grupo: 'Persona' },
+    'h:especialidad': { que: 'Especialidad del profesor o la profesora, del Centro de datos.', grupo: 'Persona' },
+    'd:{DATO tabla: columna}': { que: 'Un dato suelto de una tabla de datos, el de su curso más reciente.', grupo: 'Persona' },
+    'h:{DATO tabla: columna}': { que: 'Un dato suelto de una tabla de datos, el de su curso más reciente.', grupo: 'Persona' },
+    'd:{TABLA tabla: columna | columna}': { que: 'Una tabla de datos entera, con las columnas que se elijan.', grupo: 'Persona' },
+    'h:{TABLA tabla: columna | columna}': { que: 'Una tabla de datos entera, con las columnas que se elijan.', grupo: 'Persona' },
+    'd:{TABLA CONSEJO ESCOLAR}': { que: 'Periodos como miembro del Consejo Escolar: sector, cargo, nombramiento y cese.', grupo: 'Persona' },
+    'h:{TABLA CONSEJO ESCOLAR}': { que: 'Periodos como miembro del Consejo Escolar: sector, cargo, nombramiento y cese.', grupo: 'Persona' },
+    'd:{TABLA TUTORIAS}': { que: 'Periodos de tutoría: cargo, curso, toma de posesión y cese.', grupo: 'Persona' },
+    'h:{TABLA TUTORIAS}': { que: 'Periodos de tutoría: cargo, curso, toma de posesión y cese.', grupo: 'Persona' },
+    'h:tutor1': { que: 'Nombre del primer tutor legal.', grupo: 'Tutores' },
+    'h:tutor1telefono': { que: 'Teléfono del primer tutor legal.', grupo: 'Tutores' },
+    'h:tutor1correo': { que: 'Correo del primer tutor legal.', grupo: 'Tutores' },
+    'h:tutor2': { que: 'Nombre del segundo tutor legal.', grupo: 'Tutores' },
+    'h:tutor2telefono': { que: 'Teléfono del segundo tutor legal.', grupo: 'Tutores' },
+    'h:tutor2correo': { que: 'Correo del segundo tutor legal.', grupo: 'Tutores' },
+    'h:curso': { que: 'Año académico del asunto.', grupo: 'Asunto' },
+    'h:tipo': { que: 'Tipo del asunto.', grupo: 'Asunto' },
+    'h:descripcion': { que: 'Descripción que se escribió al crear el asunto.', grupo: 'Asunto' },
+    'h:estado': { que: 'En qué punto de la tramitación está el asunto.', grupo: 'Asunto' },
+    'h:numero del asunto': { que: 'Número único del asunto, con el año (A26-0137).', grupo: 'Asunto' },
+    'h:limite': { que: 'Fecha límite del asunto.', grupo: 'Asunto' },
+    'h:quienlopide': { que: 'Quién ha pedido el asunto.', grupo: 'Asunto' },
+    'h:quienlopiderelacion': { que: 'Qué es quien lo pide de la persona del asunto.', grupo: 'Asunto' },
+    'h:quienlopidevia': { que: 'Por dónde lo pidió: en persona, teléfono, correo…', grupo: 'Asunto' },
+    'h:quienlopidefecha': { que: 'Día en que lo pidió.', grupo: 'Asunto' },
+    'h:quienlopidecontacto': { que: 'Contacto que se apuntó de quien lo pide.', grupo: 'Asunto' },
+    'h:quienlopidetelefono': { que: 'Teléfono de quien lo pide.', grupo: 'Asunto' },
+    'h:quienlopidecorreo': { que: 'Correo de quien lo pide.', grupo: 'Asunto' },
+    'h:hiton': { que: 'Número del hito en que está el asunto.', grupo: 'Asunto' },
+    'h:hitosm': { que: 'Cuántos hitos tiene el asunto en total.', grupo: 'Asunto' },
+    'h:{LO QUE FALTA}': { que: 'Lo que hay que reunir, cuando se pide desde un hito.', grupo: 'Asunto' },
+    'h:hito': { que: 'Hito desde el que se genera el documento o se avisa.', grupo: 'Asunto' },
+    'h:plazo del hito': { que: 'Fecha límite de ese hito.', grupo: 'Asunto' },
+    'h:formularios': { que: 'Impresos del tipo y de sus hitos, uno por línea.', grupo: 'Asunto' },
+    'h:registro': { que: 'Número de registro de Séneca del asunto.', grupo: 'Documento' },
+    'h:fecha de registro': { que: 'Fecha de registro de ese mismo documento.', grupo: 'Documento' },
+    'h:tipo de documento': { que: 'Tipo del documento que se genera o se registra.', grupo: 'Documento' },
+    'h:fecha del documento': { que: 'Fecha del documento.', grupo: 'Documento' },
+    'h:numero del documento': { que: 'Número único del documento, con el año (D26-01234).', grupo: 'Documento' },
+    'h:hoy': { que: 'Fecha de hoy, en números.', grupo: 'Fechas' },
+    'h:hoyLargo': { que: 'Fecha de hoy, con el mes en letra.', grupo: 'Fechas' },
+    'h:lugarYFecha': { que: 'Localidad y fecha de hoy, en letra, para cerrar un documento.', grupo: 'Fechas' },
+    'h:centro': { que: 'Nombre del centro.', grupo: 'Centro' },
+    'h:localidad': { que: 'Localidad del centro.', grupo: 'Centro' },
+    'h:provincia': { que: 'Provincia del centro.', grupo: 'Centro' },
+    'h:direccionCentro': { que: 'Dirección del centro.', grupo: 'Centro' },
+    'h:codigoCentro': { que: 'Código del centro.', grupo: 'Centro' },
+    'h:telefono del centro': { que: 'Teléfono del centro, del Centro de datos.', grupo: 'Centro' },
+    'h:correo del centro': { que: 'Correo común del centro, del Centro de datos.', grupo: 'Centro' },
+    'h:horario de atencion': { que: 'Horario de atención al público, del Centro de datos.', grupo: 'Centro' },
+    'h:horario lectivo': { que: 'Horario lectivo, del Centro de datos.', grupo: 'Centro' },
+    'h:consejeria': { que: 'Nombre de la Consejería, para el membrete.', grupo: 'Centro' },
+    'h:departamento': { que: 'Departamento del organismo al que se escribe.', grupo: 'Centro' },
+    'h:departamentocorreo': { que: 'Correo de ese departamento.', grupo: 'Centro' },
+    'h:organismooficial': { que: 'Nombre oficial del organismo o del centro.', grupo: 'Centro' },
+    'h:usuario': { que: 'Quien firma, según los Ajustes.', grupo: 'Firmantes' },
+    'h:cargo': { que: 'Cargo de quien firma, según los Ajustes.', grupo: 'Firmantes' },
+    'h:firma': { que: 'Firma completa, ya rellena.', grupo: 'Firmantes' },
+    'h:firmante': { que: 'Quien firma el documento, según el cargo y la fecha.', grupo: 'Firmantes' },
+    'h:cargo firmante': { que: 'Cargo de quien firma.', grupo: 'Firmantes' },
+    'h:tratamiento firmante': { que: 'Tratamiento de quien firma («El Director»).', grupo: 'Firmantes' },
+    'h:visto bueno': { que: 'Quien da el visto bueno.', grupo: 'Firmantes' },
+    'h:cargo visto bueno': { que: 'Cargo de quien da el visto bueno.', grupo: 'Firmantes' },
+    'h:tratamiento visto bueno': { que: 'Tratamiento de quien da el visto bueno.', grupo: 'Firmantes' },
+    'h:especialidad firmante': { que: 'Especialidad de quien firma, del Centro de datos.', grupo: 'Firmantes' },
+    'h:especialidad visto bueno': { que: 'Especialidad de quien da el visto bueno, del Centro de datos.', grupo: 'Firmantes' },
+    'h:primer día': { que: 'Primer día del aula de convivencia, sacado del dato «Primer día» del asunto.', grupo: 'Del trámite', materia: 'Convivencia' },
+    'h:duración': { que: 'Días lectivos del aula de convivencia, sacados del dato «Días lectivos».', grupo: 'Del trámite', materia: 'Convivencia' },
+    'h:comenzarán': { que: '«Comenzará» o «comenzarán», según los días lectivos.', grupo: 'Del trámite', materia: 'Convivencia' },
+    'h:actividad': { que: 'Nombre de la actividad extraescolar.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:actividad fechas': { que: 'Fechas de la actividad extraescolar.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:actividad lugar': { que: 'Lugar de la actividad extraescolar.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:actividad departamento': { que: 'Departamento que organiza la actividad.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:actividad salida': { que: 'Hora de salida de la actividad.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:actividad regreso': { que: 'Hora de regreso de la actividad.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:actividad alumnado': { que: 'Cuántos alumnos y alumnas van a la actividad.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:actividad profesorado': { que: 'Profesorado que va a la actividad.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:actividades periodo': { que: 'Periodo de «Actividades desde» y «Actividades hasta», escrito «entre el … y el …».', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'd:{TABLA ACTIVIDADES EXTRAESCOLARES}': { que: 'Actividades extraescolares realizadas: fecha, actividad, lugar y participación.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+    'h:{TABLA ACTIVIDADES EXTRAESCOLARES}': { que: 'Actividades extraescolares realizadas: fecha, actividad, lugar y participación.', grupo: 'Del trámite', materia: 'Actividades extraescolares' },
+  };
   function de(id) { return TABLA[id] || null; }
   return { TABLA: TABLA, de: de };
 })();
@@ -120785,6 +120875,350 @@ var MoldeNuevoPantalla = (function () {
 window.MoldeNuevoPantalla = MoldeNuevoPantalla;
 
 ;
+/* ---- js/campos-orden.js ---- */
+/* ============================================================
+   campos-orden.js — «Poner en orden los campos»: lo de solo lectura
+   (fila 860, docs/860-PONER-EN-ORDEN-LOS-CAMPOS.md; tema 850; lista aprobada por Francisco el 4-dic-2026).
+
+   Un botón de un solo uso en Herramientas pone a los campos del centro (`campos.json`) su grupo, su materia y su
+   «Qué es», y une los repetidos, con lo que dice `datos-biblioteca/orden-campos.json` (copia tal cual de
+   `docs/860-DATOS.json`). En la copia de pruebas se lee `datos-biblioteca/orden-campos-demo.json`, en el mismo formato.
+   Aquí está el cálculo, que NO escribe nada: es lo que se enseña antes de pulsar «Ponerlos en orden»
+   (js/campos-orden-pantalla.js). Lo que escribe está en js/campos-orden-aplicar.js.
+
+   Los campos que trae la app no pasan por aquí: su «Qué es», grupo y materia están en js/campos-del-codigo.js.
+
+   - Un campo se busca por su `id` (hay nombres repetidos). Si ya no existe, se salta y se dice.
+   - Un campo cuyo «Qué es», materia o grupo ya cambió alguien a mano (distinto de la lista) no se toca, y se dice.
+   - Las uniones se hacen con `CamposCambiarAplicar.unir` (fila 859): plantillas, valores y tipos pasan al que se queda.
+
+   - `calcular(datos, config, huecos)`  PURA: { uniones, cambios, calculados, materiasNuevas, grupoCambia, queNuevo, noTocados }
+   ============================================================ */
+var CamposOrden = (function () {
+
+  var VERSION = 1;
+  var MARCA = 'orden-campos.json';
+  var RUTA = 'datos-biblioteca/orden-campos.json';
+  var RUTA_DEMO = 'datos-biblioteca/orden-campos-demo.json';
+  var datosLeidos = null, marca = null, marcaLeida = false;
+
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function pl(x, uno, varios) { return x + ' ' + (x === 1 ? uno : varios); }
+  function gestor() { return window.Gestor && window.Gestor.carpetaGestor(); }
+  function aplicado() { return !!marca; }
+  function enDemo() { return !!(window.Demo && Demo.activo && Demo.activo()); }
+
+  async function leerDatos() {
+    if (!datosLeidos) datosLeidos = await App.leerFicheroDeLaApp(enDemo() ? RUTA_DEMO : RUTA, 'json');
+    return datosLeidos;
+  }
+
+  async function leerMarca() {
+    var g = gestor();
+    if (!g) return null;
+    try {
+      var d = await Carpetas.leerJson(g, MARCA);
+      marca = (d && d.version >= VERSION) ? d : null;
+      marcaLeida = true;
+    } catch (e) { /* sin lectura, se queda como estaba */ }
+    return marca;
+  }
+  function ponerMarca(m) { marca = m; marcaLeida = true; }
+
+  function porId(lista, id) { return (lista || []).filter(function (c) { return c.id === id; })[0] || null; }
+
+  /* El campo del código con esa clave, en la forma de `CamposUnirPlan`; null si ya no está. */
+  function delCodigo(clave, huecos) {
+    var h = (huecos || []).filter(function (x) { return x.clave === clave; })[0];
+    return h ? { origen: 'app', id: '', nombre: h.etiqueta, clase: 'texto', opciones: [], marca: '{' + h.clave + '}' } : null;
+  }
+  function delCentro(c) {
+    return { origen: 'propio', id: c.id, nombre: c.nombre, clase: c.clase || 'texto', opciones: (c.valores || []).slice(), marca: '{campo:' + c.nombre + '}' };
+  }
+
+  /* ¿Lo ha cambiado alguien a mano? Distinto de lo que dice la lista (el grupo «Asunto» es el de siempre y no cuenta). */
+  function aMano(campo, p, propio) {
+    if (campo.que && n(campo.que) !== n(p.que)) return true;
+    if (campo.materia && n(campo.materia) !== n(p.materia)) return true;
+    if (campo.grupo && campo.grupo !== p.grupo && !(propio && campo.grupo === 'Asunto')) return true;
+    return false;
+  }
+
+  /* Lo que cambia en un campo del centro: { que, grupo, materia } con lo que dice la lista, o null si ya está así. */
+  function cambioDe(campo, p) {
+    var materia = p.grupo === 'Del trámite' && p.materia ? p.materia : '';
+    var mismo = n(campo.que) === n(p.que) && (campo.grupo || '') === (p.grupo || '') && n(campo.materia) === n(materia);
+    return mismo ? null : { que: p.que || '', grupo: p.grupo || '', materia: materia };
+  }
+
+  function calcular(datos, config, huecos) {
+    datos = datos || {}; config = config || {};
+    var r = { uniones: [], cambios: [], calculados: [], materiasNuevas: [], grupoCambia: 0, queNuevo: 0, noTocados: [] };
+    var propios = config.propios || [], calcs = config.calculados || [];
+    var materias = (config.materias && Array.isArray(config.materias)) ? config.materias
+      : (window.CamposNucleo && CamposNucleo.MATERIAS_DE_PARTIDA ? CamposNucleo.MATERIAS_DE_PARTIDA : []);
+    var desaparecen = {};
+
+    (datos.uniones || []).forEach(function (u) {
+      var va = u.desaparece || {}, qd = u.se_queda || {};
+      var vaCampo = va.tipo === 'propio' ? porId(propios, va.id) : null;
+      if (!vaCampo) { r.noTocados.push('«' + (va.nombre || '?') + '»: ya no está, no se une con «' + (qd.nombre || qd.clave || '?') + '»'); return; }
+      var quedaDesc = null;
+      if (qd.tipo === 'propio') { var q = porId(propios, qd.id); quedaDesc = q ? delCentro(q) : null; }
+      else quedaDesc = delCodigo(qd.clave, huecos);
+      if (!quedaDesc) { r.noTocados.push('«' + va.nombre + '»: no encuentro «' + (qd.nombre || qd.clave) + '», no se une'); return; }
+      desaparecen[va.id] = true;
+      r.uniones.push({ queda: quedaDesc, va: delCentro(vaCampo), motivo: u.motivo || '' });
+    });
+
+    (datos.propios || []).forEach(function (p) {
+      var campo = porId(propios, p.id);
+      if (!campo) { r.noTocados.push('«' + p.nombre + '»: ya no está'); return; }
+      if (desaparecen[p.id]) return;
+      if (aMano(campo, p, true)) { r.noTocados.push('«' + campo.nombre + '»: ya estaba cambiado a mano'); return; }
+      var c = cambioDe(campo, p);
+      if (!c) return;
+      if ((campo.grupo || 'Asunto') !== c.grupo) r.grupoCambia++;
+      if (!campo.que && c.que) r.queNuevo++;
+      r.cambios.push({ id: p.id, nombre: campo.nombre, cambio: c });
+    });
+    (datos.calculados || []).forEach(function (p) {
+      var campo = porId(calcs, p.id);
+      if (!campo) { r.noTocados.push('El campo calculado «' + p.id + '» ya no está'); return; }
+      if (aMano(campo, p, false)) { r.noTocados.push('«' + campo.nombre + '»: ya estaba cambiado a mano'); return; }
+      var c = cambioDe(campo, p);
+      if (!c) return;
+      if (campo.grupo !== c.grupo) r.grupoCambia++;
+      if (!campo.que && c.que) r.queNuevo++;
+      r.calculados.push({ id: p.id, nombre: campo.nombre, cambio: c });
+    });
+
+    var vistas = {};
+    materias.forEach(function (m) { vistas[n(m)] = true; });
+    r.cambios.forEach(function (x) {
+      var m = x.cambio.materia;
+      if (m && !vistas[n(m)]) { vistas[n(m)] = true; r.materiasNuevas.push(m); }
+    });
+    return r;
+  }
+
+  return {
+    VERSION: VERSION, MARCA: MARCA, RUTA: RUTA, RUTA_DEMO: RUTA_DEMO, leerDatos: leerDatos, leerMarca: leerMarca, ponerMarca: ponerMarca,
+    aplicado: aplicado, marcaLeida: function () { return marcaLeida; }, calcular: calcular, delCodigo: delCodigo, pl: pl, gestor: gestor
+  };
+})();
+window.CamposOrden = CamposOrden;
+
+;
+/* ---- js/campos-orden-aplicar.js ---- */
+/* ============================================================
+   campos-orden-aplicar.js — lo que escribe «Poner en orden los campos»
+   (fila 860, docs/860-PONER-EN-ORDEN-LOS-CAMPOS.md). El cálculo de solo lectura está en js/campos-orden.js; la pantalla,
+   en js/campos-orden-pantalla.js.
+
+   Orden: (1) las uniones, una a una, con `CamposCambiarAplicar.unir` (fila 859; si una falla, aviso y se sigue con las demás);
+   (2) el grupo, la materia y el «Qué es» de los campos propios y calculados, y las materias nuevas, en UNA escritura de
+   `campos.json` por su cola (`App.enFila`), releyéndolo y volviendo a calcular dentro (lo que cambió mientras tanto se salta);
+   (3) la marca `orden-campos.json` en `_GESTOR`, con lo que el botón ya no sale.
+   ============================================================ */
+var CamposOrdenAplicar = (function () {
+
+  var O = CamposOrden;
+  var corriendo = false;
+
+  function aviso(r, texto, e) { r.avisos.push(texto + (e ? ': ' + U.mensajeDeError(e) : '')); }
+
+  async function unirTodas(calculo, r) {
+    for (var i = 0; i < calculo.uniones.length; i++) {
+      var u = calculo.uniones[i];
+      try {
+        var res = await CamposCambiarAplicar.unir(u.queda, u.va);
+        r.unidos++;
+        r.valoresPasados += res.pasan;
+        (res.pendientes || []).forEach(function (p) { aviso(r, 'Unión «' + u.va.nombre + '» → «' + u.queda.nombre + '»: el Word «' + (p.fichero || '?') + '» no se ha podido escribir'); });
+      } catch (e) { aviso(r, 'No he podido unir «' + u.va.nombre + '» con «' + u.queda.nombre + '»', e); }
+    }
+  }
+
+  /* Una sola escritura de `campos.json`; el cálculo se repite con lo que haya ahora. */
+  async function ponerEnOrden(datos, r, huecos) {
+    var final = null;
+    App.E.campos = await App.enFila(Campos.FICHERO, async function () {
+      var actual = await Campos.leer(App.E.gestor);
+      var c = O.calcular({ propios: datos.propios, calculados: datos.calculados, materias: datos.materias, uniones: [] }, actual, huecos);
+      final = c;
+      var poner = function (campo, cambio) {
+        ['que', 'grupo', 'materia'].forEach(function (k) {
+          var v = String(cambio[k] || '').trim();
+          if (v) campo[k] = v; else delete campo[k];
+        });
+        if (campo.grupo !== 'Del trámite') delete campo.materia;
+      };
+      c.cambios.forEach(function (x) { poner(porId(actual.propios, x.id), x.cambio); });
+      c.calculados.forEach(function (x) { poner(porId(actual.calculados, x.id), x.cambio); });
+      if (c.materiasNuevas.length) {
+        var base = Array.isArray(actual.materias) ? actual.materias : CamposNucleo.MATERIAS_DE_PARTIDA;
+        actual.materias = CamposNucleo.normalizarMaterias(base.concat(c.materiasNuevas));
+      }
+      var nuevo = Campos.normalizar(actual);
+      if (c.cambios.length || c.calculados.length || c.materiasNuevas.length) await Copias.guardar(App.E.gestor, Campos.FICHERO, nuevo);
+      return nuevo;
+    });
+    r.campos = final.cambios.length + final.calculados.length;
+    r.grupoCambia = final.grupoCambia;
+    r.queNuevo = final.queNuevo;
+    r.materiasNuevas = final.materiasNuevas.slice();
+    final.noTocados.forEach(function (t) { r.noTocados.push(t); });
+  }
+  function porId(lista, id) { return (lista || []).filter(function (c) { return c.id === id; })[0] || {}; }
+
+  /* El botón «Ponerlos en orden». Devuelve el resumen de lo hecho. */
+  async function aplicar() {
+    var g = O.gestor();
+    if (!g || !App.E || !App.E.campos) throw new Error('No hay carpeta de ajustes señalada.');
+    if (window.SoloConsulta && SoloConsulta.activo()) throw new Error(SoloConsulta.textoError ? SoloConsulta.textoError() : 'Solo consulta: no se ha guardado nada.');
+    if (window.ColaGuardado && ColaGuardado.hayGuardado()) throw new Error('Hay un guardado en marcha: espera un momento y vuelve a intentarlo.');
+    if (corriendo) throw new Error('Ya se están poniendo en orden.');
+    corriendo = true;
+    try {
+      var datos = await O.leerDatos();
+      var huecos = (window.Plantillas && Plantillas.HUECOS) || [];
+      var antes = O.calcular(datos, await Campos.leer(App.E.gestor), huecos);
+      var r = { unidos: 0, valoresPasados: 0, campos: 0, grupoCambia: 0, queNuevo: 0, materiasNuevas: [], noTocados: antes.noTocados.filter(function (t) { return /no se une|no encuentro/.test(t); }), avisos: [] };
+      await unirTodas(antes, r);
+      await ponerEnOrden(datos, r, huecos);
+      var marca = { version: O.VERSION, aplicado: new Date().toISOString(), campos: r.campos, unidos: r.unidos };
+      await Copias.guardar(g, O.MARCA, marca);
+      O.ponerMarca(marca);
+      if (window.Gestor && Gestor.recargar) { try { await Gestor.recargar(); } catch (e) { /* solo pintar */ } }
+      return r;
+    } finally {
+      corriendo = false;
+    }
+  }
+
+  return { aplicar: aplicar };
+})();
+window.CamposOrdenAplicar = CamposOrdenAplicar;
+
+;
+/* ---- js/campos-orden-pantalla.js ---- */
+/* ============================================================
+   campos-orden-pantalla.js — Herramientas → «Poner en orden los campos»
+   (fila 860, docs/860-PONER-EN-ORDEN-LOS-CAMPOS.md).
+
+   Al abrir el bloque enseña, sin cambiar nada, lo que va a cambiar (js/campos-orden.js): cuántos campos cambian de grupo, cuántos
+   reciben su «Qué es», qué materias se crean y qué parejas se unen (con cuál se queda). «Ponerlos en orden» pide confirmación y lo
+   hace todo de una vez (js/campos-orden-aplicar.js); «Cancelar» cierra el bloque sin tocar nada. Una vez hecho, el bloque ya no sale.
+   Con «solo consulta» el botón no sale. Como el de pasar los tipos al molde nuevo (fila 787).
+   ============================================================ */
+var CamposOrdenPantalla = (function () {
+
+  var O = CamposOrden, pl = O.pl;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function lista(items) { return items.length ? '<ul>' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '<p class="suave">Nada.</p>'; }
+
+  function aHTML(r) {
+    var campos = r.cambios.length + r.calculados.length;
+    return '<p>Cambian <strong>' + pl(campos, 'campo', 'campos') + '</strong> del centro: ' + pl(r.grupoCambia, 'cambia de grupo', 'cambian de grupo') + ' y ' +
+      pl(r.queNuevo, 'recibe su «Qué es»', 'reciben su «Qué es»') + '.</p>' +
+      '<h4>Materias que se crean</h4>' + lista(r.materiasNuevas.map(function (m) { return '«' + esc(m) + '»'; })) +
+      '<h4>Se unen campos repetidos</h4>' + lista(r.uniones.map(function (u) {
+        return '«' + esc(u.va.nombre) + '» se une con «' + esc(u.queda.nombre) + '»' + (u.queda.origen === 'app' ? ' (el que trae la app)' : '') + ': <strong>se queda «' + esc(u.queda.nombre) + '»</strong>.' +
+          (u.motivo ? ' <span class="suave">' + esc(u.motivo) + '</span>' : '');
+      })) +
+      '<h4>No tocaré</h4>' + lista(r.noTocados.map(esc)) +
+      '<p class="explica">Las plantillas, los valores de los asuntos y los tipos que usaban el campo que desaparece pasan al que se queda. Esto no se puede repetir.</p>';
+  }
+
+  async function mirar() {
+    var salida = $('orden-campos-salida');
+    if (!salida || salida.dataset.mirando) return;
+    salida.dataset.mirando = '1';
+    salida.innerHTML = '<p class="suave">Mirando los campos…</p>';
+    try {
+      var datos = await CamposOrden.leerDatos();
+      var r = CamposOrden.calcular(datos, await Campos.leer(App.E.gestor), (window.Plantillas && Plantillas.HUECOS) || []);
+      var consulta = window.SoloConsulta && SoloConsulta.activo();
+      salida.innerHTML = '<div class="aviso aviso-ambar">Es solo lo que va a cambiar: todavía no se ha cambiado nada.</div><div class="orden-campos-informe">' + aHTML(r) + '</div>' +
+        (consulta ? '' : '<div class="fila-botones"><button type="button" class="boton boton-principal" id="btn-orden-campos">Ponerlos en orden</button>' +
+          '<button type="button" class="boton" id="btn-orden-campos-cancelar">Cancelar</button></div>');
+      if ($('btn-orden-campos')) $('btn-orden-campos').onclick = poner;
+      if ($('btn-orden-campos-cancelar')) $('btn-orden-campos-cancelar').onclick = cancelar;
+    } catch (e) {
+      salida.innerHTML = '';
+      U.fallo('No he podido preparar el orden de los campos', e);
+    }
+    delete salida.dataset.mirando;
+  }
+
+  function cancelar() {
+    var d = $('bloque-orden-campos'), salida = $('orden-campos-salida');
+    if (salida) salida.innerHTML = '';
+    if (d) d.open = false;
+  }
+
+  async function poner() {
+    var boton = $('btn-orden-campos');
+    var ok = await U.preguntar('Poner en orden los campos',
+      '<p>Cada campo del centro recibirá su grupo, su materia y su «Qué es», y se unirán los campos repetidos de la lista.</p>' +
+      '<p>Los campos cambiados a mano no se tocan. Esto no se puede repetir.</p>', 'Ponerlos en orden');
+    if (!ok) return;
+    try {
+      var r = await U.mientrasGuarda(boton, function () { return CamposOrdenAplicar.aplicar(); });
+      var texto = 'Hecho: ' + pl(r.campos, 'campo puesto', 'campos puestos') + ' en su grupo' + (r.unidos ? ' y ' + pl(r.unidos, 'pareja unida', 'parejas unidas') : '') + '.';
+      U.aviso(texto, r.avisos.length ? 'ambar' : 'bueno');
+      var salida = $('orden-campos-salida');
+      if (salida) salida.innerHTML = '<p class="explica">' + esc(texto) + '</p>' +
+        (r.noTocados.length ? '<h4>No he tocado</h4>' + lista(r.noTocados.map(esc)) : '') +
+        (r.avisos.length ? '<h4>Avisos</h4>' + lista(r.avisos.map(esc)) : '');
+    } catch (e) {
+      U.fallo('No he podido poner en orden los campos', e);
+    }
+  }
+
+  function bloque() {
+    if ($('bloque-orden-campos')) return;
+    var pantalla = $('ajustes-tab-mantenimiento');
+    if (!pantalla) return;
+    var d = document.createElement('details');
+    d.className = 'bloque-ajustes';
+    d.id = 'bloque-orden-campos';
+    d.innerHTML = '<summary><span class="bloque-titulo">Poner en orden los campos</span>' +
+      '<span class="bloque-pie">Da a cada campo su grupo, su materia y su «Qué es», y une los repetidos; antes enseña qué cambia</span></summary>' +
+      '<div class="bloque-cuerpo"><div id="orden-campos-salida"></div></div>';
+    pantalla.appendChild(d);
+    d.addEventListener('toggle', function () { if (d.open) mirar(); });
+  }
+
+  function crear(alEntrar) {
+    if (window.CamposOrden && CamposOrden.aplicado()) {
+      /* Ya hecho: al volver a entrar en Herramientas el bloque se quita (mientras tanto sigue el «Hecho: …»). */
+      var viejo = $('bloque-orden-campos');
+      if (alEntrar && viejo) viejo.remove();
+      return;
+    }
+    if (window.Gestor && window.Gestor.carpetaGestor()) bloque();
+  }
+
+  function enganchar() {
+    if (!window.Gestor) return;
+    window.Gestor.alRefrescar.push(function () {
+      if (App.pantallaALaVista && !App.pantallaALaVista('ajustes') && !App.pantallaALaVista('herramientas')) return;
+      if (!CamposOrden.marcaLeida() && window.Gestor.carpetaGestor()) { CamposOrden.leerMarca().then(crear); return; }
+      crear();
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enganchar);
+  else enganchar();
+
+  return { crear: crear, aHTML: aHTML };
+})();
+window.CamposOrdenPantalla = CamposOrdenPantalla;
+
+;
 /* ---- js/paquete-de-tipo-calculo.js ---- */
 /* ============================================================
    paquete-de-tipo-calculo.js — lo que SOLO calcula la pieza «Poner al día un tipo de asunto con un paquete»
@@ -124455,6 +124889,9 @@ App.pintarHerramientas = async function () {
   /* Fila 787: «Pasar los tipos al molde nuevo» (js/molde-nuevo-pantalla.js); sale al entrar y desaparece al pasarlos. */
   if (window.MoldeNuevo) await MoldeNuevo.leerMarca();
   if (window.MoldeNuevoPantalla) MoldeNuevoPantalla.crear(true);
+  /* Fila 860: «Poner en orden los campos» (js/campos-orden-pantalla.js); sale al entrar y desaparece al hacerlo. */
+  if (window.CamposOrden) await CamposOrden.leerMarca();
+  if (window.CamposOrdenPantalla) CamposOrdenPantalla.crear(true);
   /* Fila 259: al entrar se ve la lista de bloques; el control del registro se abre con su botón. */
   if (window.ControlRegistroPantalla) ControlRegistroPantalla.cerrar();
   /* Fila 344: las etiquetas también se cierran (antes de cualquier espera: se abren desde un asunto con App.ir); su botón se engancha. */
@@ -125256,6 +125693,7 @@ var AjustesReparto = (function () {
     { id: 'bloque-plan-guias', donde: 'herramientas', otras: 'guías, tareas, hitos, plan, aplicar, listas comunes, limpiar' },   /* fila 551 */
     { id: 'bloque-repaso-lista', donde: 'herramientas', otras: 'guías, tareas, hitos, repaso, fases, listas comunes, aplicar, unir' },   /* fila 657 */
     { id: 'bloque-repaso-donde', donde: 'herramientas', otras: 'guías, tareas, dónde se hace, sitios, repaso, aplicar, documento' },   /* fila 659 */
+    { id: 'bloque-orden-campos', donde: 'herramientas', otras: 'campos, grupo, materia, qué es, poner en orden, unir, repetidos' },   /* fila 860 */
     { id: 'bloque-molde-nuevo', donde: 'herramientas', otras: 'tipos, guías, tareas, molde nuevo, sin hitos, lista de tareas, pasar, unir' },   /* fila 787 */
     { id: 'bloque-tipos-uso', donde: 'herramientas', otras: 'tipos, uso, guías, desactivar, limpiar, enviar a Claude' },   /* fila 543 */
     { id: 'bloque-fichas-archivo', donde: 'herramientas', otras: 'fichas, ARCHIVO, poner en orden' },
@@ -134816,7 +135254,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
