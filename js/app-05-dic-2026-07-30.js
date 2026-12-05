@@ -20295,7 +20295,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 07:15';
+App.VERSION = '05-dic-2026 · 07:30';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20448,6 +20448,7 @@ App.VERSION = '05-dic-2026 · 07:15';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '708', fecha: '2026-12-05', texto: 'Un asunto con lista de tareas de un tipo que se liquida (como el seguro escolar) pasa solo a «Por liquidar» al marcar su última tarea, con el aviso «Pasa a Por liquidar.» y «Deshacer». En Inicio, un asunto que está en «Por liquidar» lo dice en su estado aunque le queden tareas, y el botón del panel «Listo para cerrar» dice «Pasar a Por liquidar» cuando toca.' },
   { id: '864', fecha: '2026-12-05', texto: 'El alumnado absentista ya tiene su oficio mensual: «Oficio de remisión de alumnado absentista», con los meses puestos y, en hoja aparte, el listado de contacto (alumno o alumna, unidad, tutores y teléfonos). Al crear el asunto desde uno que se repite, «Primer mes» y «Último mes» salen propuestos, y la guía lleva cuatro tareas, con «Pedir a Jefatura el informe» esperando a Jefatura.' },
   { id: '863', fecha: '2026-12-05', texto: 'El aviso de los asuntos que se repiten ya no se pierde: si ninguna vez se ha creado y su día ya pasó, sigue avisando hasta que lo crees, y en la lista pone «toca desde el…».' },
   { id: '846', fecha: '2026-12-05', texto: 'Con una alumna, las plantillas dicen «nuestra hija» (y «vuestra», «nuestras», «aquellas»), no «nuestro hija».' },
@@ -109019,8 +109020,8 @@ var EstadoHito = (function () {
     var clase = l.listo ? ' marca-hito-listo' : l.sinHitos ? ' marca-hito-sin'
       : (l.lado === 'terceros' ? ' marca-hito-terceros' : '');
     var texto = l.texto || Hitos.textoDelEstado(l);
-    /* Fila 249: un asunto ya «Por liquidar» no está «listo para archivar». */
-    if (l.listo && window.PorLiquidar && PorLiquidar.estaPorLiquidar(a)) texto = 'Por liquidar';
+    /* Fila 249: un asunto ya «Por liquidar» no está «listo para archivar»; fila 708: lo dice aunque queden tareas o hitos. */
+    if (window.PorLiquidar && PorLiquidar.estaPorLiquidar(a)) texto = 'Por liquidar';
     var html = sinHito ? '' : l.hito
       ? '<button type="button" class="marca-hito' + clase + '" data-hito="' + esc(l.hito) +
         '"' + (l.listaDeTareas ? '' : ' data-ayuda-clave="abrir-este-hito"') + '>' + esc(texto) + '</button>'
@@ -136159,7 +136160,7 @@ var AsuntoSinHitos = (function () {
     if (!siguiente) {
       return '<div class="ash-panel ash-listo"><div class="ash-panel-texto"><b>Listo para cerrar</b>' +
         '<span>Todas las tareas están hechas.</span></div>' + cuenta +
-        (abierto ? '<button type="button" class="boton boton-principal ash-cerrar">Cerrar el asunto</button>' : '') + '</div>';
+        (abierto ? '<button type="button" class="boton boton-principal ash-cerrar">' + esc(window.PorLiquidar ? PorLiquidar.textoDelBoton(a) : 'Cerrar el asunto') + '</button>' : '')   /* fila 708 */ + '</div>';
     }
     var espera = window.TareaEspera ? TareaEspera.panelDe(siguiente) : null;   /* fila 702: la primera tarea sin hacer espera */
     if (espera) return '<div class="ash-panel ' + espera.clase + '"><div class="ash-panel-texto"><b>' + esc(espera.titulo) + '</b><span>' + esc(espera.sub) + '</span></div>' + cuenta + '</div>';
@@ -136316,6 +136317,7 @@ var AsuntoSinHitos = (function () {
           if (hecha && window.EsperaDespues && await EsperaDespues.alMarcar(a, h, g)) return;
           await Hitos.marcarGuion(a.nombre, h.id, g.id, { hecho: hecha });
           await apuntar(a, g, hecha ? 'hecha' : 'sin hacer');
+          if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(a, h, g, hecha);   /* fila 708: la última tarea pasa el asunto a Por liquidar */
           if (hecha && window.PapelEsperaRecibir) await PapelEsperaRecibir.alEnviar(a);   /* fila 785: lo que espera a que esta se haga */
         });
       };
@@ -139070,6 +139072,32 @@ window.PorLiquidar = (function () {
     }
   }
 
+  /* Fila 708: lo mismo para un asunto de lista de tareas (js/asunto-sin-hitos.js), tras marcar o desmarcar una tarea.
+     Al marcar la última, el asunto pasa solo; el «Deshacer» deja esa tarea sin hacer. */
+  async function alMarcarTarea(a, h, g, hecha) {
+    try {
+      if (!hecha) return alDesmarcar(a);
+      if (!exige(a) || estaPorLiquidar(a)) return;
+      var datos = await Hitos.leer();
+      var entrada = datos.porAsunto[a.nombre];
+      if (!entrada || !entrada.hitos.length) return;
+      if (!sinNadaPorHacer(a, datos)) return;
+      await pasar(a, { auto: true });
+      U.aviso('Pasa a Por liquidar.', 'bueno', {
+        boton: 'Deshacer',
+        alPulsar: async function () {
+          try {
+            await Hitos.marcarGuion(a.nombre, h.id, g.id, { hecho: false });
+            await quitar(a);
+            if (window.HitosPanel) HitosPanel.programarRepintado();
+          } catch (e) { U.fallo('No he podido deshacerlo', e); }
+        }
+      });
+    } catch (e) {
+      U.accesorio('La tarea está hecha, pero no he podido pasar el asunto a Por liquidar', e);
+    }
+  }
+
   /* Un hito vuelve a «pendiente»: un asunto que entró solo vuelve a su pestaña. */
   async function alDesmarcar(a) {
     try { if (estaPorLiquidar(a) && a.ficha.porLiquidar.auto) await quitar(a); } catch (e) { /* se arregla al repintar */ }
@@ -139101,6 +139129,8 @@ window.PorLiquidar = (function () {
   function pasosPorCargar(a, datos) {
     var entrada = datos.porAsunto && datos.porAsunto[a.nombre];
     var pasos = (window.GuiasDelCentro && GuiasDelCentro.pasosDe(nombreDeTipo(a))) || [];
+    /* Fila 708: el paso `listaDeTareas` no es un hito (como en Hitos.pasosDeLaGuia); un asunto de lista de tareas no tiene pasos por cargar. */
+    pasos = pasos.filter(function (p) { return !(p && p.listaDeTareas); });
     var recibePasos = pasos.length && !(a.ficha && a.ficha.tipoUnidoDe);
     if (!entrada || !entrada.hitos || !entrada.hitos.length) return !!recibePasos;
     return !!(recibePasos && Hitos.pasosQueFaltan && Hitos.pasosQueFaltan(entrada.hitos, pasos, entrada.pasosConocidos).anadidos);
@@ -139389,7 +139419,7 @@ window.PorLiquidar = (function () {
     exige: exige, hayTipos: hayTipos, estaPorLiquidar: estaPorLiquidar, tipoDe: tipoDe, lista: lista,
     revisar: revisar, pasosPorCargar: pasosPorCargar, rechazado: rechazado, alCambiarTipo: alCambiarTipo, alMarcarCasilla: alMarcarCasilla,
     pasar: pasar, quitar: quitar, destapar: destapar, archivarOPasar: archivarOPasar,
-    textoDelBoton: textoDelBoton, alMarcarHecho: alMarcarHecho, alDesmarcar: alDesmarcar,
+    textoDelBoton: textoDelBoton, alMarcarHecho: alMarcarHecho, alMarcarTarea: alMarcarTarea, alDesmarcar: alDesmarcar,
     importeDe: importeDe, campoImporte: campoImporte, sumar: sumar, euros: euros,
     pintarTabla: pintarTabla, soltarTabla: soltarTabla, desmarcar: desmarcar,
     /* para las pruebas */
