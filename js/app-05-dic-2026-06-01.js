@@ -20293,7 +20293,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 05:54';
+App.VERSION = '05-dic-2026 · 06:01';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20446,6 +20446,7 @@ App.VERSION = '05-dic-2026 · 05:54';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '863', fecha: '2026-12-05', texto: 'El aviso de los asuntos que se repiten ya no se pierde: si ninguna vez se ha creado y su día ya pasó, sigue avisando hasta que lo crees, y en la lista pone «toca desde el…».' },
   { id: '846', fecha: '2026-12-05', texto: 'Con una alumna, las plantillas dicen «nuestra hija» (y «vuestra», «nuestras», «aquellas»), no «nuestro hija».' },
   { id: '839', fecha: '2026-12-05', texto: 'En «Retocar» una plantilla de Word y en «Convertir en plantilla», ya se puede poner un campo en cualquier sitio, también donde no hay texto: pulsa entre dos palabras, al final de una línea o en una línea vacía y elige «Poner un campo aquí…»; sale la ventana de elegir un campo y el campo queda justo ahí, en amarillo. Si señalas un trozo de texto, la primera opción es ahora «Poner un campo en su lugar…» (antes «Cambiar por un campo variable…»). «Esto se pregunta cada vez» ya no está en el menú: un dato nuevo se crea desde la ventana de elegir. «Lo que has cambiado» apunta «Campo «…» puesto». En Ajustes › Tipo › «Plantilla de documento de Word» se ha quitado la lista «Campos variables que se pueden usar en el Word».' },
   { id: '762', fecha: '2026-12-05', texto: 'En Problemas, la lista de carpetas encontradas ya no falta si la app estaba guardando.' },
@@ -34433,7 +34434,7 @@ window.ConflictosDiferencias = ConflictosDiferencias;
 
      Cada recurrente guarda la última vez que se creó. A partir de ahí
      se calcula el siguiente. Si nunca se ha creado, el siguiente es el
-     primero que caiga desde hoy hacia delante. */
+     primero que caiga desde el día en que se apuntó (fila 863). */
 
   function fechaIso(d) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
@@ -34476,30 +34477,46 @@ window.ConflictosDiferencias = ConflictosDiferencias;
     return f;
   }
 
+  /* Fila 863: el día desde el que se cuenta la primera fecha de un asunto
+     que nunca se ha creado: el día en que se apuntó (`r.desde`). Los
+     apuntados antes de esta fila no lo llevan: se saca del propio id
+     ('r' + Date.now()); si no es un número, hoy. */
+  function desdeDe(r) {
+    var d = deIso(r.desde);
+    if (d) return d;
+    var m = /^r(\d{10,})$/.exec(String(r.id || ''));
+    if (m) {
+      var x = new Date(+m[1]);
+      if (!isNaN(x.getTime())) return new Date(x.getFullYear(), x.getMonth(), x.getDate());
+    }
+    var hoy = new Date();
+    return new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  }
+
   function proximaSinPausa(r) {
     var dia = parseInt(r.dia, 10) || 1;
-    var hoy = new Date();
-    hoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
 
-    var desde = deIso(r.ultima);
-    if (desde) {
+    var ultima = deIso(r.ultima);
+    if (ultima) {
       /* Ya se creó alguna vez: el siguiente sale de sumar el periodo. */
-      var f = conDia(desde.getFullYear(), desde.getMonth() + saltoEnMeses(r.periodo), dia);
+      var f = conDia(ultima.getFullYear(), ultima.getMonth() + saltoEnMeses(r.periodo), dia);
       if (r.periodo === 'anual' && r.mes) {
-        f = conDia(desde.getFullYear() + 1, parseInt(r.mes, 10) - 1, dia);
+        f = conDia(ultima.getFullYear() + 1, parseInt(r.mes, 10) - 1, dia);
       }
       return f;
     }
 
-    /* Nunca se ha creado: la primera vez que caiga de hoy en adelante. */
+    /* Nunca se ha creado: la primera fecha que caiga desde el día en que se
+       apuntó (el mismo día cuenta). Desde ahí se queda hasta que se crea. */
+    var desde = desdeDe(r);
     if (r.periodo === 'anual') {
       var mes = (parseInt(r.mes, 10) || 1) - 1;
-      var f1 = conDia(hoy.getFullYear(), mes, dia);
-      if (f1 < hoy) f1 = conDia(hoy.getFullYear() + 1, mes, dia);
+      var f1 = conDia(desde.getFullYear(), mes, dia);
+      if (f1 < desde) f1 = conDia(desde.getFullYear() + 1, mes, dia);
       return f1;
     }
-    var f2 = conDia(hoy.getFullYear(), hoy.getMonth(), dia);
-    if (f2 < hoy) f2 = conDia(hoy.getFullYear(), hoy.getMonth() + saltoEnMeses(r.periodo), dia);
+    var f2 = conDia(desde.getFullYear(), desde.getMonth(), dia);
+    if (f2 < desde) f2 = conDia(desde.getFullYear(), desde.getMonth() + saltoEnMeses(r.periodo), dia);
     return f2;
   }
 
@@ -34675,6 +34692,11 @@ window.ConflictosDiferencias = ConflictosDiferencias;
      funciones a llamar después de parar/quitar uno, además de
      `pintarPanel` (que siempre hay que refrescar). */
 
+  function hoyLocal() {
+    var d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+
   function filaDeRecurrente(r, alRefrescar) {
     var f = document.createElement('div');
     f.className = 'fila-tipo';
@@ -34683,7 +34705,9 @@ window.ConflictosDiferencias = ConflictosDiferencias;
     var pie = textoPeriodo(r.periodo) +
       (r.periodo === 'anual' && r.mes ? ' en ' + MESES[parseInt(r.mes, 10) - 1] : '') +
       ', día ' + (r.dia || 1) +
-      '  ·  siguiente: ' + (cuando ? Plazos.legible(fechaIso(cuando)) : '—') +
+      (!r.ultima && cuando && cuando < hoyLocal()
+        ? '  ·  toca desde el ' + Plazos.legible(fechaIso(cuando))
+        : '  ·  siguiente: ' + (cuando ? Plazos.legible(fechaIso(cuando)) : '—')) +
       (r.ultima ? '  ·  última vez: ' + Plazos.legible(r.ultima) : '  ·  nunca creado');
 
     f.innerHTML = '<span class="nombre-tipo">' +
@@ -34910,6 +34934,7 @@ window.ConflictosDiferencias = ConflictosDiferencias;
       mes: $('rec-periodo').value === 'anual' ? parseInt($('rec-mes').value, 10) : null,
       plazo: (!isNaN(plazo) && plazo > 0) ? plazo : null,
       ultima: '',
+      desde: U.hoyIso(),   /* fila 863: de aquí se cuenta la primera fecha */
       parado: false
     });
 
