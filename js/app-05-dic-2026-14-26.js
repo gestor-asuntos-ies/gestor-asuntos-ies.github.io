@@ -20297,7 +20297,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 13:48';
+App.VERSION = '05-dic-2026 · 14:26';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20450,6 +20450,7 @@ App.VERSION = '05-dic-2026 · 13:48';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '808', fecha: '2026-12-05', texto: 'La anulación de matrícula de Bachillerato tiene sus dos caminos. Al crear el asunto se elige «Cómo empieza la anulación»: «A petición del alumno» (sale «Recibir y resolver la solicitud», con la plantilla nueva «Solicitud de anulación de matrícula») o «De oficio» (salen «Pedir los motivos de la ausencia», que queda esperando a la Familia, y «Preparar la resolución de anulación»). Hay plantillas nuevas, «Petición de motivos de la ausencia» y «Resolución de anulación de matrícula de oficio», un correo, «Resolución de anulación de matrícula», y el tipo de documento RESOLUCIÓN ANULACIÓN. Sale de la anulación el certificado de devolución de libros. En el traslado de matrícula viva de un alumno de Bachillerato hay una tarea nueva, «Recibir la autorización del traslado», antes de confirmarlo en Séneca.' },
   { id: '844', fecha: '2026-12-05', texto: 'La baja de matrícula cuando fallece un alumno: «Motivo de la baja» tiene una opción nueva, «Fallecimiento». Con ella, el asunto enseña solo tres tareas: dar de baja en Séneca (con la fecha del fallecimiento), cerrar los demás asuntos abiertos del alumno y, si había protocolo de absentismo, comunicar el fallecimiento a Servicios Sociales con un correo nuevo, «Fallecimiento · Servicios Sociales». No hay solicitud, resolución ni nada que enviar a la familia. Las tareas de avisar a Jefatura y a la tutoría, la de Servicios Sociales de la baja y el certificado de devolución de libros ya no salen en el fallecimiento. Los asuntos de baja que ya estaban abiertos no cambian.' },
   { id: '807', fecha: '2026-12-05', texto: 'La baja de matrícula que pide el alumno: «Baja de matrícula» es ahora una lista de tareas (los asuntos nuevos; los abiertos siguen con sus hitos) y «Motivo de la baja» tiene una opción nueva, «A petición del alumno», para ESO con 16 años o más y para Bachillerato. Hay una plantilla nueva, «Solicitud de baja de matrícula» (la solicitud y, debajo, la resolución de Dirección), un correo, «Baja de matrícula aceptada», y el tipo de documento RESOLUCIÓN BAJA para la resolución por traslado al extranjero. Sale del certificado de devolución de libros en ESO.' },
   { id: '832', fecha: '2026-12-05', texto: 'Al borrar un documento que está en una tarea, el cuadro de la papelera lo avisa («Este documento está en la tarea «…». Si lo borras, la tarea se queda sin documento.») y, al confirmar, la tarea deja de enseñarlo. Si queda el Word o el PDF del mismo documento, no hay aviso y la tarea enseña el que queda.' },
@@ -135126,6 +135127,104 @@ var BajaAPeticion = (function () {
 window.BajaAPeticion = BajaAPeticion;
 
 ;
+/* ---- js/anulacion-traslado.js ---- */
+/* ============================================================
+   anulacion-traslado.js — la anulación de matrícula de Bachillerato, a petición y de oficio, y la autorización del traslado
+   (fila 808, 5-dic-2026, docs/808-ANULACION-Y-TRASLADO.md).
+
+   Una pasada, una sola vez por centro y por tipo, al entrar, con la pieza común de la fila 871 (`PaqueteDeTipo`) y dos paquetes de
+   `datos-biblioteca/`: fusiona y no pisa, los asuntos abiertos no cambian, y no hace nada con solo consulta, con un guardado en
+   marcha ni si el centro no tiene el tipo (no lo crea). Cada paquete espera a la pasada de antes (sin ella, no hace nada y lo vuelve
+   a mirar al entrar la vez siguiente).
+   1. `anulacion-matricula` (tipo ANULACIÓN MATRÍCULA; espera a la fila 802, `solicitud-resolucion.json`): el dato «Cómo empieza la
+      anulación» (A petición del alumno · De oficio, se pide al crear) y «Respuesta a la petición de motivos» (lo pide la plantilla);
+      el tipo de documento RESOLUCIÓN ANULACIÓN (lo hacemos nosotros · firma Dirección · registro de salida · a la Familia por correo);
+      las plantillas «Solicitud de anulación de matrícula», «Petición de motivos de la ausencia», «Resolución de anulación de
+      matrícula de oficio» y el correo «Resolución de anulación de matrícula»; la guía: «Recibir y resolver la solicitud» solo a
+      petición, «Pedir los motivos de la ausencia» (espera a la Familia) y «Preparar la resolución de anulación» solo de oficio, y
+      fuera «Certificado de devolución de libros».
+   2. `traslado-autorizacion` (tipo TRAS. MATR. VIVA; espera al botón de la fila 787, `molde-nuevo.json`): la tarea «Recibir la
+      autorización del traslado», solo si la enseñanza del alumno es Bachillerato, delante de «Confirmar el traslado en Séneca…».
+   La puede lanzar a mano quien la necesite: `AnulacionTraslado.pasada({ forzar: true })`.
+   ============================================================ */
+var AnulacionTraslado = (function () {
+
+  var PAQUETES = [
+    { id: 'anulacion-matricula', tipo: 'ANULACIÓN MATRÍCULA' },
+    { id: 'traslado-autorizacion', tipo: 'TRAS. MATR. VIVA' }
+  ];
+
+  /* Devuelve { <id del paquete>: lo que devuelve `PaqueteDeTipo.aplicar` } (o null si no se puede en este momento). */
+  async function pasada(opciones) {
+    if (!window.PaqueteDeTipo || !window.App || !App.E || !App.E.gestor) return null;
+    if (window.SoloConsulta && SoloConsulta.activo()) return null;
+    var r = {};
+    for (var i = 0; i < PAQUETES.length; i++) {
+      r[PAQUETES[i].id] = await PaqueteDeTipo.aplicarDe(PAQUETES[i].id, opciones);
+      if (r[PAQUETES[i].id] && r[PAQUETES[i].id].estado === 'hecho') await sellarAbiertos(PAQUETES[i].tipo);
+    }
+    return r;
+  }
+
+  /* Los asuntos que ya estaban abiertos no cambian (instrucción de la fila): al abrirlos, la app les entrega las tareas de la guía que
+     no conocen, así que las de ahora se marcan como ya conocidas en cada uno. Los asuntos nuevos nacen con la guía entera. */
+  async function sellarAbiertos(tipo) {
+    if (!window.AsuntoSinHitos || !window.AsuntoSinHitosGuia || !window.GuiasDelCentro || !window.Gestor || !Gestor.asuntos || !window.Hitos) return;
+    var ids = AsuntoSinHitosGuia.tareasDe(GuiasDelCentro.pasosDe(tipo)).map(function (g) { return g.id; });
+    var claves = Gestor.asuntos().filter(function (a) { return ((a.ficha && a.ficha.tipo) || (a.leido && a.leido.tipo)) === tipo; }).map(function (a) { return a.nombre; });
+    if (!ids.length || !claves.length) return;
+    await Hitos.cambiar(function (d) {
+      claves.forEach(function (clave) {
+        var e = d.porAsunto[clave], h = e && AsuntoSinHitos.hitoDe(e.hitos);
+        if (!h) return;
+        var c = h.tareasConocidas || [];
+        ids.forEach(function (id) { if (c.indexOf(id) === -1) c = c.concat([id]); });
+        h.tareasConocidas = c;
+      });
+      return d;
+    });
+  }
+
+  /* La frase del aviso verde; vacía si no ha cambiado nada. */
+  function textoAviso(r) {
+    var a = r && r['anulacion-matricula'], t = r && r['traslado-autorizacion'];
+    var hizoA = !!(a && a.estado === 'hecho' && a.hecho && a.hecho.length), hizoT = !!(t && t.estado === 'hecho' && t.hecho && t.hecho.length);
+    if (hizoA && hizoT) return 'La anulación de matrícula tiene sus dos caminos (a petición y de oficio) y el traslado de Bachillerato espera su autorización.';
+    if (hizoA) return 'La anulación de matrícula tiene sus dos caminos: a petición del alumno y de oficio.';
+    if (hizoT) return 'El traslado de un alumno de Bachillerato espera ahora su autorización.';
+    return '';
+  }
+
+  /* Al entrar: en segundo plano, nunca con un guardado en marcha; si falla, solo ámbar. */
+  var yaMirado = false;
+  function alEntrar() {
+    if (yaMirado || !window.App || !App.E || !App.E.gestor || !window.Gestor || !Gestor.carpetaGestor()) return;
+    yaMirado = true;
+    var intentos = 0;
+    (function turno() {
+      setTimeout(async function () {
+        if (window.ColaGuardado && ColaGuardado.hayGuardado() && ++intentos < 10) return turno();
+        if (window.Demo && Demo.montando) return;
+        /* La copia de pruebas y los navegadores automáticos (las pruebas, con su disco de mentira) solo la llevan con ?anulaciontraslado=1. */
+        if ((/[?&]demo=1/.test(location.search) || navigator.webdriver) && !/[?&]anulaciontraslado=1/.test(location.search)) return;
+        try {
+          var texto = textoAviso(await pasada());
+          if (texto) U.aviso(texto, 'bueno');
+        } catch (e) { U.accesorio('No he podido poner al día la anulación de matrícula y el traslado', e); }
+      }, 7000);
+    })();
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alEntrar);
+
+  return {
+    PAQUETES: PAQUETES, pasada: pasada, textoAviso: textoAviso,
+    /* para las pruebas */
+    _alEntrar: function () { yaMirado = false; alEntrar(); }
+  };
+})();
+window.AnulacionTraslado = AnulacionTraslado;
+
+;
 /* ---- js/baja-fallecimiento.js ---- */
 /* ============================================================
    baja-fallecimiento.js — el tipo «Baja de matrícula» cubre la baja por fallecimiento del alumno
@@ -135533,7 +135632,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
