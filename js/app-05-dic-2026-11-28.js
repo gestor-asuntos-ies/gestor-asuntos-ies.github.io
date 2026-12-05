@@ -20297,7 +20297,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 10:41';
+App.VERSION = '05-dic-2026 · 11:28';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20450,6 +20450,7 @@ App.VERSION = '05-dic-2026 · 10:41';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '807', fecha: '2026-12-05', texto: 'La baja de matrícula que pide el alumno: «Baja de matrícula» es ahora una lista de tareas (los asuntos nuevos; los abiertos siguen con sus hitos) y «Motivo de la baja» tiene una opción nueva, «A petición del alumno», para ESO con 16 años o más y para Bachillerato. Hay una plantilla nueva, «Solicitud de baja de matrícula» (la solicitud y, debajo, la resolución de Dirección), un correo, «Baja de matrícula aceptada», y el tipo de documento RESOLUCIÓN BAJA para la resolución por traslado al extranjero. Sale del certificado de devolución de libros en ESO.' },
   { id: '832', fecha: '2026-12-05', texto: 'Al borrar un documento que está en una tarea, el cuadro de la papelera lo avisa («Este documento está en la tarea «…». Si lo borras, la tarea se queda sin documento.») y, al confirmar, la tarea deja de enseñarlo. Si queda el Word o el PDF del mismo documento, no hay aviso y la tarea enseña el que queda.' },
   { id: '803', fecha: '2026-12-05', texto: 'Al pulsar «Poner a la firma» en la tarea de un papel, la app pregunta «¿Quién lo firma?», con ya marcado lo que dice la plantilla o el tipo de documento. A quien elijas se le espera («A la firma de…»), a quien elijas se le reclama cuando llega el día, y se apunta en el Registro. Si eliges solo a Dirección en un oficio con visto bueno, una firma basta para darlo por firmado.' },
   { id: '860', fecha: '2026-12-05', texto: 'En Herramientas hay un botón nuevo, «Poner en orden los campos»: antes de hacer nada enseña qué cambia, y al pulsarlo cada campo del centro recibe su grupo, su materia y su «Qué es», y se unen los campos repetidos. Los campos que trae la app ya enseñan su «Qué es» en la lista de campos.' },
@@ -121397,6 +121398,37 @@ var PaqueteDeTipoCalculo = (function () {
     return r;
   }
 
+  /* Fila 807: la lista de tareas del tipo cuando todavía no tiene ninguna (un tipo con hitos que pasa a «Sin hitos»).
+     `tareas`: las del paquete (`lista`); `hacerTarea(t)` las convierte; `nuevoId()` da el id del paso. Los pasos de antes se
+     quedan donde estaban, sin usarse (como en la fila 787). Si ya hay una lista con tareas, no se toca y se dice.
+     Devuelve { pasos, cambia, hecho, saltado }. */
+  function listaNueva(pasos, tareas, hacerTarea, nuevoId) {
+    var copia = clon(pasos || []), r = { pasos: copia, cambia: false, hecho: [], saltado: [] };
+    if (!(tareas || []).length) return r;
+    var hay = listaDe(copia);
+    if (hay && (hay.guion || []).length) { r.saltado.push('La guía ya tiene una lista de tareas escrita: no se toca'); return r; }
+    var guion = tareas.map(hacerTarea);
+    if (hay) hay.guion = guion;
+    else copia.push({ id: nuevoId(), titulo: 'Tareas', cuerpo: '', opciones: [], listaDeTareas: true, guion: guion });
+    r.cambia = true; r.hecho.push('Guía de ' + guion.length + (guion.length === 1 ? ' tarea' : ' tareas') + ' escrita');
+    return r;
+  }
+
+  /* Fila 807: cambiar el tipo de documento de plantillas que ya están en el centro.
+     `plantillas`: las del centro (`{ nombre, tipo, tipoDocumento }`); `cambios`: [{ nombre, de, a }]. Solo las del tipo de asunto
+     dado y solo si su tipo de documento es `de` (si alguien lo cambió, no se toca). Devuelve { mover: [{ plantilla, a }], hecho, saltado }. */
+  function tipoDocumentoDePlantillas(plantillas, tipoAsunto, cambios) {
+    var r = { mover: [], hecho: [], saltado: [] };
+    (cambios || []).forEach(function (c) {
+      var p = (plantillas || []).filter(function (x) { return x.nombre === c.nombre && n(x.tipo) === n(tipoAsunto); })[0];
+      if (!p) { r.saltado.push('Plantilla «' + c.nombre + '»: no está'); return; }
+      if (n(p.tipoDocumento) === n(c.a)) { r.saltado.push('Plantilla «' + c.nombre + '»: ya es de «' + c.a + '»'); return; }
+      if (n(p.tipoDocumento) !== n(c.de)) { r.saltado.push('Plantilla «' + c.nombre + '»: su tipo de documento lo ha cambiado alguien, no se toca'); return; }
+      r.mover.push({ plantilla: p, a: c.a }); r.hecho.push('Plantilla «' + c.nombre + '» pasa a «' + c.a + '»');
+    });
+    return r;
+  }
+
   /* Los datos del asunto. `config` es lo que devuelve `Campos.leer` (`propios`, `porTipo`).
      `campos`: [{ nombre, clase, valores, obligatorio, sinPedirAlCrear }]; `valores`: [{ campo, anadir: [..] }].
      Devuelve { nuevos: [campo del paquete sin propio], colgar: [{ nombre, obligatorio, sinPedirAlCrear }],
@@ -121446,7 +121478,7 @@ var PaqueteDeTipoCalculo = (function () {
     return r;
   }
 
-  return { guia: guia, campos: campos, tiposDeDocumento: tiposDeDocumento, marcas: marcas, listaDe: listaDe };
+  return { guia: guia, listaNueva: listaNueva, tipoDocumentoDePlantillas: tipoDocumentoDePlantillas, campos: campos, tiposDeDocumento: tiposDeDocumento, marcas: marcas, listaDe: listaDe };
 })();
 window.PaqueteDeTipoCalculo = PaqueteDeTipoCalculo;
 
@@ -121547,6 +121579,15 @@ var PaqueteDeTipo = (function () {
       var nuevas = (c.documentosNuevos || 0) + (c.correoNuevo || 0);
       if (nuevas) r.hecho.push(nuevas + (nuevas === 1 ? ' plantilla nueva' : ' plantillas nuevas')); else r.saltado.push('Plantillas de «' + p.indice + '»: ya estaban');
     }
+    if ((p.tipoDocumento || []).length) {   /* fila 807: plantillas que ya estaban y cambian de tipo de documento */
+      var cambio = null;
+      await Plantillas.guardar(App.E.gestor, function (a) {
+        cambio = C.tipoDocumentoDePlantillas((a.documentos || []).concat(a.lista || []), tipo.tipo, p.tipoDocumento);
+        cambio.mover.forEach(function (m) { m.plantilla.tipoDocumento = m.a; });
+        return a;
+      });
+      if (cambio) { r.hecho.push.apply(r.hecho, cambio.hecho); r.saltado.push.apply(r.saltado, cambio.saltado); }
+    }
     if ((p.pasan || []).length) {
       var movidas = 0;
       await Plantillas.guardar(App.E.gestor, function (a) {
@@ -121561,14 +121602,16 @@ var PaqueteDeTipo = (function () {
     }
   }
 
-  /* La guía: todas las operaciones en una sola escritura. */
+  /* La guía: todas las operaciones en una sola escritura. `lista` (fila 807) la escribe antes, si el tipo aún no tiene lista. */
   async function escribirGuia(paquete, tipo, r) {
-    if (!(paquete.guia || []).length) return;
+    if (!(paquete.guia || []).length && !(paquete.lista || []).length) return;
     var ajustes = ((await Hitos.leer()) || {}).ajustes;
     var hacer = function (t) { return MoldeNuevoAplicar._tareaDe(t, ajustes); };
     var calc = null;
     await GuiasDelCentro.cambiarPasos(tipo.tipo, function (pasos) {
-      calc = C.guia(pasos, paquete.guia, hacer);
+      var base = C.listaNueva(pasos, paquete.lista, hacer, Guias.nuevoId);
+      var ops = C.guia(base.pasos, paquete.guia, hacer);
+      calc = { cambia: base.cambia || ops.cambia, pasos: ops.pasos, hecho: base.hecho.concat(ops.hecho), saltado: base.saltado.concat(ops.saltado) };
       if (!calc.cambia) return false;
       pasos.length = 0; calc.pasos.forEach(function (x) { pasos.push(x); });
     }, { sinLlevar: true });   /* los asuntos abiertos no cambian: solo los nuevos */
@@ -135015,6 +135058,72 @@ var AbsentismoTipo = (function () {
 window.AbsentismoTipo = AbsentismoTipo;
 
 ;
+/* ---- js/baja-a-peticion.js ---- */
+/* ============================================================
+   baja-a-peticion.js — el tipo «Baja de matrícula» pasa a lista de tareas y cubre la baja a petición del alumno
+   (fila 807, 5-dic-2026, docs/807-BAJA-A-PETICION.md).
+
+   Una pasada, una sola vez por centro, al entrar, con la pieza común de la fila 871 (`PaqueteDeTipo`) y
+   `datos-biblioteca/baja-a-peticion.json`: fusiona y no pisa, los asuntos abiertos siguen con sus hitos, y no hace nada con
+   solo consulta, con un guardado en marcha ni si el centro no tiene ese tipo (no lo crea). Espera a las pasadas de las filas
+   592 (`baja-matricula.json`) y 802 (`solicitud-resolucion.json`, que a su vez espera al botón de la fila 787): sin ellas no
+   hace nada y lo vuelve a mirar al entrar la vez siguiente. Lo que pone:
+   - «Sin hitos» en el tipo; el dato «Estado de los libros»; la opción «A petición del alumno» en «Motivo de la baja»;
+   - el tipo de documento RESOLUCIÓN BAJA (lo hacemos nosotros · firma Dirección · registro de salida · a la Familia por correo)
+     y la plantilla de la resolución de traslado pasa a él;
+   - las plantillas «Solicitud de baja de matrícula» (SOLICITUD-RESOLUCIÓN), «Baja de matrícula aceptada» (correo) y
+     «Devolución de libros de gratuidad» para este tipo;
+   - la guía, en siete tareas (ver el paquete), con sus «Solo si» del motivo, el protocolo de absentismo y la enseñanza.
+   Si el tipo ya tiene una lista de tareas escrita, no toca la guía y lo dice en el resultado.
+   La puede lanzar a mano quien la necesite: `BajaAPeticion.pasada({ forzar: true })`.
+   ============================================================ */
+var BajaAPeticion = (function () {
+
+  var PAQUETE = 'baja-a-peticion';
+  var TIPO = 'Baja de matrícula';
+
+  /* Devuelve lo que devuelve `PaqueteDeTipo.aplicar` (o null si no se puede en este momento). */
+  async function pasada(opciones) {
+    if (!window.PaqueteDeTipo || !window.App || !App.E || !App.E.gestor) return null;
+    if (window.SoloConsulta && SoloConsulta.activo()) return null;
+    return PaqueteDeTipo.aplicarDe(PAQUETE, opciones);
+  }
+
+  /* La frase del aviso verde; vacía si no ha cambiado nada. */
+  function textoAviso(r) {
+    return (r && r.estado === 'hecho' && r.hecho && r.hecho.length) ? 'El tipo «' + TIPO + '» ya es una lista de tareas y cubre la baja que pide el alumno.' : '';
+  }
+
+  /* Al entrar: en segundo plano, nunca con un guardado en marcha; si falla, solo ámbar. */
+  var yaMirado = false;
+  function alEntrar() {
+    if (yaMirado || !window.App || !App.E || !App.E.gestor || !window.Gestor || !Gestor.carpetaGestor()) return;
+    yaMirado = true;
+    var intentos = 0;
+    (function turno() {
+      setTimeout(async function () {
+        if (window.ColaGuardado && ColaGuardado.hayGuardado() && ++intentos < 10) return turno();
+        if (window.Demo && Demo.montando) return;
+        /* La copia de pruebas y los navegadores automáticos (las pruebas, con su disco de mentira) solo la llevan con ?bajapeticion=1. */
+        if ((/[?&]demo=1/.test(location.search) || navigator.webdriver) && !/[?&]bajapeticion=1/.test(location.search)) return;
+        try {
+          var texto = textoAviso(await pasada());
+          if (texto) U.aviso(texto, 'bueno');
+        } catch (e) { U.accesorio('No he podido poner al día el tipo de la baja de matrícula', e); }
+      }, 6500);
+    })();
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alEntrar);
+
+  return {
+    PAQUETE: PAQUETE, TIPO: TIPO, pasada: pasada, textoAviso: textoAviso,
+    /* para las pruebas */
+    _alEntrar: function () { yaMirado = false; alEntrar(); }
+  };
+})();
+window.BajaAPeticion = BajaAPeticion;
+
+;
 /* ---- js/informar-al-tutor.js ---- */
 /* ============================================================
    informar-al-tutor.js — «Informar al tutor/a» llega solo al centro
@@ -135359,7 +135468,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
