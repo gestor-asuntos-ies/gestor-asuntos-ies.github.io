@@ -20292,7 +20292,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 01:27';
+App.VERSION = '05-dic-2026 · 02:47';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20445,6 +20445,7 @@ App.VERSION = '05-dic-2026 · 01:27';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '806', fecha: '2026-12-05', texto: 'Nueva plantilla de Word, «Relación del grupo para firmar»: en un asunto de grupo (por ejemplo, el alumnado de 3º de ESO en adelante), «Generar documento ▾ › Otra plantilla…» saca un solo Word con una página por unidad, el nombre de la unidad arriba y sus personas por apellidos, con columnas «Sí», «No» y «Firma» en blanco para marcar a mano; las personas sin unidad van juntas en la última página. En el editor de plantillas, «Insertar › Campo variable» trae «Tabla de las personas del grupo» para hacer otras relaciones con las columnas que quieras («Nº escolar» y «Unidad» salen rellenas).' },
   { id: '859', fecha: '2026-12-04', texto: 'En Ajustes › El centro › Campos, un campo que ha creado el centro tiene ahora «Cambiar» y «Unir con otro campo…». «Cambiar» deja cambiar el nombre (antes dice en cuántas plantillas cambia y en cuáles), el «Qué es», el grupo, la materia, la clase y el texto de cada opción de una lista; una opción que algún asunto tiene elegida no se quita, y si el campo pasa a otra clase, los valores que no encajan se quedan y salen en amarillo en el asunto. «Unir» junta dos campos repetidos: el valor pasa al que se queda y, si estaban rellenos los dos, el otro queda apuntado en el registro del asunto.' },
   { id: '838', fecha: '2026-12-04', texto: 'La ventana de elegir un campo es más clara: se abre por «De este tipo» (los campos que ya usan las plantillas del tipo), tiene los grupos Persona, Tutores, Asunto, Documento, Fechas, Centro, Firmantes y «Del trámite» (repartido por materias), y cada campo dice qué es. El buscador también busca en lo que es cada campo. Si lo que escribes no existe, «+ Crear» te avisa de los campos parecidos antes de crearlo y te pide siempre «Qué es». En Ajustes › El centro › Campos puedes cambiar el «Qué es», el grupo y la materia de cada campo, y crear, renombrar y quitar materias.' },
   { id: '826', fecha: '2026-12-04', texto: 'Cuando Dirección firma y la Ventanilla Electrónica lo envía, los dos PDF que bajas (la comunicación y el documento, con el mismo número de registro de salida) se colocan solos: el documento queda como enviado y registrado, y la comunicación se guarda en el asunto, con «Ver la comunicación» junto a «Enviado» y su línea en el Registro. Si se ha equivocado de cuál es cuál, «Es el documento, no la comunicación» los cambia de sitio. En «Por clasificar», un PDF con ese registro dice «Es de» su asunto, «por el registro».' },
@@ -56089,7 +56090,7 @@ var AsuntoDeGrupo = (function () {
   botonDeNuevo();
 
   return {
-    esGrupo: esGrupo, cuantas: cuantas, textoCabecera: textoCabecera, terceroEnLista: terceroEnLista,
+    esGrupo: esGrupo, personasDe: personasDe, cuantas: cuantas, textoCabecera: textoCabecera, terceroEnLista: terceroEnLista,
     textoDeBusqueda: textoDeBusqueda, personaDelGrupo: personaDelGrupo, titularTarjeta: titularTarjeta,
     alDatosNuevos: alDatosNuevos, montarEditar: montarEditar, grupoRenombrado: grupoRenombrado,
     fijar: fijar,
@@ -56706,6 +56707,7 @@ var PersonasDelGrupo = (function () {
     var todas = g.delPaso.concat(g.delTipo);
     /* Fila 306: en un asunto de actividad, la plantilla de participación del profesorado no se ofrece. */
     if (window.Actividades && Actividades.tieneActividad(a)) todas = todas.filter(function (p) { return !Actividades.esPlantillaVieja(p); });
+    if (window.RelacionGrupo) todas = await RelacionGrupo.sinLasDelGrupo(todas, a);   /* fila 806: la relación del grupo se hace una sola vez, desde «Generar documento ▾» de la cabecera */
     if (!todas.length) { U.aviso('No hay ninguna plantilla de documento para este tipo de asunto.', 'ambar'); return; }
     ponerMenu(caja, boton, todas.map(function (p) {
       return botonDeMenu(p.nombre, async function () {
@@ -67015,6 +67017,7 @@ var Plantillas = (function () {
     { clave: '{TABLA CONSEJO ESCOLAR}', etiqueta: 'Tabla de periodos como miembro del Consejo Escolar: sector, cargo, nombramiento y cese' },
     { clave: '{TABLA ACTIVIDADES EXTRAESCOLARES}', etiqueta: 'Tabla de las actividades extraescolares realizadas: fecha, actividad, lugar y participación (y horas)' },
     { clave: 'actividades periodo', etiqueta: 'El periodo de «Actividades desde» y «Actividades hasta»: «, entre el … y el …»' },
+    { clave: '{TABLA PERSONAS DEL GRUPO: Apellidos y nombre | Nº escolar | Unidad}', etiqueta: 'Tabla de las personas del grupo' },
     { clave: '{TABLA TUTORIAS}', etiqueta: 'Tabla de periodos de tutoría: cargo, curso, toma de posesión y cese' },
     { clave: '{DATO tabla: columna}', etiqueta: 'Un dato suelto de una tabla de datos (el de su curso más reciente)' },
     { clave: '{TABLA tabla: columna | columna}', etiqueta: 'Una tabla de datos entera, con esas columnas' }
@@ -81791,7 +81794,9 @@ window.TablasDatosTutorias = TablasDatosTutorias;
      Da de alta un hueco `{{TABLA <nombre>: col | col | …}}`. `columnas` son las de
      fábrica (sin nada tras los dos puntos); `porUnidad` es lo de fábrica de ese
      hueco, y el texto «<nombre> POR UNIDAD» / «<nombre> SIN UNIDADES» lo cambia.
-   - `deHueco(textoDelHueco)` -> { nombre, columnas, porUnidad, personas } o null
+     Fila 806: `falta` (texto) y `personas` que devuelve `null` = el hueco no vale en este asunto:
+     js/tablas-datos.js lo deja en amarillo «[falta: <falta>]».
+   - `deHueco(textoDelHueco)` -> { nombre, columnas, porUnidad, personas, falta } o null
      si el hueco no es de ninguno de los registrados (lo llama js/tablas-datos.js).
    - `ponerEn(buffer, textoDelHueco, personas, { columnas, porUnidad })`
      -> Promise<{ bytes, encontrado }>: pone la(s) tabla(s) en el sitio del hueco.
@@ -81880,7 +81885,7 @@ window.TablasDatosTutorias = TablasDatosTutorias;
     if (!r) return null;
     var columnas = (m[2] || '').split('|').map(function (c) { return c.trim(); }).filter(Boolean);
     return { nombre: r.nombre, columnas: columnas.length ? columnas : (r.def.columnas || []).slice(),
-      porUnidad: porUnidad === null ? !!r.def.porUnidad : porUnidad, personas: r.def.personas || null };
+      porUnidad: porUnidad === null ? !!r.def.porUnidad : porUnidad, personas: r.def.personas || null, falta: r.def.falta || '' };
   }
 
   async function ponerEn(buffer, textoDelHueco, personas, opciones) {
@@ -82202,6 +82207,11 @@ var TablasDatos = (function () {
       var dePersonas = window.TablaPersonas && TablaPersonas.deHueco(h);
       if (dePersonas) {
         var gente = dePersonas.personas ? await dePersonas.personas(asunto) : [];
+        if (gente === null) {   /* fila 806: un hueco que solo vale en cierto asunto (el del grupo), en amarillo en los demás */
+          faltan.push(dePersonas.falta || dePersonas.nombre);
+          valores.datosTablas[U.normalizar(h)] = Docx.MARCA_FALTA(dePersonas.falta || dePersonas.nombre);
+          continue;
+        }
         buffer = (await TablaPersonas.ponerEn(buffer, h, gente, dePersonas)).bytes;
         continue;
       }
@@ -99989,6 +99999,7 @@ var GenerarParaRelacionados = (function () {
   function botonHTML(a, plantilla) {
     var n = relacionadosDe(a).length;
     if (!n) return '';
+    if (window.RelacionGrupo && RelacionGrupo.sabidaDelGrupo(plantilla) && window.AsuntoDeGrupo && AsuntoDeGrupo.esGrupo(a)) return '';   /* fila 806 */
     /* Fila 306: en un asunto de actividad los relacionados son el alumnado; la plantilla de los profesores no se ofrece. */
     if (window.Actividades && Actividades.tieneActividad(a) && Actividades.esPlantillaVieja(plantilla)) return '';
     return '<button type="button" class="boton boton-chico mesa-plantilla-cada" ' +
@@ -99998,6 +100009,8 @@ var GenerarParaRelacionados = (function () {
   function enganchar(caja, a, h, plantillas) {
     /* Fila 501: la ficha de entrega de libros avisa de quien no puede tenerla y cuenta «Generar para N de M». */
     if (window.LibrosFicha) LibrosFicha.alPintarMesa(caja, a, plantillas).catch(function () { /* solo avisos */ });
+    /* Fila 806: en un asunto de grupo, una plantilla con la tabla de las personas del grupo se hace una sola vez, no una por relacionado. */
+    if (window.RelacionGrupo) RelacionGrupo.alPintarMesa(caja, a, plantillas).catch(function () { /* se queda el botón */ });
     Array.prototype.forEach.call(caja.querySelectorAll('.mesa-plantilla-cada'), function (b) {
       b.onclick = async function () {
         var id = b.closest('.mesa-plantilla').dataset.id;
@@ -111586,7 +111599,9 @@ var CamposLista = (function () {
     'telefono del centro': ['Centro', 'Centro de datos', 'Datos del centro', 'Teléfono'],
     'correo del centro': ['Centro', 'Centro de datos', 'Datos del centro', 'Correo común'],
     'horario de atencion': ['Centro', 'Centro de datos', 'Datos del centro', 'Horario de atención al público'],
-    'horario lectivo': ['Centro', 'Centro de datos', 'Datos del centro', 'Horario lectivo']
+    'horario lectivo': ['Centro', 'Centro de datos', 'Datos del centro', 'Horario lectivo'],
+    /* Fila 806: la tabla de las personas del asunto de grupo (una página por unidad); sus columnas se escriben al ponerla. */
+    '{TABLA PERSONAS DEL GRUPO: Apellidos y nombre | Nº escolar | Unidad}': ['Asunto', 'El asunto', 'Personas del grupo', 'Una página por unidad. «Apellidos y nombre», «Nº escolar» y «Unidad» se rellenan solas; las demás columnas salen en blanco']
   };
 
   /* Fila 629: los cinco datos de siempre del asunto, que cada tipo pide (o no) al crear (`datosAlCrear`). */
@@ -111683,7 +111698,7 @@ var CamposLista = (function () {
 
     (e.huecos || []).forEach(function (h) {
       if (MODELOS.indexOf(h.clave) !== -1) return;
-      var c = /^\{(DATO|TABLA) /.test(h.clave) ? deDato(h) : deHueco(h);
+      var c = /^\{(DATO|TABLA) /.test(h.clave) && !MAPA[h.clave] ? deDato(h) : deHueco(h);   /* fila 806: la de las personas del grupo lleva su sitio en MAPA */
       if (c.origen === 'Tabla de datos') c.clases = [];
       anadir(c);
     });
@@ -112472,7 +112487,21 @@ var CamposElegir = (function () {
     abierto = { capa: capa, tecla: tecla };
     capa.addEventListener('mousedown', function (ev) { if (ev.target === capa) cerrar(); });
 
-    function elegir(campo) { cerrar(); ctx.alElegir(campo, st.para); }
+    /* Fila 806: la tabla de las personas del grupo pide sus columnas (las que no son datos salen en blanco). */
+    async function elegir(campo) {
+      cerrar();
+      if (campo && /^\{\{TABLA PERSONAS DEL GRUPO:/i.test(campo.marca || '')) {
+        var inicio = 'Apellidos y nombre | Sí | No | Firma';
+        var ok = await U.preguntar('Tabla de las personas del grupo',
+          '<p>Columnas, separadas por barras (|)</p><input type="text" id="ce-columnas" class="entrada" value="' + esc(inicio) + '" style="width:100%">' +
+          '<p class="ayuda">«Apellidos y nombre», «Nº escolar» y «Unidad» se rellenan solas; las demás columnas salen en blanco.</p>', 'Poner');
+        var caja = document.getElementById('ce-columnas');
+        var cols = ok && caja ? caja.value.split('|').map(function (x) { return x.trim(); }).filter(Boolean) : null;
+        if (!ok) return;
+        campo = Object.assign({}, campo, { marca: '{{TABLA PERSONAS DEL GRUPO: ' + (cols && cols.length ? cols.join(' | ') : inicio) + '}}' });
+      }
+      ctx.alElegir(campo, st.para);
+    }
     function porId(id) { return lista.filter(function (c) { return c.id === id; })[0]; }
 
     /* Los ejemplos se calculan una vez, al abrir: así filtrar al escribir es inmediato y Enter elige siempre lo que se ve. */
@@ -133722,6 +133751,163 @@ var LibrosFicha = (function () {
 window.LibrosFicha = LibrosFicha;
 
 ;
+/* ---- js/relacion-grupo.js ---- */
+/* ============================================================
+   relacion-grupo.js — la relación del grupo para firmar (fila 806, 5-dic-2026,
+   docs/806-RELACION-DEL-GRUPO-PARA-FIRMAR.md; tema 533, idea 527).
+
+   Un Word con una página por unidad, con las personas de un asunto de grupo y columnas en blanco para marcar y firmar.
+   La tabla la hace la pieza común de la fila 872 (js/tabla-personas.js); aquí está lo propio de esta fila:
+
+   1. El hueco `{{TABLA PERSONAS DEL GRUPO: Apellidos y nombre | Sí | No | Firma}}` (sin columnas, «Apellidos y nombre | Nº escolar |
+      Unidad»), con las personas del asunto de grupo (`AsuntoDeGrupo.personasDe`), cortado por unidad. Fuera de un asunto de
+      grupo sale en amarillo «[falta: Personas del grupo]» (js/tablas-datos.js).
+   2. Una plantilla con ese campo, en un asunto de grupo, se hace UNA vez (es la relación de todos): `sinLasDelGrupo` la quita del
+      menú «Generar para todos ▾» de «Personas del grupo» y `alPintarMesa` quita su «… para cada relacionado (N)» de la mesa del hito.
+      Las demás plantillas siguen igual (un documento por persona, tema 393).
+   3. La plantilla de Word «Relación del grupo para firmar» (`plantillas/relacion-del-grupo-para-firmar.docx`, que hace
+      `scripts/hacer-plantillas.mjs` desde `scripts/plantillas-propias/`): la app la pone sola, una vez, al entrar, sin tipo. Si ya hay
+      una con ese nombre no se toca. La marca `relacion-grupo.json` de `_GESTOR` dice que ya se hizo. Nunca con solo consulta ni con un
+      guardado en marcha.
+   ============================================================ */
+var RelacionGrupo = (function () {
+
+  var VERSION = 1;
+  var MARCA = 'relacion-grupo.json';
+  var NOMBRE = 'Relación del grupo para firmar';
+  var FICHERO = 'relacion-del-grupo-para-firmar.docx';
+  var ID = 'pd-centro-relacion-grupo-para-firmar';
+  var HUECO = 'PERSONAS DEL GRUPO';
+  var RE_HUECO = /TABLA\s+PERSONAS\s+DEL\s+GRUPO/i;
+  var corriendo = false;
+  var porClave = {};   /* fichero|tamaño|fecha -> ¿lleva el hueco? (no se vuelve a abrir un Word que no ha cambiado) */
+  var porId = {};      /* id de plantilla -> lo último que se supo, para pintar sin esperar */
+
+  function n(t) { return U.normalizar(String(t || '')).trim(); }
+  function gestor() { return window.Gestor && window.Gestor.carpetaGestor(); }
+  function esGrupo(a) { return !!(window.AsuntoDeGrupo && AsuntoDeGrupo.esGrupo(a)); }
+
+  /* ---------- 1. el hueco ---------- */
+
+  /* Las personas del asunto de grupo con sus datos; `null` si el asunto no es de grupo (el hueco sale en amarillo). */
+  async function personas(asunto) {
+    if (!esGrupo(asunto)) return null;
+    return TablaPersonas.personasDeRelacionados(asunto);
+  }
+
+  if (window.TablaPersonas) {
+    TablaPersonas.registrar(HUECO, { personas: personas, columnas: ['Apellidos y nombre', 'Nº escolar', 'Unidad'], porUnidad: true, falta: 'Personas del grupo' });
+  }
+
+  /* ---------- 2. una plantilla con el hueco se hace una sola vez ---------- */
+
+  /* ¿El Word de esta plantilla lleva el hueco de la relación del grupo? Lo mira en la carpeta de plantillas. */
+  async function esDelGrupo(p) {
+    if (!p || !p.fichero || !window.PlantillasDocumento || !window.Docx || !Docx.textoDelDocumento) return false;
+    try {
+      var carpeta = await PlantillasDocumento._interno.carpetaDePlantillas();
+      var f = await (await carpeta.getFileHandle(p.fichero)).getFile();
+      var clave = p.fichero + '|' + f.size + '|' + f.lastModified;
+      if (!(clave in porClave)) porClave[clave] = RE_HUECO.test(await Docx.textoDelDocumento(await f.arrayBuffer()));
+      porId[p.id] = porClave[clave];
+      return porClave[clave];
+    } catch (e) { return false; }
+  }
+
+  /* Lo último que se supo de una plantilla (sin esperar): para decidir al pintar. */
+  function sabidaDelGrupo(p) { return !!(p && porId[p.id]); }
+
+  /* `lista` sin las plantillas con el hueco, si el asunto es de grupo; si no, tal cual. */
+  async function sinLasDelGrupo(lista, a) {
+    if (!esGrupo(a)) return lista;
+    var salida = [];
+    for (var i = 0; i < lista.length; i++) { if (!(await esDelGrupo(lista[i]))) salida.push(lista[i]); }
+    return salida;
+  }
+
+  /* En la mesa del hito de un asunto de grupo: sin «… para cada relacionado (N)» en las plantillas con el hueco. */
+  async function alPintarMesa(caja, a, plantillas) {
+    if (!caja || !esGrupo(a)) return;
+    for (var i = 0; i < (plantillas || []).length; i++) {
+      var p = plantillas[i];
+      if (!(await esDelGrupo(p))) continue;
+      Array.prototype.forEach.call(caja.querySelectorAll('.mesa-plantilla'), function (fila) {
+        if (fila.dataset.id !== p.id) return;
+        Array.prototype.forEach.call(fila.querySelectorAll('.mesa-plantilla-cada'), function (b) { b.remove(); });
+      });
+    }
+  }
+
+  /* ---------- 3. la plantilla de Word ---------- */
+
+  async function leerMarca() {
+    try { var m = await Carpetas.leerJson(gestor(), MARCA); return (m && m.version >= VERSION) ? m : null; }
+    catch (e) { return null; }
+  }
+
+  /* Pone la plantilla si no hay ya una con ese nombre. Devuelve { puesta } o null si no ha corrido. */
+  async function pasada(opciones) {
+    var forzar = !!(opciones && opciones.forzar);
+    if (corriendo) return null;
+    if (window.SoloConsulta && SoloConsulta.activo()) return null;
+    if (window.ColaGuardado && ColaGuardado.hayGuardado()) return null;
+    if (!gestor() || !window.App || !App.E || !App.E.gestor) return null;
+    corriendo = true;
+    try {
+      if (!forzar && await leerMarca()) return null;
+      var datos = await Plantillas.cargar(App.E.gestor);
+      var hay = (datos.documentos || []).some(function (d) { return n(d.nombre) === n(NOMBRE); });
+      var puesta = false;
+      if (!hay) {
+        var bytes = await App.leerFicheroDeLaApp('plantillas/' + FICHERO, 'binario');
+        var carpeta = await Carpetas.crear(App.E.gestor, 'PLANTILLAS');
+        var libre = !(await Carpetas.ficheros(carpeta)).some(function (f) { return f.nombre === FICHERO; });
+        if (libre) await Carpetas.escribirBytes(carpeta, FICHERO, bytes);
+        await Plantillas.guardar(App.E.gestor, function (actual) {
+          var ids = (actual.documentos || []).map(function (d) { return d.id; });
+          actual.documentos = (actual.documentos || []).concat([{
+            id: ids.indexOf(ID) === -1 ? ID : Plantillas.idNuevoDocumento(), tipo: '', categoria: '', nombre: NOMBRE,
+            fichero: FICHERO, tipoDocumento: 'RELACION', texto: 'del grupo', firmante: '', vistoBueno: ''
+          }]);
+          return actual;
+        });
+        puesta = true;
+      }
+      await Copias.guardar(gestor(), MARCA, { version: VERSION, aplicado: new Date().toISOString() });
+      return { puesta: puesta };
+    } finally {
+      corriendo = false;
+    }
+  }
+
+  /* Al entrar: en segundo plano, nunca con un guardado en marcha; si falla, solo ámbar. */
+  var yaMirado = false;
+  function alEntrar() {
+    if (yaMirado || !window.App || !App.E || !App.E.gestor || !window.Gestor || !Gestor.carpetaGestor()) return;
+    yaMirado = true;
+    var intentos = 0;
+    (function turno() {
+      setTimeout(async function () {
+        if (window.ColaGuardado && ColaGuardado.hayGuardado() && ++intentos < 10) return turno();
+        if (window.Demo && Demo.montando) return;
+        /* La copia de pruebas y los navegadores automáticos solo la llevan con ?relacion=1 (para no mover los recuentos de otras pruebas). */
+        if ((/[?&]demo=1/.test(location.search) || navigator.webdriver) && !/[?&]relacion=1/.test(location.search)) return;
+        try { await pasada(); }
+        catch (e) { U.accesorio('No he podido poner la plantilla «' + NOMBRE + '»', e); }
+      }, 5500);
+    })();
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alEntrar);
+
+  return {
+    VERSION: VERSION, MARCA: MARCA, NOMBRE: NOMBRE, FICHERO: FICHERO, pasada: pasada,
+    esDelGrupo: esDelGrupo, sabidaDelGrupo: sabidaDelGrupo, sinLasDelGrupo: sinLasDelGrupo, alPintarMesa: alPintarMesa,
+    _alEntrar: function () { yaMirado = false; alEntrar(); }
+  };
+})();
+window.RelacionGrupo = RelacionGrupo;
+
+;
 /* ---- js/informar-al-tutor.js ---- */
 /* ============================================================
    informar-al-tutor.js — «Informar al tutor/a» llega solo al centro
@@ -134066,7 +134252,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
