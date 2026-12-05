@@ -19568,7 +19568,8 @@ App.IDENTIDAD_LISTA = {
   encargos: function (e) { return (e && e.id) || ''; },   /* fila 289 */
   avisosActividad: function (x) { return (x && x.cuando) || ''; },   /* fila 309 */
   candidaturas: function (c) { return (c && c.id) || ''; },   /* fila 347 */
-  actasMesa: function (x) { return (x && x.id) || ''; }   /* fila 813 */
+  actasMesa: function (x) { return (x && x.id) || ''; },   /* fila 813 */
+  fijadas: function (x) { return (x && x.nota || '') + '|' + (x && x.el || '') + '|' + (x && x.fijada ? 1 : 0); }   /* fila 867: cada fijar o quitar es un elemento nuevo */
 };
 
 App.unirPorIdentidad = function (a, b, identidad) {
@@ -20302,7 +20303,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 19:16';
+App.VERSION = '05-dic-2026 · 22:18';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20455,6 +20456,7 @@ App.VERSION = '05-dic-2026 · 19:16';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '867', fecha: '2026-12-05', texto: 'Una nota que se ve siempre en el asunto: en el diario, «Fijar arriba» en una nota la deja en una franja amarilla «Importante» justo debajo de la cabecera, con su texto entero, quién la escribió y cuándo. «Quitar de arriba» la saca de la franja, pero la nota sigue en el diario. En la franja, «+ Añadir» escribe una nota nueva ya fijada; sin franja, está en el menú «⋯» › «Escribir algo importante…». La misma franja sale arriba en la ventana de enviar un correo o un mensaje de Séneca. En un asunto cerrado, y para los directivos, se ve sin botones.' },
   { id: '858', fecha: '2026-12-05', texto: 'Claude ya puede dejar preparada la guía de un tipo de asunto. Si hay una, en Ajustes › Tipos de asunto la tarjeta del tipo dice «Guía propuesta por Claude» y, al abrir la guía del tipo, sale una franja arriba con «Verla». Se ve como una guía (la lista de tareas a la izquierda y la tarea elegida a la derecha) y no se puede cambiar; abajo, «Ponerla» (la guía del tipo pasa a ser esa, con una copia de la de antes, y se abre para retocarla) o «Descartarla». Los asuntos que ya están abiertos no cambian.' },
   { id: '809', fecha: '2026-12-05', texto: 'El expediente de cambio de centro como medida disciplinaria ya está en la app, con su guía de tareas en tres bloques (Inicio, Instrucción y Resolución) y los plazos de la norma: el acuerdo de iniciación, las alegaciones, la comunicación a la Inspección, la medida provisional, la vista del expediente, la resolución y grabar la medida en Séneca. Hay cinco plantillas de Word nuevas (la comunicación a la Inspección del inicio, la medida provisional, la vista del expediente, la resolución y la comunicación a la Inspección de la resolución) y se ha cambiado el acuerdo de iniciación, que ahora dice las conductas imputadas y el instructor. Al generar los papeles te pide cinco datos nuevos: conductas imputadas, instructor del expediente, hechos probados, atenuantes y agravantes, y fecha de efectos. Los asuntos de cambio de centro que ya estaban abiertos no cambian.' },
   { id: '808', fecha: '2026-12-05', texto: 'La anulación de matrícula de Bachillerato tiene sus dos caminos. Al crear el asunto se elige «Cómo empieza la anulación»: «A petición del alumno» (sale «Recibir y resolver la solicitud», con la plantilla nueva «Solicitud de anulación de matrícula») o «De oficio» (salen «Pedir los motivos de la ausencia», que queda esperando a la Familia, y «Preparar la resolución de anulación»). Hay plantillas nuevas, «Petición de motivos de la ausencia» y «Resolución de anulación de matrícula de oficio», un correo, «Resolución de anulación de matrícula», y el tipo de documento RESOLUCIÓN ANULACIÓN. Sale de la anulación el certificado de devolución de libros. En el traslado de matrícula viva de un alumno de Bachillerato hay una tarea nueva, «Recibir la autorización del traslado», antes de confirmarlo en Séneca.' },
@@ -33530,6 +33532,7 @@ window.AdministracionesFicha = AdministracionesFicha;
     base.pendientesRegistro = unirLista(a, b, 'pendientesRegistro');
     if ((a.candidaturas || []).length || (b.candidaturas || []).length) base.candidaturas = unirLista(a, b, 'candidaturas');   /* fila 347 */
     if ((a.actasMesa || []).length || (b.actasMesa || []).length) base.actasMesa = unirLista(a, b, 'actasMesa');   /* fila 813 */
+    if ((a.fijadas || []).length || (b.fijadas || []).length) base.fijadas = unirLista(a, b, 'fijadas');   /* fila 867 */
     return base;
   }
 
@@ -40762,6 +40765,275 @@ Material.comprobarPedido = function (nombre) {
     enganchar();
   }
 })();
+
+;
+/* ---- js/notas-fijadas.js ---- */
+/* ============================================================
+   notas-fijadas.js — «Importante»: las notas del diario que se dejan
+   fijadas arriba (fila 867, 5-dic-2026, docs/867-LO-IMPORTANTE-DEL-ASUNTO.md).
+
+   No hay un sitio nuevo donde escribir: son las notas de siempre del
+   diario del asunto (`ficha.notas`). Lo único nuevo es una lista de la
+   ficha, `ficha.fijadas`, con sucesos `{ nota, fijada, por, el }`:
+   «esta nota quedó fijada (o quitada) por tal persona a tal hora».
+   - `nota` es la identidad de la nota: su marca de borrador si la tiene
+     (el texto de un borrador cambia mientras se escribe) y, si no, su
+     `cuando`, que no cambia aunque se corrija el texto.
+   - Fijar o quitar es un suceso NUEVO (nunca se borra ni se cambia uno):
+     vale el último por fecha. Como cada suceso es un elemento aparte,
+     dos ordenadores que fijan a la vez no se pisan (App.anotarLista).
+   - Quitarla de arriba no la borra: la nota sigue en el diario.
+
+   Aquí: qué notas están fijadas, fijar y quitar, escribir una nota ya
+   fijada, y la franja amarilla (con o sin botones). Cómo se pinta la
+   franja en la ficha y en las ventanas de enviar: js/notas-fijadas-ver.js.
+   ============================================================ */
+var NotasFijadas = (function () {
+
+  var FICHERO_ASUNTOS = 'asuntos.json';
+
+  function notasDe(a) {
+    var n = a && a.ficha && a.ficha.notas;
+    return Array.isArray(n) ? n : [];
+  }
+
+  function sucesosDe(a) {
+    var s = a && a.ficha && a.ficha.fijadas;
+    return Array.isArray(s) ? s : [];
+  }
+
+  /* La identidad de una nota para fijarla (ver arriba). */
+  function refDe(nota) {
+    if (!nota) return '';
+    return nota.borrador ? 'b:' + nota.borrador : String(nota.cuando || '');
+  }
+
+  /* Qué notas están fijadas, por orden de fijado: [{ nota, ref, por, el }].
+     Una fijada cuya nota ya no está (borrada) no sale. */
+  function fijadasDe(a) {
+    var ultimo = {};
+    sucesosDe(a).forEach(function (s, i) {
+      if (!s || !s.nota) return;
+      var antes = ultimo[s.nota];
+      if (!antes || String(s.el || '') >= String(antes.s.el || '')) ultimo[s.nota] = { s: s, i: i };
+    });
+    var salida = [];
+    Object.keys(ultimo).forEach(function (ref) {
+      var u = ultimo[ref];
+      if (!u.s.fijada) return;
+      var nota = null;
+      notasDe(a).forEach(function (n) { if (n && refDe(n) === ref) nota = n; });
+      if (!nota || !String(nota.texto || '').trim()) return;
+      salida.push({ nota: nota, ref: ref, por: u.s.por || '', el: u.s.el || '', orden: u.i });
+    });
+    salida.sort(function (x, y) { return x.el < y.el ? -1 : x.el > y.el ? 1 : x.orden - y.orden; });
+    return salida;
+  }
+
+  function estaFijada(a, nota) {
+    var ref = refDe(nota);
+    return fijadasDe(a).some(function (f) { return f.ref === ref; });
+  }
+
+  /* ¿Se puede fijar, quitar o añadir? Solo en un asunto abierto y para quien no es directivo. */
+  function sePuedeCambiar() {
+    var N = window.FichaNucleo;
+    if (!N || N.modoActual !== 'abierto') return false;
+    return !(window.NotasDirectivos && NotasDirectivos.activa());
+  }
+
+  /* Lo fijado, leído del fichero compartido (lo que haya apuntado el otro ordenador cuenta). */
+  async function fijadasFrescas(a) {
+    try {
+      var g = window.Gestor.carpetaGestor();
+      if (g) {
+        var registro = await Carpetas.leerJson(g, FICHERO_ASUNTOS);
+        var ficha = registro && registro.asuntos ? registro.asuntos[a.nombre] : null;
+        if (ficha && Array.isArray(ficha.fijadas)) return ficha.fijadas.slice();
+      }
+    } catch (e) { /* si no se puede leer, se sigue con lo que hay */ }
+    return sucesosDe(a).slice();
+  }
+
+  async function apuntarSuceso(a, ref, fijada) {
+    var suceso = { nota: ref, fijada: !!fijada, por: window.Gestor.usuario() || '', el: U.ahora() };
+    await window.Gestor.anotarLista(a.nombre, 'fijadas', { anadir: [suceso] });
+  }
+
+  function resumen(texto) {
+    var t = String(texto || '').replace(/\s+/g, ' ').trim();
+    return t.length > 60 ? t.slice(0, 57) + '…' : t;
+  }
+
+  /* Después de cambiar: se vuelve a leer lo guardado y se repinta solo lo que se ve. */
+  async function repintar(a) {
+    try {
+      a.ficha.fijadas = await fijadasFrescas(a);
+      a.ficha.notas = await Notas.frescas(a);
+    } catch (e) { /* solo pintar */ }
+    var N = window.FichaNucleo;
+    if (N && N.actual && N.actual.nombre === a.nombre) {
+      if (window.NotasFijadasVer) NotasFijadasVer.pintarFranja(a);
+      if (N.pintarNotas) N.pintarNotas(a, N.modoActual === 'abierto');
+      if (N.apuntarHuella) N.apuntarHuella();
+    }
+    if (window.HitosPanel && HitosPanel.programarRepintado) HitosPanel.programarRepintado();
+  }
+
+  /* «Fijar arriba» / «Quitar de arriba» en una nota del diario. */
+  async function alternar(a, nota, fijar) {
+    var ref = refDe(nota);
+    if (!ref) return;
+    try {
+      await apuntarSuceso(a, ref, fijar);
+    } catch (e) {
+      U.fallo(fijar ? 'No he podido fijar la nota' : 'No he podido quitar la nota de arriba', e);
+      return;
+    }
+    try {
+      var quien = window.Gestor.usuario() || '';
+      await Notas.anadirAuto(a, (fijar ? 'Fijada arriba por ' : 'Quitada de arriba por ') + quien + ': «' + resumen(nota.texto) + '»');
+    } catch (e) {
+      U.accesorio('No he podido anotarlo en el registro', e);
+    }
+    await repintar(a);
+  }
+
+  /* «+ Añadir» / «Escribir algo importante…»: una nota nueva del diario, ya fijada. */
+  async function escribir(a) {
+    if (!a || !sePuedeCambiar()) return;
+    var ok = await U.preguntar('Escribir algo importante',
+      '<p class="explica">Se queda arriba en este asunto, a la vista siempre, y también en el diario.</p>' +
+      '<textarea id="importante-texto" class="campo" rows="4" placeholder="Por ejemplo: pide que se le envíe a otro correo"></textarea>',
+      'Guardar');
+    var campo = document.getElementById('importante-texto');
+    var texto = campo ? (campo.value || '').trim() : '';
+    if (!ok || !texto) return;
+    var cuando = U.ahora();
+    try {
+      await Notas.anadir(a, texto, { cuando: cuando });
+      await apuntarSuceso(a, cuando, true);
+    } catch (e) {
+      U.fallo('No he podido guardar la nota', e);
+      await repintar(a);
+      return;
+    }
+    await repintar(a);
+  }
+
+  window.NotasFijadas = {
+    refDe: refDe,
+    fijadasDe: fijadasDe,
+    estaFijada: estaFijada,
+    sePuedeCambiar: sePuedeCambiar,
+    alternar: alternar,
+    escribir: escribir,
+    fijadasFrescas: fijadasFrescas,
+    repintar: repintar
+  };
+  return window.NotasFijadas;
+})();
+
+;
+/* ---- js/notas-fijadas-ver.js ---- */
+/* ============================================================
+   notas-fijadas-ver.js — cómo se ve «Importante» (fila 867,
+   docs/867-LO-IMPORTANTE-DEL-ASUNTO.md). Los datos y lo que hace
+   cada botón, en js/notas-fijadas.js.
+   - La franja amarilla con el título «Importante», debajo de la
+     cabecera de la ficha (`#ficha-importante`): cada nota con su texto
+     entero, quién la escribió y cuándo. Sin notas fijadas, no hay franja.
+   - Con botones («Quitar de arriba», «+ Añadir») solo en un asunto
+     abierto y para quien no es directivo; si no, sin botones.
+   - La misma franja sin botones, arriba de la ventana de enviar un
+     correo o un mensaje de Séneca (`html(a, { botones: false })`).
+   - «Fijar arriba» / «Quitar de arriba» en cada nota escrita a mano del
+     diario (`botonHtml`, lo llama js/registro-asunto.js).
+   - La opción «Escribir algo importante…» del menú «⋯» de la cabecera,
+     que solo se enseña mientras no hay franja.
+   ============================================================ */
+var NotasFijadasVer = (function () {
+
+  function asuntoActual() { return window.FichaNucleo && FichaNucleo.actual; }
+
+  function notaHtml(f, conBotones) {
+    var n = f.nota;
+    return '<div class="importante-nota" data-ref="' + U.escapar(f.ref) + '">' +
+      '<div class="importante-texto">' + U.escapar(n.texto) + '</div>' +
+      '<div class="importante-pie">' +
+        '<span class="importante-quien">' + U.escapar(n.quien || '') + '</span>' +
+        '<span class="importante-cuando">' + U.escapar(window.Notas ? Notas.cuando(n.cuando) : n.cuando) + '</span>' +
+        (conBotones ? '<button type="button" class="boton importante-quitar" data-ref="' + U.escapar(f.ref) + '">Quitar de arriba</button>' : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  /* La franja; '' si no hay nada fijado. `o.botones`: false para la de las ventanas de enviar. */
+  function html(a, o) {
+    var lista = NotasFijadas.fijadasDe(a);
+    if (!lista.length) return '';
+    var botones = !(o && o.botones === false) && NotasFijadas.sePuedeCambiar();
+    return '<section class="importante-franja" aria-label="Importante">' +
+      '<div class="importante-cabeza"><strong class="importante-titulo">Importante</strong>' +
+        (botones ? '<button type="button" class="boton importante-anadir">+ Añadir</button>' : '') +
+      '</div>' +
+      lista.map(function (f) { return notaHtml(f, botones); }).join('') +
+    '</section>';
+  }
+
+  function hayFranja(a) { return NotasFijadas.fijadasDe(a).length > 0; }
+
+  /* «Escribir algo importante…» solo se enseña sin franja y si se puede escribir. */
+  function sincronizarMenu() {
+    var a = asuntoActual();
+    var it = document.querySelector('.ficha-nombre [data-clave="escribir-importante"]');
+    if (it) it.hidden = !(a && NotasFijadas.sePuedeCambiar() && !hayFranja(a));
+  }
+
+  /* Pinta (o vacía) la franja de la ficha abierta. */
+  function pintarFranja(a) {
+    var caja = document.getElementById('ficha-importante');
+    if (!caja) return;
+    caja.innerHTML = html(a || asuntoActual());
+    sincronizarMenu();
+  }
+
+  /* El botón de una nota del diario; solo para las escritas a mano y abiertas (lo decide quien llama). */
+  function botonHtml(nota) {
+    var a = asuntoActual();
+    if (!a || !nota || !NotasFijadas.sePuedeCambiar()) return '';
+    var fijada = NotasFijadas.estaFijada(a, nota);
+    return '<button type="button" class="boton nota-fijar" data-ref="' + U.escapar(NotasFijadas.refDe(nota)) + '">' +
+      (fijada ? 'Quitar de arriba' : 'Fijar arriba') + '</button>';
+  }
+
+  function notaPorRef(a, ref) {
+    var hallada = null;
+    ((a.ficha && a.ficha.notas) || []).forEach(function (n) { if (n && NotasFijadas.refDe(n) === ref) hallada = n; });
+    return hallada;
+  }
+
+  document.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target : null;
+    if (!t) return;
+    var a = asuntoActual();
+    if (!a) return;
+    var anadir = t.closest('.importante-anadir');
+    if (anadir) { ev.preventDefault(); NotasFijadas.escribir(a); return; }
+    var quitar = t.closest('.importante-quitar'), fijar = t.closest('.nota-fijar');
+    var boton = quitar || fijar;
+    if (!boton) return;
+    ev.preventDefault();
+    var nota = notaPorRef(a, boton.dataset.ref);
+    if (!nota) return;
+    var yaFijada = NotasFijadas.estaFijada(a, nota);
+    boton.disabled = true;
+    NotasFijadas.alternar(a, nota, !yaFijada);
+  });
+
+  return { html: html, pintarFranja: pintarFranja, botonHtml: botonHtml, sincronizarMenu: sincronizarMenu, hayFranja: hayFranja };
+})();
+window.NotasFijadasVer = NotasFijadasVer;
 
 ;
 /* ---- js/cargar-fichero.js ---- */
@@ -49028,6 +49300,7 @@ window.RepartirFicheros = RepartirFicheros;
           '</div>' +
         '</div>' +
       '</header>' +
+      '<div id="ficha-importante"></div>' +   /* fila 867: la franja «Importante» */
       '<div id="ficha-presencia"></div>' +
       '<div id="ficha-sellos"></div>' +
       '<div id="ficha-firmas"></div>' +
@@ -49058,6 +49331,7 @@ window.RepartirFicheros = RepartirFicheros;
     if (sitioRuta && window.RutaCarpetas) sitioRuta.appendChild(RutaCarpetas.boton(a, N.modoActual));   /* fila 637: a la vista, junto a «Archivar» */
     if (sitioRuta && window.RutaChromebook && RutaChromebook.activo()) sitioRuta.appendChild(RutaChromebook.botonDrive(a));   /* fila 770 */
     pintarAcciones(a, abierto);
+    if (window.NotasFijadasVer) NotasFijadasVer.pintarFranja(a);   /* fila 867 */
     N.pintarNotas(a, abierto);
     N.pintarAvisoDeTipo(a, tipo);
     N.pintarGuia(a, tipo, abierto);
@@ -51588,6 +51862,8 @@ window.LargoDeRutas = LargoDeRutas;
         finally { if (App.repintarAccionesFicha) App.repintarAccionesFicha(); }
       } });
     }
+    /* Fila 867: «Escribir algo importante…», solo mientras no hay franja «Importante» (js/notas-fijadas-ver.js). */
+    if (abierto && window.NotasFijadas) lista.push({ texto: 'Escribir algo importante…', clave: 'escribir-importante', oculto: true, alPulsar: function () { NotasFijadas.escribir(a); } });
     /* Fila 137: «Índice del expediente», abierto o archivado. */
     if (window.IndiceExpediente) lista.push(IndiceExpediente.opcionDelMenu(a));
     /* Fila 135: «Marcar como reservado» / «Quitar la reserva». */
@@ -51619,6 +51895,7 @@ window.LargoDeRutas = LargoDeRutas;
         revelarDatosDelTercero(viendo, menu);
         if (window.AsuntoSinHitos && AsuntoSinHitos.revelarMenu) AsuntoSinHitos.revelarMenu();   /* fila 701 */
         revelarPlazo(viendo, modoDelAsunto === 'abierto');   /* fila 775 */
+        if (window.NotasFijadasVer) NotasFijadasVer.sincronizarMenu();   /* fila 867 */
       }
     }
   }
@@ -62497,7 +62774,7 @@ var RegistroAsunto = (function () {
         (l.quien ? '<span class="nota-quien">' + U.escapar(l.quien) + '</span>' : '') + hito +
         (l.delAsunto ? '<span class="registro-del-asunto" data-ayuda-clave="nota-del-asunto">del asunto</span>' : '') +
         (l.llamada && window.Llamadas && Llamadas.marcasHTML ? Llamadas.marcasHTML(l.llamada) : '') +   /* fila 639: «corregida» y «⋮ → Corregir» */
-        (editable ? '<span class="registro-menu"><button type="button" class="registro-mas" data-ayuda-clave="cambiar-o-borrar" aria-label="Cambiar o borrar esta línea">⋮</button>' +
+        (editable ? '<span class="registro-menu">' + (window.NotasFijadasVer ? NotasFijadasVer.botonHtml(l.propia) : '') + '<button type="button" class="registro-mas" data-ayuda-clave="cambiar-o-borrar" aria-label="Cambiar o borrar esta línea">⋮</button>' +
           '<span class="registro-acciones oculto"><button type="button" class="boton registro-cambiar">Cambiar</button>' +
           '<button type="button" class="boton registro-borrar">Borrar</button></span></span>' : '') +
       '</div>' +
@@ -72190,6 +72467,7 @@ var SenecaCuadro = (function () {
     var cuerpoYPlantilla = bloqueCuerpo(a);
 
     return '<div id="seneca-formulario">' +
+           (window.NotasFijadasVer && a && a.ficha ? NotasFijadasVer.html(a, { botones: false }) : '') +   /* fila 867: lo importante del asunto, sin botones */
            '<div class="cuadro-cabecera-ruta"><span id="seneca-ruta-lugar"></span></div>' +
            '<div id="seneca-ruta-en-linea" class="oculto"></div>' +
            '<div class="seneca-aviso-arriba">' +
@@ -90972,6 +91250,7 @@ var CorreoCuadroNucleo = CorreoCuadroNucleo || {};
     var cuerpoYPlantilla = bloqueCuerpo(a);
 
     return '<div id="correo-formulario">' +
+             (window.NotasFijadasVer && a && a.ficha ? NotasFijadasVer.html(a, { botones: false }) : '') +   /* fila 867: lo importante del asunto, sin botones */
              '<div class="cuadro-cabecera-ruta"><span id="correo-ruta-lugar"></span></div>' +
              '<div id="correo-ruta-en-linea" class="oculto"></div>' +
              '<div class="correo-grid">' +
