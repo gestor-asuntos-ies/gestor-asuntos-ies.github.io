@@ -20292,7 +20292,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '04-dic-2026 · 23:25';
+App.VERSION = '05-dic-2026 · 01:18';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20445,6 +20445,7 @@ App.VERSION = '04-dic-2026 · 23:25';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '859', fecha: '2026-12-04', texto: 'En Ajustes › El centro › Campos, un campo que ha creado el centro tiene ahora «Cambiar» y «Unir con otro campo…». «Cambiar» deja cambiar el nombre (antes dice en cuántas plantillas cambia y en cuáles), el «Qué es», el grupo, la materia, la clase y el texto de cada opción de una lista; una opción que algún asunto tiene elegida no se quita, y si el campo pasa a otra clase, los valores que no encajan se quedan y salen en amarillo en el asunto. «Unir» junta dos campos repetidos: el valor pasa al que se queda y, si estaban rellenos los dos, el otro queda apuntado en el registro del asunto.' },
   { id: '838', fecha: '2026-12-04', texto: 'La ventana de elegir un campo es más clara: se abre por «De este tipo» (los campos que ya usan las plantillas del tipo), tiene los grupos Persona, Tutores, Asunto, Documento, Fechas, Centro, Firmantes y «Del trámite» (repartido por materias), y cada campo dice qué es. El buscador también busca en lo que es cada campo. Si lo que escribes no existe, «+ Crear» te avisa de los campos parecidos antes de crearlo y te pide siempre «Qué es». En Ajustes › El centro › Campos puedes cambiar el «Qué es», el grupo y la materia de cada campo, y crear, renombrar y quitar materias.' },
   { id: '826', fecha: '2026-12-04', texto: 'Cuando Dirección firma y la Ventanilla Electrónica lo envía, los dos PDF que bajas (la comunicación y el documento, con el mismo número de registro de salida) se colocan solos: el documento queda como enviado y registrado, y la comunicación se guarda en el asunto, con «Ver la comunicación» junto a «Enviado» y su línea en el Registro. Si se ha equivocado de cuál es cuál, «Es el documento, no la comunicación» los cambia de sitio. En «Por clasificar», un PDF con ese registro dice «Es de» su asunto, «por el registro».' },
   { id: '811', fecha: '2026-12-04', texto: 'Los correos y los documentos de «Por clasificar» proponen el asunto igual: si el número de un asunto (A26-…) sale en el asunto del correo, en su texto o en el documento, la tarjeta dice «Es de» y ese asunto, con «por el número»; una respuesta a un correo nuestro, igual. Si no, y la persona está reconocida, la tarjeta del correo también enseña hasta tres líneas «Podría ir en» con el asunto abierto de esa persona (primero el del mismo tipo), el porqué en gris y «Guardar aquí». Nunca se guarda nada sin pulsar.' },
@@ -49901,6 +49902,9 @@ window.RepartirFicheros = RepartirFicheros;
       var visto = (g && g.valor) ? Campos.mostrarValor(clase, g.valor) : '';
       var ambar = !!(g && g.valor && window.CamposClases && CamposClases.noEncaja(clase, g.valor));
       var ayuda = ambar ? CamposClases.ayudaDeAmbar(clase) : '';
+      /* Fila 859: un valor de una lista que ya no es una de sus opciones (al cambiar la clase de un campo) sale igual en ámbar. */
+      var deLista = (clase === 'lista' && cfg.origen === 'propio' && g && g.valor && window.CamposCambiarPlan) ? Campos.propioDe(cfg.id, App.E.campos) : null;
+      if (deLista && CamposCambiarPlan.noEncaja('lista', g.valor, deLista.valores)) { ambar = true; ayuda = 'No es una de las opciones: corrígelo'; }
       if (cfg.soloAqui) {
         salida.push({ titulo: Campos.nombreDeCampo(cfg, App.E.campos), valor: visto, soloAqui: true, clave: clave, ambar: ambar, ayuda: ayuda, hito: cfg.hito,
           personaCambiar: clase === 'personaAsunto' && !!visto,   /* fila 747: la persona elegida lleva «Cambiar» */
@@ -49908,6 +49912,7 @@ window.RepartirFicheros = RepartirFicheros;
       } else if (g && g.valor) {
         /* Fila 738: un dato de lista con valor sale con su «Cambiar». */
         var conValor = window.FichaCamposListaVacia ? FichaCamposListaVacia.fila(cfg, a, g.valor) : null;
+        if (conValor && ambar) { conValor.ambar = true; conValor.ayuda = ayuda; }   /* fila 859 */
         salida.push(conValor || { titulo: Campos.nombreDeCampo(cfg, App.E.campos), valor: visto, ambar: ambar, ayuda: ayuda, hito: cfg.hito,
           cambiarDato: window.CambiarDato ? CambiarDato.marcaDeFila(cfg, clase, g.valor) : null });   /* fila 837 */
       }
@@ -78452,17 +78457,15 @@ var DocxSustituir = (function () {
 
   /* ---------- el .docx ---------- */
 
-  /* op: { cambios: [{ id, buscar, poner }], quitarParrafos: [índices del cuerpo], condiciones: { índice del cuerpo: '{si:Campo=Valor}' }, sinCabecera, membrete,
-     sobrevivientes: [] (opcional: se llena con el índice original de cada párrafo del cuerpo que queda) }.
-     Devuelve { bytes, blob, veces: { id: n } }. */
-  async function aplicar(buffer, op) {
-    op = op || {};
+  /* Fila 859: reescribe el XML de las entradas que `vale(nombre)` acepta con `transformar(xml, nombre)` (síncrono) y deja el resto del
+     .docx tal cual. Devuelve { bytes, blob }. Lo usan `aplicar` y el cambio de nombre de un campo (js/campos-cambiar-textos.js). */
+  async function reescribir(buffer, vale, transformar) {
     var bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     var entradas = I.leerDirectorioCentral(bytes);
-    var veces = {}, partes = [], centrales = [], offset = 0;
+    var partes = [], centrales = [], offset = 0;
     for (var i = 0; i < entradas.length; i++) {
       var e = entradas[i];
-      if (!RE_A_TOCAR.test(e.nombre)) {
+      if (!vale(e.nombre)) {
         var inicioLocal = I.inicioDeDatos(bytes, e.offsetLocal);
         var tramo = bytes.subarray(e.offsetLocal, inicioLocal + e.compTam);
         partes.push(tramo);
@@ -78473,7 +78476,7 @@ var DocxSustituir = (function () {
         continue;
       }
       var xml = new TextDecoder('utf-8').decode(await I.datosDeEntrada(bytes, e));
-      var nuevo = new TextEncoder().encode(transformarXml(xml, op, /document\.xml$/i.test(e.nombre), veces));
+      var nuevo = new TextEncoder().encode(transformar(xml, e.nombre));
       var nombreBytes = new TextEncoder().encode(e.nombre), crc = I.crc32(nuevo);
       var local = I.cabeceraLocal({ crc: crc, tam: nuevo.length, nombreBytes: nombreBytes, tiempoDos: e.tiempoDos, fechaDos: e.fechaDos });
       partes.push(local, nuevo);
@@ -78483,10 +78486,19 @@ var DocxSustituir = (function () {
     }
     var directorio = I.concatenar(centrales);
     var salida = I.concatenar(partes.concat([directorio, I.finDeDirectorio(entradas.length, directorio.length, offset)]));
-    return {
-      bytes: salida, veces: veces,
-      blob: new Blob([salida], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
-    };
+    return { bytes: salida, blob: new Blob([salida], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
+  }
+
+  /* op: { cambios: [{ id, buscar, poner }], quitarParrafos: [índices del cuerpo], condiciones: { índice del cuerpo: '{si:Campo=Valor}' }, sinCabecera, membrete,
+     sobrevivientes: [] (opcional: se llena con el índice original de cada párrafo del cuerpo que queda) }.
+     Devuelve { bytes, blob, veces: { id: n } }. */
+  async function aplicar(buffer, op) {
+    op = op || {};
+    var veces = {};
+    var r = await reescribir(buffer, function (nombre) { return RE_A_TOCAR.test(nombre); }, function (xml, nombre) {
+      return transformarXml(xml, op, /document\.xml$/i.test(nombre), veces);
+    });
+    return { bytes: r.bytes, veces: veces, blob: r.blob };
   }
 
   /* Los textos de los párrafos del cuerpo y de los pies, para proponer cambios. */
@@ -78520,7 +78532,7 @@ var DocxSustituir = (function () {
   }
 
   return {
-    normalizar: normalizar, buscarTodos: buscarTodos, contar: contar, aplicar: aplicar,
+    normalizar: normalizar, buscarTodos: buscarTodos, contar: contar, aplicar: aplicar, reescribir: reescribir,
     leerParrafos: leerParrafos, xmlDelCuerpo: xmlDelCuerpo, parrafosConImagen: parrafosConImagen,
     textosDeParrafos: textosDeParrafos, transformarXml: transformarXml
   };
@@ -111433,10 +111445,19 @@ var CamposLista = (function () {
     return salida;
   }
 
-  function usosDe(campo, textos, todos) {
+  function escaparRe(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  /* Un campo se usa si su marca sale en un texto, si un texto lleva `{si:Nombre=…}` o si un «Solo si» (`soloSi`) de una guía o un hito lo nombra. */
+  function usosDe(campo, textos, todos, soloSi) {
     var usos = [];
-    var marca = norm(campo.marca);
-    (textos || []).forEach(function (t) { if (norm(t.texto).indexOf(marca) !== -1) usos.push(t.donde); });
+    var marca = norm(campo.marca), nombre = norm(campo.nombre);
+    var reSi = nombre ? new RegExp('\\{si:\\s*' + escaparRe(nombre) + '\\s*=') : null;
+    function ya(d) { return usos.indexOf(d) !== -1; }
+    (textos || []).forEach(function (t) {
+      var n = norm(t.texto);
+      if ((n.indexOf(marca) !== -1 || (reSi && reSi.test(n))) && !ya(t.donde)) usos.push(t.donde);
+    });
+    (soloSi || []).forEach(function (x) { if (nombre && norm(x.campo) === nombre && !ya(x.donde)) usos.push(x.donde); });
     return usos;
   }
 
@@ -111504,7 +111525,7 @@ var CamposLista = (function () {
       var delCodigo = !c.propioId && !c.calculadoId && window.CamposDelCodigo ? CamposDelCodigo.de(c.id) : null;
       if (delCodigo) { c.que = delCodigo.que || ''; c.materia = delCodigo.materia || ''; if (delCodigo.grupo) c.grupo = delCodigo.grupo; }
       c.que = c.que || ''; c.materia = c.materia || '';
-      c.usos = usosDe(c, e.textos, lista);
+      c.usos = usosDe(c, e.textos, lista, e.soloSi);
       c.dondeSePide = c.propioId && window.Campos ? Campos.tiposQueUsanPropio(config, c.propioId) : [];
       if (c.calculadoId && window.Campos) c.dondeSePide = Campos.tiposQueUsanCalculado(config, c.calculadoId);
       /* Fila 530: lo que hace cada tipo con el campo (al crear, en la parte general sin pedirlo al crear, o un hito). */
@@ -111625,11 +111646,46 @@ var CamposListaDatos = (function () {
     try {
       var p = window.Plantillas ? await Plantillas.cargar(App.E.gestor) : null;
       ((p && p.lista) || []).forEach(function (x) { textos.push({ tipo: x.tipo || '', donde: 'Correo «' + (x.nombre || x.tipo) + '»', texto: (x.asunto || '') + '\n' + (x.texto || '') }); });
-      ((p && p.documentos) || []).forEach(function (x) { textos.push({ tipo: x.tipo || '', donde: 'Documento «' + (x.nombre || x.tipo) + '»', texto: x.texto || '' }); });
+      var docs = (p && p.documentos) || [];
+      for (var i = 0; i < docs.length; i++) {
+        var x = docs[i], texto = x.texto || '';
+        if (x.fichero && window.DatosDePlantilla) {   /* el Word de la plantilla también cuenta (un Word que no se lee no cuenta) */
+          try { texto += '\n' + await DatosDePlantilla.textoDeWord(x); } catch (e) { /* sigue */ }
+        }
+        textos.push({ tipo: x.tipo || '', donde: 'Documento «' + (x.nombre || x.tipo) + '»', texto: texto });
+      }
     } catch (e) { /* sin plantillas: nada se usa */ }
     var porDoc = (App.E.campos && App.E.campos.textoPorTipoDocumento) || {};
     Object.keys(porDoc).forEach(function (k) { textos.push({ donde: 'Texto por defecto de «' + k + '»', texto: porDoc[k] }); });
     return textos;
+  }
+
+  /* Los campos que nombra algún «Solo si» (`soloSi: { campo, valores, ademas }`) de las guías y de la biblioteca de hitos: [{ campo, donde }]. */
+  function camposDeSoloSi(objeto, donde, salida) {
+    if (!objeto || typeof objeto !== 'object') return salida;
+    if (Array.isArray(objeto)) { objeto.forEach(function (x) { camposDeSoloSi(x, donde, salida); }); return salida; }
+    Object.keys(objeto).forEach(function (k) {
+      var v = objeto[k];
+      if (k === 'soloSi' && v && typeof v === 'object') {
+        [v].concat(Array.isArray(v.ademas) ? v.ademas : []).forEach(function (c) {
+          if (c && typeof c.campo === 'string' && c.campo) salida.push({ campo: c.campo, donde: donde });
+        });
+      } else if (v && typeof v === 'object') camposDeSoloSi(v, donde, salida);
+    });
+    return salida;
+  }
+
+  async function soloSiDeGuias() {
+    var salida = [];
+    try {
+      var todas = window.GuiasDelCentro ? (GuiasDelCentro.todas() || {}) : {};
+      Object.keys(todas).forEach(function (tipo) { camposDeSoloSi(todas[tipo], 'La guía de «' + tipo + '» («Solo si»)', salida); });
+    } catch (e) { /* sin guías */ }
+    try {
+      var d = window.HitosBiblioteca ? await HitosBiblioteca.leer() : null;
+      ((d && d.modelos) || []).forEach(function (m) { camposDeSoloSi(m, 'El modelo de la biblioteca «' + (m.titulo || m.id) + '» («Solo si»)', salida); });
+    } catch (e) { /* sin biblioteca */ }
+    return salida;
   }
 
   /* Se vuelve a llamar cada vez que cambia algo: nada se guarda en caché. */
@@ -111644,7 +111700,8 @@ var CamposListaDatos = (function () {
       cabeceras: { ALUMNADO: al.cabecera, PERSONAL: pe.cabecera },
       ficheros: { ALUMNADO: al.fichero, PERSONAL: pe.fichero },
       config: App.E.campos || {},
-      textos: await textosDePlantillas()
+      textos: await textosDePlantillas(),
+      soloSi: await soloSiDeGuias()
     };
   }
 
@@ -111960,9 +112017,12 @@ var CamposManualNuevo = (function () {
     }).join('');
   }
 
-  function validar(nombre, existentes) {
+  /* `actual`: el nombre que ya tiene el campo que se cambia. Si el nombre NO cambia no se mira si está repetido (otro campo
+     puede llamarse igual, p. ej. «Curso» calculado y «Curso» del Centro de datos); si cambia, se mira contra los demás. */
+  function validar(nombre, existentes, actual) {
     var n = String(nombre || '').trim();
     if (!n) return 'Ponle un nombre.';
+    if (actual !== undefined && U.normalizar(n) === U.normalizar(String(actual || '').trim())) return '';
     if (/[{}:|]/.test(n)) return 'El nombre no puede llevar llaves, dos puntos ni barras.';
     var q = U.normalizar(n);
     if ((existentes || []).some(function (c) { return U.normalizar(c.nombre) === q; })) return 'Ya hay un campo con ese nombre.';
@@ -112420,49 +112480,28 @@ window.CamposListaDetalle = CamposListaDetalle;
 /* ---- js/campos-lista-editar.js ---- */
 /* ============================================================
    campos-lista-editar.js — en el detalle de un campo de Ajustes › El centro ›
-   Campos: cambiar su «Qué es», su grupo («De qué trata») y su materia (fila 838,
-   docs/838-VENTANA-DE-ELEGIR-CAMPO.md). Es un bloque de `CamposListaDetalle`.
+   Campos: los botones «Cambiar» y «Unir con otro campo…» de un campo creado por el
+   centro (fila 859, docs/859-CAMBIAR-Y-UNIR-CAMPOS.md; antes, en la fila 838, aquí
+   mismo se cambiaban el «Qué es», el grupo y la materia). Es un bloque de `CamposListaDetalle`.
 
-   Solo los campos propios y los calculados se pueden cambiar: se guardan en
-   `campos.json`. Los que vienen en el código (huecos, Centro de datos, tablas)
-   llevan su «Qué es» en `CamposDelCodigo`, que rellena la fila 841.
+   - «Cambiar» (js/campos-cambiar-panel.js): nombre, «Qué es», grupo, materia, clase y opciones de la lista, o la
+     receta de un campo hecho a partir de otros. Es el único sitio donde se cambia un campo.
+   - «Unir con otro campo…» (js/campos-unir-panel.js): dos campos repetidos pasan a ser uno.
+   Los campos que vienen en el programa (huecos, Centro de datos, tablas) no tienen ninguno de los dos: su «Qué es»,
+   su grupo y su materia los pone en orden la fila 841 (`CamposDelCodigo`).
    ============================================================ */
 (function () {
-
-  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
 
   function pintar(campo, caja, ctx) {
     if (!campo.propioId && !campo.calculadoId) {
       caja.innerHTML = '<p class="suave pequeno" id="ce-solo-lectura">Este campo viene del programa: su «Qué es», su grupo y su materia se ponen en orden aparte.</p>';
       return;
     }
-    var materias = CamposMaterias.de(App.E.campos);
-    if (campo.materia && materias.indexOf(campo.materia) === -1) materias = materias.concat([campo.materia]);
-    var grupos = CamposLista.GRUPOS_GUARDABLES;
-    caja.innerHTML = '<div class="campos-editar"><h4>Cambiar cómo se ve en la lista</h4>' +
-      '<label class="etiqueta" for="ced-que">Qué es</label>' +
-      '<input id="ced-que" class="campo" autocomplete="off" value="' + esc(campo.que) + '" placeholder="Una línea que diga qué es">' +
-      '<label class="etiqueta" for="ced-grupo">De qué trata</label>' +
-      '<select id="ced-grupo" class="campo">' + grupos.map(function (g) { return '<option' + (g === campo.grupo ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select>' +
-      '<div id="ced-materia-caja"' + (campo.grupo === 'Del trámite' ? '' : ' class="oculto"') + '><label class="etiqueta" for="ced-materia">Materia</label>' +
-      '<select id="ced-materia" class="campo"><option value="">Sin materia</option>' +
-      materias.map(function (m) { return '<option' + (m === campo.materia ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
-      '<div id="ced-error" class="aviso-ambar oculto" role="alert"></div>' +
-      '<div><button type="button" class="boton principal" id="ced-guardar">Guardar</button></div></div>';
-    function $(id) { return caja.querySelector('#' + id); }
-    $('ced-grupo').onchange = function () { $('ced-materia-caja').classList.toggle('oculto', $('ced-grupo').value !== 'Del trámite'); };
-    $('ced-guardar').onclick = async function () {
-      var que = $('ced-que').value.trim();
-      if (!que) { var e = $('ced-error'); e.textContent = CamposManualNuevo.QUE_FALTA; e.classList.remove('oculto'); return; }
-      var grupo = $('ced-grupo').value;
-      try {
-        App.E.campos = await App.enFila('campos.json', function () {
-          return CamposMaterias.cambiarCampo(App.E.gestor, campo, { que: que, grupo: grupo, materia: grupo === 'Del trámite' ? $('ced-materia').value : '' });
-        });
-      } catch (err) { U.aviso('No he podido guardarlo: ' + U.mensajeDeError(err), 'malo'); return; }
-      U.aviso('Campo «' + campo.nombre + '» cambiado.', 'bueno');
-      await ctx.recargar();
-    };
+    caja.innerHTML = '<div class="campos-editar"><div class="fila-botones">' +
+      '<button type="button" class="boton" id="cl-cambiar">Cambiar</button>' +
+      '<button type="button" class="boton" id="cl-unir">Unir con otro campo…</button></div></div>';
+    caja.querySelector('#cl-cambiar').onclick = function () { CamposCambiarPanel.abrir(caja, campo, ctx); };
+    caja.querySelector('#cl-unir').onclick = function () { CamposUnirPanel.abrir(caja, campo, ctx); };
   }
 
   CamposListaDetalle.alAnadir({ id: 'editar', pintar: pintar });
@@ -112530,6 +112569,1024 @@ window.CamposListaDetalle = CamposListaDetalle;
 
   CamposListaDetalle.alAnadir({ id: 'materias', siempre: true, pintar: pintar });
 })();
+
+;
+/* ---- js/campos-cambio-marcas.js ---- */
+/* ============================================================
+   campos-cambio-marcas.js — cambiar el nombre de un campo (y el texto de sus
+   opciones) en todo lo que lo nombra (fila 859, docs/859-CAMBIAR-Y-UNIR-CAMPOS.md).
+
+   PURO (sin DOM, sin disco). Un `plan` dice qué cambia:
+
+     { de: 'Nombre viejo', a: 'Nombre nuevo',
+       marca: '{firmante}'                  opcional: la marca completa que sustituye a `{campo:Viejo}`
+                                            (cuando el campo que se queda es de la app y no se escribe `{campo:…}`),
+       hermanos: true                       opcional: también `{campo:Viejo (DNI)}` y hermanos (una persona del asunto),
+       opciones: [{ de, a }] }              opcional: opciones de la lista que cambian de texto
+
+   Las marcas que se cambian (sin distinguir tildes ni mayúsculas, como `usosDe` de `CamposLista`):
+     {campo:Nombre}  y  {{campo:Nombre}}     el nombre
+     {si:Campo=Valor}                        el nombre del campo y, si cambia, el texto de la opción
+
+   - `escanear(texto, plan)`          [{ ini, fin, viejo, nuevo }] de cada marca que cambia
+   - `cambiarTexto(texto, plan)`      { texto, veces }
+   - `cambiarParrafoXml(xml, plan)`   { xml, veces }: un `<w:p>` de Word, también con la marca partida en carreras
+                                      (con `DocxParrafo.sustituir`, fila 873)
+   - `cambiarDocumentoXml(xml, plan)` { xml, veces }: todos los párrafos de un `word/document.xml` o pie
+   - `cambiarSoloSi(objeto, plan)`    cambia en su sitio los `soloSi` de una guía (cualquier forma); devuelve las veces
+   - `hayCambio(texto, plan)`         ¿cambiaría algo?
+   ============================================================ */
+var CamposCambioMarcas = (function () {
+
+  var RE_CAMPO = /\{(\{?)\s*campo\s*:\s*([^{}]*?)\s*\}(\}?)/gi;
+  var RE_SI = /\{si:\s*([^=}]*?)\s*=\s*([^}]*?)\s*\}/gi;
+  var RE_PARRAFO = /<w:p\b(?:[^>]*[^\/>])?>[\s\S]*?<\/w:p>/g;
+
+  function norm(t) { return window.U && U.normalizar ? U.normalizar(String(t === undefined || t === null ? '' : t).trim()) : String(t || '').trim().toLowerCase(); }
+
+  function cambiaElNombre(plan) { return !!plan && String(plan.de || '') !== String(plan.a === undefined ? plan.de : plan.a); }
+
+  /* El nuevo texto de una opción, o el mismo si no cambia. */
+  function opcionNueva(plan, valor) {
+    var o = ((plan && plan.opciones) || []).filter(function (x) { return norm(x.de) === norm(valor); })[0];
+    return o ? o.a : valor;
+  }
+
+  /* Las marcas de `texto` que cambian: [{ ini, fin, viejo, nuevo }], en orden. */
+  function escanear(texto, plan) {
+    var t = String(texto === undefined || texto === null ? '' : texto), salida = [], m;
+    if (!plan || !plan.de) return salida;
+    var renombra = cambiaElNombre(plan);
+    var base = norm(plan.de);
+
+    if (renombra && /campo/i.test(t)) {
+      RE_CAMPO.lastIndex = 0;
+      while ((m = RE_CAMPO.exec(t))) {
+        var dentro = m[2], nuevo = null;
+        if (norm(dentro) === base) nuevo = plan.marca ? plan.marca : '{' + m[1] + 'campo:' + plan.a + '}' + m[3];
+        else if (plan.hermanos) {
+          var h = /^(.*\S)\s*(\([^()]+\))\s*$/.exec(dentro);
+          if (h && norm(h[1]) === base) nuevo = '{' + m[1] + 'campo:' + plan.a + ' ' + h[2] + '}' + m[3];
+        }
+        if (nuevo !== null) salida.push({ ini: m.index, fin: m.index + m[0].length, viejo: m[0], nuevo: nuevo });
+      }
+    }
+
+    if (/\{si:/i.test(t)) {
+      RE_SI.lastIndex = 0;
+      while ((m = RE_SI.exec(t))) {
+        if (norm(m[1]) !== base) continue;
+        var campo = renombra ? plan.a : m[1];
+        var valor = opcionNueva(plan, m[2]);
+        var nueva = '{si:' + campo + '=' + valor + '}';
+        if (renombra || valor !== m[2]) salida.push({ ini: m.index, fin: m.index + m[0].length, viejo: m[0], nuevo: nueva });
+      }
+    }
+    return salida.sort(function (x, y) { return x.ini - y.ini; });
+  }
+
+  function hayCambio(texto, plan) { return escanear(texto, plan).length > 0; }
+
+  function cambiarTexto(texto, plan) {
+    var t = String(texto === undefined || texto === null ? '' : texto);
+    var hallados = escanear(t, plan);
+    for (var i = hallados.length - 1; i >= 0; i--) t = t.slice(0, hallados[i].ini) + hallados[i].nuevo + t.slice(hallados[i].fin);
+    return { texto: t, veces: hallados.length };
+  }
+
+  /* Un párrafo de Word: cada marca distinta (tal como está escrita) se sustituye con la pieza de la fila 873, que la encuentra aunque esté partida. */
+  function cambiarParrafoXml(xml, plan) {
+    xml = String(xml || '');
+    if (!window.DocxParrafo) return { xml: xml, veces: 0 };
+    var texto = DocxParrafo.leer(xml).texto;
+    var hallados = escanear(texto, plan), hechas = {};
+    hallados.forEach(function (h) {
+      if (hechas[h.viejo]) return;
+      hechas[h.viejo] = true;
+      xml = DocxParrafo.sustituir(xml, h.viejo, h.nuevo).xml;
+    });
+    return { xml: xml, veces: hallados.length };
+  }
+
+  function cambiarDocumentoXml(xml, plan) {
+    var veces = 0;
+    var salida = String(xml || '').replace(RE_PARRAFO, function (p) {
+      var r = cambiarParrafoXml(p, plan);
+      veces += r.veces;
+      return r.xml;
+    });
+    return { xml: salida, veces: veces };
+  }
+
+  /* `soloSi: { campo, valores, ademas: [{ campo, valores }] }` donde sea que esté dentro de `objeto` (guías, hitos, tareas, respuestas). */
+  function cambiarUnSoloSi(c, plan) {
+    var veces = 0;
+    if (!c || typeof c !== 'object') return 0;
+    if (typeof c.campo === 'string' && norm(c.campo) === norm(plan.de)) {
+      var hay = false;
+      if (Array.isArray(c.valores)) {
+        c.valores = c.valores.map(function (v) { var n = opcionNueva(plan, v); if (n !== v) hay = true; return n; });
+      }
+      if (cambiaElNombre(plan)) { c.campo = plan.a; hay = true; }
+      if (hay) veces++;
+    }
+    (Array.isArray(c.ademas) ? c.ademas : []).forEach(function (x) { veces += cambiarUnSoloSi(x, plan); });
+    return veces;
+  }
+
+  function cambiarSoloSi(objeto, plan) {
+    var veces = 0;
+    if (!plan || !plan.de) return 0;
+    (function recorrer(x) {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { x.forEach(recorrer); return; }
+      Object.keys(x).forEach(function (k) {
+        if (k === 'soloSi') veces += cambiarUnSoloSi(x[k], plan);
+        else recorrer(x[k]);
+      });
+    })(objeto);
+    return veces;
+  }
+
+  return { escanear: escanear, hayCambio: hayCambio, cambiarTexto: cambiarTexto, cambiarParrafoXml: cambiarParrafoXml,
+    cambiarDocumentoXml: cambiarDocumentoXml, cambiarSoloSi: cambiarSoloSi, opcionNueva: opcionNueva, cambiaElNombre: cambiaElNombre };
+})();
+window.CamposCambioMarcas = CamposCambioMarcas;
+
+;
+/* ---- js/campos-cambiar-plan.js ---- */
+/* ============================================================
+   campos-cambiar-plan.js — las cuentas de «Cambiar» un campo (fila 859,
+   docs/859-CAMBIAR-Y-UNIR-CAMPOS.md). PURO: sin disco ni pantalla.
+
+   - `opciones(viejas, filas)`          qué opciones de una lista cambian de texto, se quitan o se añaden
+   - `textoNoEncaja(clase, valor, op)`  '' si el valor vale en esa clase, o lo que hay que decir («“mañana” no es una fecha»)
+   - `noEncaja(clase, valor, op)`       lo mismo como sí/no (el ámbar de «Campos de este asunto»)
+   - `valoresDe(asuntos, clave)`        [{ asunto, valor }] de los asuntos que tienen valor en ese campo
+   - `noEncajan(asuntos, clave, clase, op)`  los que no encajan en la clase nueva
+   - `conLaOpcion(asuntos, clave, op)`  los asuntos que tienen elegida esa opción
+   - `planDeCambio(campo, nuevo)`       el `plan` de `CamposCambioMarcas` (nombre y opciones)
+   - `textoSeCambiara(n)`, `textoLaTienen(n)`  las frases
+
+   `asuntos`: { nombreDelAsunto: ficha } (los abiertos, `App.E.registro.asuntos`); el valor de un campo está en
+   `ficha.campos[clave].valor`, con `clave` como la da `Campos.claveDeCampo` (`propio:<id>`).
+   ============================================================ */
+var CamposCambiarPlan = (function () {
+
+  function norm(t) { return U.normalizar(String(t === undefined || t === null ? '' : t).trim()); }
+
+  /* viejas: [texto]; filas: [{ orig: texto de antes | null si es nueva, texto }]. */
+  function opciones(viejas, filas) {
+    var salida = { error: '', valores: [], cambiadas: [], quitadas: [], anadidas: [] };
+    var vistas = {};
+    (filas || []).forEach(function (f) {
+      var t = String(f.texto === undefined || f.texto === null ? '' : f.texto).trim();
+      var antes = f.orig === null || f.orig === undefined ? null : String(f.orig);
+      if (!t) { if (antes !== null && !salida.error) salida.error = 'Una opción no puede quedar vacía: escríbela o quítala.'; return; }
+      if (vistas[norm(t)] && !salida.error) salida.error = 'La opción «' + t + '» está repetida.';
+      vistas[norm(t)] = true;
+      salida.valores.push(t);
+      if (antes === null) salida.anadidas.push(t);
+      else if (t !== antes) salida.cambiadas.push({ de: antes, a: t });
+    });
+    var quedan = {};
+    (filas || []).forEach(function (f) { if (f.orig !== null && f.orig !== undefined) quedan[String(f.orig)] = true; });
+    (viejas || []).forEach(function (v) { if (!quedan[String(v)]) salida.quitadas.push(String(v)); });
+    if (!salida.valores.length && !salida.error) salida.error = 'Escribe al menos una opción para la lista.';
+    return salida;
+  }
+
+  var NOMBRE_DE_CLASE = { fecha: 'una fecha', importe: 'un importe', numero: 'un número' };
+
+  function textoNoEncaja(clase, valor, op) {
+    var t = String(valor === undefined || valor === null ? '' : valor).trim();
+    if (!t) return '';
+    if (clase === 'lista') {
+      return (op || []).some(function (o) { return norm(o) === norm(t); }) ? '' : '«' + t + '» no es una de las opciones';
+    }
+    if (window.CamposClases && CamposClases.noEncaja(clase, t)) return '“' + t + '” no es ' + (NOMBRE_DE_CLASE[clase] || 'un valor de esa clase');
+    return '';
+  }
+
+  function noEncaja(clase, valor, op) { return textoNoEncaja(clase, valor, op) !== ''; }
+
+  function valoresDe(asuntos, clave) {
+    var salida = [];
+    Object.keys(asuntos || {}).forEach(function (nombre) {
+      var c = asuntos[nombre] && asuntos[nombre].campos;
+      var g = c && !Array.isArray(c) ? c[clave] : null;
+      if (g && g.valor !== undefined && g.valor !== null && String(g.valor).trim()) salida.push({ asunto: nombre, valor: String(g.valor) });
+    });
+    return salida;
+  }
+
+  function noEncajan(asuntos, clave, clase, op) {
+    return valoresDe(asuntos, clave).map(function (v) {
+      return { asunto: v.asunto, valor: v.valor, motivo: textoNoEncaja(clase, v.valor, op) };
+    }).filter(function (v) { return v.motivo; });
+  }
+
+  function conLaOpcion(asuntos, clave, op) {
+    return valoresDe(asuntos, clave).filter(function (v) { return norm(v.valor) === norm(op); }).map(function (v) { return v.asunto; });
+  }
+
+  /* El plan de `CamposCambioMarcas`: `nuevo` = { nombre, cambiadas: [{ de, a }] }. */
+  function planDeCambio(campo, nuevo) {
+    return { de: campo.nombre, a: nuevo.nombre === undefined ? campo.nombre : nuevo.nombre,
+      hermanos: campo.clase === 'personaAsunto', opciones: nuevo.cambiadas || [] };
+  }
+
+  function textoSeCambiara(n) { return 'Se cambiará en ' + n + (n === 1 ? ' plantilla' : ' plantillas'); }
+  function textoLaTienen(n) { return n === 1 ? 'La tiene elegida 1 asunto' : 'La tienen elegida ' + n + ' asuntos'; }
+
+  return { opciones: opciones, textoNoEncaja: textoNoEncaja, noEncaja: noEncaja, valoresDe: valoresDe, noEncajan: noEncajan,
+    conLaOpcion: conLaOpcion, planDeCambio: planDeCambio, textoSeCambiara: textoSeCambiara, textoLaTienen: textoLaTienen };
+})();
+window.CamposCambiarPlan = CamposCambiarPlan;
+
+;
+/* ---- js/campos-unir-plan.js ---- */
+/* ============================================================
+   campos-unir-plan.js — las cuentas de «Unir con otro campo…» (fila 859,
+   docs/859-CAMBIAR-Y-UNIR-CAMPOS.md). PURO: sin disco ni pantalla.
+
+   Dos campos repetidos pasan a ser uno. El que se queda (`queda`) conserva su
+   nombre; el que desaparece (`desaparece`) deja sus valores y sus sitios.
+
+     campo = { origen: 'propio' | 'calculado' | 'app', id, nombre, clase, opciones, marca }
+
+   `queda` puede ser un campo de la app (fila 860: horario de atención, firmante…): no guarda valores
+   en los asuntos (`origen: 'app'`), así que el valor del que desaparece no pasa a ningún sitio y solo se
+   apunta en el registro del asunto. En la pantalla, solo se unen campos del centro.
+
+   - `clave(c)`                        la clave de sus valores en `ficha.campos` (`propio:<id>`), o '' si es de la app
+   - `resumen(asuntos, queda, va)`     { conValor, pasan, losDos }: asuntos con valor del que desaparece, a cuántos pasa y en cuántos están rellenos los dos
+   - `planDeMarcas(queda, va)`         el plan de `CamposCambioMarcas` para las plantillas y los «Solo si»
+   - `opcionesQueFaltan(queda, va)`    las opciones del que desaparece que el que se queda no tiene (si los dos son listas)
+   - `unirEnFicha(ficha, queda, va, o)` pasa los valores de una ficha; { cambiado, movido, apartado }
+   - `unirEnConfig(config, queda, va, opciones)`  `campos.json` sin el que desaparece y con sus sitios en el que se queda
+   - `quienLoUsa(config, va)`          los campos calculados que parten del que desaparece (no se puede unir mientras tanto)
+   - `textoDelRegistro(nombre, valor)` «Al unir los campos, «X» tenía: V»
+   ============================================================ */
+var CamposUnirPlan = (function () {
+
+  function norm(t) { return U.normalizar(String(t === undefined || t === null ? '' : t).trim()); }
+  function vacio(g) { return !g || g.valor === undefined || g.valor === null || !String(g.valor).trim(); }
+
+  function clave(c) { return c && c.origen !== 'app' && c.id ? c.origen + ':' + c.id : ''; }
+
+  function fichaCampos(ficha) { return ficha && ficha.campos && !Array.isArray(ficha.campos) ? ficha.campos : {}; }
+
+  function resumen(asuntos, queda, va) {
+    var kq = clave(queda), kv = clave(va), r = { conValor: 0, pasan: 0, losDos: 0 };
+    Object.keys(asuntos || {}).forEach(function (n) {
+      var c = fichaCampos(asuntos[n]);
+      if (vacio(c[kv])) return;
+      r.conValor++;
+      if (!kq) return;
+      if (vacio(c[kq])) r.pasan++; else r.losDos++;
+    });
+    return r;
+  }
+
+  function planDeMarcas(queda, va) {
+    var plan = { de: va.nombre, a: queda.nombre, hermanos: va.clase === 'personaAsunto', opciones: [] };
+    if (queda.origen === 'app' && queda.marca && !/^\{campo:/i.test(queda.marca)) plan.marca = queda.marca;
+    return plan;
+  }
+
+  function opcionesQueFaltan(queda, va) {
+    if (queda.clase !== 'lista' || va.clase !== 'lista') return [];
+    var tiene = {};
+    (queda.opciones || []).forEach(function (o) { tiene[norm(o)] = true; });
+    return (va.opciones || []).filter(function (o) { return !tiene[norm(o)]; });
+  }
+
+  function textoDelRegistro(nombre, valor) { return 'Al unir los campos, «' + nombre + '» tenía: ' + valor; }
+
+  /* Pasa el valor del que desaparece a la ficha. `o`: { quien, cuando }. Cambia la ficha en su sitio. */
+  function unirEnFicha(ficha, queda, va, o) {
+    o = o || {};
+    var salida = { cambiado: false, movido: false, apartado: null };
+    if (!ficha) return salida;
+    var kq = clave(queda), kv = clave(va);
+    var campos = fichaCampos(ficha);
+    var g = campos[kv];
+    if (kv in campos) {
+      campos = Object.assign({}, campos);
+      delete campos[kv];
+      ficha.campos = campos;
+      salida.cambiado = true;
+    }
+    if (!vacio(g)) {
+      if (kq && vacio(campos[kq])) {
+        ficha.campos = Object.assign({}, campos);
+        ficha.campos[kq] = Object.assign({}, g, { enNombre: false });
+        salida.movido = true;
+      } else {
+        salida.apartado = String(g.valor);
+        ficha.notas = (Array.isArray(ficha.notas) ? ficha.notas : []).concat([
+          { texto: textoDelRegistro(va.nombre, salida.apartado), quien: o.quien || '', cuando: o.cuando || '', auto: true }]);
+      }
+    }
+    /* Los datos «solo aquí» del asunto: el que desaparece pasa a ser el que se queda (si ese ya estaba, se quita). */
+    if (Array.isArray(ficha.camposPropiosDelAsunto)) {
+      var lista = ficha.camposPropiosDelAsunto, yaEsta = kq && lista.some(function (c) { return Campos.claveDeCampo(c) === kq; });
+      var nueva = [];
+      lista.forEach(function (c) {
+        if (Campos.claveDeCampo(c) !== kv) { nueva.push(c); return; }
+        salida.cambiado = true;
+        if (!kq || yaEsta) return;
+        yaEsta = true;
+        nueva.push(Object.assign({}, c, { origen: queda.origen, id: queda.id }));
+      });
+      if (nueva.length) ficha.camposPropiosDelAsunto = nueva; else delete ficha.camposPropiosDelAsunto;
+    }
+    if (salida.movido || salida.apartado !== null) salida.cambiado = true;
+    return salida;
+  }
+
+  /* `campos.json` sin el que desaparece. Los tipos que lo pedían piden el que se queda (una sola vez). Si los dos son listas, las opciones que faltan. */
+  function unirEnConfig(config, queda, va, opciones) {
+    var c = JSON.parse(JSON.stringify(config || {}));
+    var kq = clave(queda), kv = clave(va);
+    c.propios = (c.propios || []).filter(function (p) { return !(va.origen === 'propio' && p.id === va.id); });
+    c.calculados = (c.calculados || []).filter(function (p) { return !(va.origen === 'calculado' && p.id === va.id); });
+    if (queda.origen === 'propio' && (opciones || []).length) {
+      c.propios.forEach(function (p) { if (p.id === queda.id) p.valores = (p.valores || []).concat(opciones); });
+    }
+    Object.keys(c.porTipo || {}).forEach(function (tipo) {
+      var nueva = [], visto = false;
+      (c.porTipo[tipo] || []).forEach(function (e) {
+        var k = Campos.claveDeCampo(e);
+        if (k === kq) visto = true;
+      });
+      (c.porTipo[tipo] || []).forEach(function (e) {
+        if (Campos.claveDeCampo(e) !== kv) { nueva.push(e); return; }
+        if (!kq || visto) return;
+        visto = true;
+        nueva.push(Object.assign({}, e, { origen: queda.origen, id: queda.id }));
+      });
+      c.porTipo[tipo] = nueva;
+    });
+    return c;
+  }
+
+  /* Los campos calculados que parten del que desaparece: sus nombres. */
+  function quienLoUsa(config, va) {
+    if (va.origen !== 'calculado') return [];
+    return ((config && config.calculados) || []).filter(function (c) {
+      var uso = JSON.stringify([c.origen, c.pasos || [], c.parametros || {}]);
+      return c.id !== va.id && (uso.indexOf('"id":"' + va.id + '"') !== -1);
+    }).map(function (c) { return c.nombre; });
+  }
+
+  return { clave: clave, resumen: resumen, planDeMarcas: planDeMarcas, opcionesQueFaltan: opcionesQueFaltan, unirEnFicha: unirEnFicha,
+    unirEnConfig: unirEnConfig, quienLoUsa: quienLoUsa, textoDelRegistro: textoDelRegistro };
+})();
+window.CamposUnirPlan = CamposUnirPlan;
+
+;
+/* ---- js/campos-cambiar-resumen.js ---- */
+/* ============================================================
+   campos-cambiar-resumen.js — lo que se dice antes de guardar un «Cambiar» o de «Unir con otro campo…» (fila 859,
+   docs/859-CAMBIAR-Y-UNIR-CAMPOS.md). PURO: devuelve HTML (todo escapado) y no toca la pantalla.
+
+   - `usos(usos)`            «Se cambiará en N plantillas» con la lista de cada una, y «También cambia en:» con lo demás
+   - `noEncajan(lista, clase)`  los valores de los asuntos que no encajan en la clase nueva, y qué pasa con ellos
+   - `unir(datos)`           el resumen de unir: plantillas, asuntos que pasan, asuntos con los dos rellenos, tipos, clase
+   - `etiquetaDeAsunto(clave)`  el asunto como se ve en una lista (sin la fecha del principio)
+   ============================================================ */
+var CamposCambiarResumen = (function () {
+
+  var MUESTRA = 8;
+  function esc(t) { return U.escapar(String(t === undefined || t === null ? '' : t)); }
+
+  function etiquetaDeAsunto(clave) { return String(clave || '').replace(/^\d{6}\s+/, ''); }
+
+  function lista(lineas) {
+    var corta = lineas.slice(0, MUESTRA);
+    return '<ul class="campos-usos">' + corta.map(function (l) { return '<li>' + l + '</li>'; }).join('') +
+      (lineas.length > MUESTRA ? '<li class="suave">y ' + (lineas.length - MUESTRA) + ' más</li>' : '') + '</ul>';
+  }
+
+  function usos(u) {
+    var h = '';
+    if (u.total) h += '<p><strong id="cc-se-cambiara">' + esc(CamposCambiarPlan.textoSeCambiara(u.total)) + '</strong></p>' +
+      lista(u.plantillas.map(function (p) { return esc(p.donde); }));
+    else h += '<p class="suave" id="cc-se-cambiara">No lo usa ninguna plantilla.</p>';
+    if (u.otros && u.otros.length) h += '<p class="pequeno"><strong>También cambia en:</strong></p>' + lista(u.otros.map(esc));
+    return h;
+  }
+
+  function noEncajan(valores, claseNombre) {
+    if (!valores.length) return '';
+    return '<p><strong id="cc-no-encajan">Estos valores no encajan en «' + esc(claseNombre) + '»:</strong></p>' +
+      lista(valores.map(function (v) { return esc(v.motivo) + ', en el asunto ' + esc(etiquetaDeAsunto(v.asunto)); })) +
+      '<p class="suave pequeno">Se puede seguir: esos valores no se tocan y salen en amarillo en su asunto, en «Campos de este asunto», para corregirlos.</p>';
+  }
+
+  /* datos: { queda, desaparece (nombres), resumen: { conValor, pasan, losDos }, usos, tipos: [..], claseDistinta: { clase, noEncajan }, faltan: [opciones], appQueda } */
+  function unir(d) {
+    var h = '<p>«' + esc(d.desaparece) + '» desaparece y todo pasa a «' + esc(d.queda) + '».</p>';
+    h += usos(d.usos);
+    if (d.tipos.length) h += '<p id="cu-tipos">Los tipos de asunto que pedían «' + esc(d.desaparece) + '» pasan a pedir «' + esc(d.queda) + '»: ' + esc(d.tipos.join(', ')) + '.</p>';
+    if (d.appQueda) {
+      h += '<p id="cu-asuntos">«' + esc(d.queda) + '» sale solo: los valores de «' + esc(d.desaparece) + '» no pasan a ningún sitio (' + d.resumen.conValor +
+        (d.resumen.conValor === 1 ? ' asunto' : ' asuntos') + ') y quedan apuntados en el registro del asunto.</p>';
+    } else {
+      var n = d.resumen.pasan;
+      h += '<p id="cu-asuntos">El valor de «' + esc(d.desaparece) + '» pasa a «' + esc(d.queda) + '» en ' + n + (n === 1 ? ' asunto' : ' asuntos') + '.</p>';
+      var l = d.resumen.losDos;
+      h += '<p id="cu-los-dos">' + (l ? 'En ' + l + (l === 1 ? ' asunto' : ' asuntos') + ' estaban rellenos los dos: se queda el valor de «' + esc(d.queda) +
+        '» y el de «' + esc(d.desaparece) + '» queda apuntado en el registro del asunto.' : 'En ningún asunto estaban rellenos los dos.') + '</p>';
+    }
+    if (d.faltan && d.faltan.length) h += '<p>Se añaden a «' + esc(d.queda) + '» las opciones que le faltan: ' + esc(d.faltan.join(', ')) + '.</p>';
+    if (d.claseDistinta) {
+      h += '<p>Son de clase distinta: vale la de «' + esc(d.queda) + '» (' + esc(d.claseDistinta.clase) + ').</p>' + noEncajan(d.claseDistinta.noEncajan, d.claseDistinta.clase);
+    }
+    return h;
+  }
+
+  return { usos: usos, noEncajan: noEncajan, unir: unir, etiquetaDeAsunto: etiquetaDeAsunto };
+})();
+window.CamposCambiarResumen = CamposCambiarResumen;
+
+;
+/* ---- js/campos-cambiar-textos.js ---- */
+/* ============================================================
+   campos-cambiar-textos.js — cambiar el nombre de un campo (o el texto de una de sus opciones) en todo lo que lo
+   nombra (fila 859, docs/859-CAMBIAR-Y-UNIR-CAMPOS.md). Las marcas las cambia `CamposCambioMarcas` (puro).
+
+   Qué se cambia, y dónde:
+     - plantillas de correo y de Séneca (`asunto`, `texto`, `textoSeneca`, `saludo`, `firma`) y de documento (`texto`);
+     - el .docx de cada plantilla de Word, en su XML, también con la marca partida en carreras (`DocxParrafo`, fila 873);
+     - el asunto general y el extracto (`plantillas.json`), y el «Texto por defecto» de cada tipo de documento (`campos.json`);
+     - los «Solo si» de las guías y de la biblioteca de hitos;
+     - los textos condicionales `{si:Campo=Valor}`, que van dentro de los textos de arriba.
+   Los documentos ya hechos no se tocan.
+
+   - `usos(plan)`       { plantillas: [{ id, nombre, clase, donde, fichero }], otros: [texto], total }: lo que cambiaría, sin escribir nada
+   - `aplicar(plan)`    escribe; { pendientes: [{ fichero, nombres, motivo }] }: los Word que no se han podido escribir (el resto ya está cambiado)
+   - `reintentar(pendientes, plan)`  vuelve a escribir esos Word; devuelve los que siguen sin poder
+   - `cambiarEnPlantillas(datos, plan)`  PURA: cambia en su sitio los textos de `plantillas.json`; devuelve cuántas marcas cambió
+   `plan`: el de `CamposCambioMarcas` (`{ de, a, marca, hermanos, opciones }`).
+   Guardar: `plantillas.json` y `campos.json` por su cola (`App.enFila`), las guías por la suya (`GuiasDelCentro`).
+   ============================================================ */
+var CamposCambiarTextos = (function () {
+
+  var TEXTOS_DE_CORREO = ['asunto', 'texto', 'textoSeneca', 'saludo', 'firma'];
+  var RE_WORD = /^word\/(document|footer\d*)\.xml$/i;
+
+  function cambiarCadena(plan, obj, clave) {
+    if (!obj || typeof obj[clave] !== 'string') return 0;
+    var r = CamposCambioMarcas.cambiarTexto(obj[clave], plan);
+    if (r.veces) obj[clave] = r.texto;
+    return r.veces;
+  }
+
+  /* Cambia en su sitio los textos de `plantillas.json` (correo, documentos, asunto general y extractos). */
+  function cambiarEnPlantillas(datos, plan) {
+    var n = 0;
+    ((datos && datos.lista) || []).forEach(function (p) { TEXTOS_DE_CORREO.forEach(function (k) { n += cambiarCadena(plan, p, k); }); });
+    ((datos && datos.documentos) || []).forEach(function (p) { n += cambiarCadena(plan, p, 'texto'); });
+    n += cambiarCadena(plan, datos, 'asuntoGeneral');
+    n += cambiarCadena(plan, datos, 'extractoGeneral');
+    Object.keys((datos && datos.extractosPorTipo) || {}).forEach(function (k) { n += cambiarCadena(plan, datos.extractosPorTipo, k); });
+    return n;
+  }
+
+  function copia(x) { return JSON.parse(JSON.stringify(x)); }
+
+  function hayEnCorreo(p, plan) {
+    return TEXTOS_DE_CORREO.some(function (k) { return typeof p[k] === 'string' && CamposCambioMarcas.hayCambio(p[k], plan); });
+  }
+
+  async function guiasConCambio(plan) {
+    var salida = [];
+    if (!window.GuiasDelCentro) return salida;
+    try { await GuiasDelCentro.recargar(); } catch (e) { /* se sigue con lo que hay */ }
+    var todas = GuiasDelCentro.todas() || {};
+    Object.keys(todas).forEach(function (tipo) {
+      if (CamposCambioMarcas.cambiarSoloSi(copia(todas[tipo]), plan)) salida.push(tipo);
+    });
+    return salida;
+  }
+
+  async function modelosConCambio(plan) {
+    if (!window.HitosBiblioteca) return [];
+    try {
+      var d = await HitosBiblioteca.leer();
+      return (d.modelos || []).filter(function (m) { return CamposCambioMarcas.cambiarSoloSi(copia(m), plan); });
+    } catch (e) { return []; }
+  }
+
+  async function usos(plan) {
+    var salida = { plantillas: [], otros: [], total: 0 };
+    if (!plan || !window.Plantillas || !App.E.gestor) return salida;
+    var datos = await Plantillas.cargar(App.E.gestor);
+    (datos.lista || []).forEach(function (p) {
+      if (hayEnCorreo(p, plan)) salida.plantillas.push({ id: p.id, nombre: p.nombre || p.tipo, clase: 'correo', donde: 'Correo «' + (p.nombre || p.tipo) + '»', fichero: '' });
+    });
+    if (window.DatosDePlantilla) DatosDePlantilla.olvidar();
+    for (var i = 0; i < (datos.documentos || []).length; i++) {
+      var d = datos.documentos[i], cambia = typeof d.texto === 'string' && CamposCambioMarcas.hayCambio(d.texto, plan);
+      if (!cambia && d.fichero && window.DatosDePlantilla) {
+        try { cambia = CamposCambioMarcas.hayCambio(await DatosDePlantilla.textoDeWord(d), plan); } catch (e) { /* un Word que no se lee no cuenta */ }
+      }
+      if (cambia) salida.plantillas.push({ id: d.id, nombre: d.nombre || d.tipo, clase: 'word', donde: 'Documento «' + (d.nombre || d.tipo) + '»', fichero: d.fichero || '' });
+    }
+    salida.total = salida.plantillas.length;
+    if (CamposCambioMarcas.hayCambio(datos.asuntoGeneral, plan)) salida.otros.push('El asunto general');
+    if (CamposCambioMarcas.hayCambio(datos.extractoGeneral, plan)) salida.otros.push('El extracto general de Séneca');
+    Object.keys(datos.extractosPorTipo || {}).forEach(function (k) {
+      if (CamposCambioMarcas.hayCambio(datos.extractosPorTipo[k], plan)) salida.otros.push('El extracto de «' + k + '»');
+    });
+    var porDoc = (App.E.campos && App.E.campos.textoPorTipoDocumento) || {};
+    Object.keys(porDoc).forEach(function (k) { if (CamposCambioMarcas.hayCambio(porDoc[k], plan)) salida.otros.push('Texto por defecto de «' + k + '»'); });
+    (await guiasConCambio(plan)).forEach(function (t) { salida.otros.push('La guía de «' + t + '» («Solo si»)'); });
+    (await modelosConCambio(plan)).forEach(function (m) { salida.otros.push('El modelo de la biblioteca «' + (m.titulo || m.id) + '» («Solo si»)'); });
+    return salida;
+  }
+
+  async function reescribirWord(fichero, plan) {
+    var dir = await PlantillasDocumento._interno.carpetaDePlantillas(), r = null, hubo = 0;
+    try {   /* un Word que no se puede leer no se toca ni se cuenta como pendiente: no es de esta tarea */
+      var h = await dir.getFileHandle(fichero);
+      var buffer = await (await h.getFile()).arrayBuffer();
+      r = await DocxSustituir.reescribir(buffer, function (nombre) { return RE_WORD.test(nombre); }, function (xml) {
+        var x = CamposCambioMarcas.cambiarDocumentoXml(xml, plan);
+        hubo += x.veces;
+        return x.xml;
+      });
+    } catch (e) { return 0; }
+    if (hubo) await PlantillasDocumento._interno.guardarBlobEnCarpeta(dir, fichero, r.blob);   /* si esto falla, queda pendiente */
+    return hubo;
+  }
+
+  async function losWord(pendientes, plan) {
+    var quedan = [];
+    for (var i = 0; i < pendientes.length; i++) {
+      try { await reescribirWord(pendientes[i].fichero, plan); }
+      catch (e) { quedan.push(Object.assign({}, pendientes[i], { motivo: U.mensajeDeError(e) })); }
+    }
+    if (window.DatosDePlantilla) DatosDePlantilla.olvidar();
+    return quedan;
+  }
+
+  async function reintentar(pendientes, plan) { return losWord(pendientes, plan); }
+
+  async function aplicar(plan) {
+    var gestor = App.E.gestor;
+    /* 1. Los textos de plantillas.json, por su cola; solo se escribe si hay algo que cambiar. */
+    await App.enFila('plantillas.json', async function () {
+      var fresco = await Plantillas.cargar(gestor);
+      if (!cambiarEnPlantillas(copia(fresco), plan)) return;
+      await Plantillas.guardar(gestor, function (actual) { cambiarEnPlantillas(actual, plan); return actual; });
+    });
+    /* 2. El «Texto por defecto» de cada tipo de documento (campos.json), por su cola. */
+    await App.enFila('campos.json', async function () {
+      var actual = await Campos.leer(gestor), mapa = actual.textoPorTipoDocumento || {};
+      var tocados = Object.keys(mapa).filter(function (k) { return CamposCambioMarcas.hayCambio(mapa[k], plan); });
+      for (var i = 0; i < tocados.length; i++) {
+        await Campos.guardarTextoPorDefectoDeDocumento(gestor, tocados[i], CamposCambioMarcas.cambiarTexto(mapa[tocados[i]], plan).texto);
+      }
+      if (tocados.length) App.E.campos = await Campos.leer(gestor);
+    });
+    /* 3. Los «Solo si» de las guías y de la biblioteca. */
+    var tipos = await guiasConCambio(plan);
+    for (var t = 0; t < tipos.length; t++) {
+      await GuiasDelCentro.cambiarPasos(tipos[t], function (pasos) { return CamposCambioMarcas.cambiarSoloSi(pasos, plan) ? true : false; }, { sinLlevar: true });
+    }
+    if ((await modelosConCambio(plan)).length) {
+      await HitosBiblioteca.cambiar(function (d) { (d.modelos || []).forEach(function (m) { CamposCambioMarcas.cambiarSoloSi(m, plan); }); return d; });
+    }
+    /* 4. Los Word: cada fichero una vez; el que no se puede escribir queda como pendiente, sin dejar nada a medias. */
+    var datos = await Plantillas.cargar(gestor), porFichero = {};
+    (datos.documentos || []).forEach(function (d) {
+      if (!d.fichero) return;
+      (porFichero[d.fichero] = porFichero[d.fichero] || []).push(d.nombre || d.tipo);
+    });
+    var lista = Object.keys(porFichero).map(function (f) { return { fichero: f, nombres: porFichero[f] }; });
+    return { pendientes: await losWord(lista, plan) };
+  }
+
+  return { usos: usos, aplicar: aplicar, reintentar: reintentar, cambiarEnPlantillas: cambiarEnPlantillas };
+})();
+window.CamposCambiarTextos = CamposCambiarTextos;
+
+;
+/* ---- js/campos-cambiar-aplicar.js ---- */
+/* ============================================================
+   campos-cambiar-aplicar.js — guardar un «Cambiar» y un «Unir con otro campo…» (fila 859,
+   docs/859-CAMBIAR-Y-UNIR-CAMPOS.md). Las cuentas están en `CamposCambiarPlan` y `CamposUnirPlan` (puras) y los textos en
+   `CamposCambiarTextos`; aquí solo se escribe, siempre por colas:
+
+     campos.json    `App.enFila('campos.json', …)` con `Campos.guardarPropios` / `guardarCalculados` (las claves que no se conocen se conservan)
+     los asuntos    `App.guardarRegistroFresco` (la cola de asuntos.json): solo los abiertos; uno cerrado en el otro ordenador no se toca
+
+   - `cambiar(campo, cambios)`  { pendientes }: `cambios` = { nombre, que, grupo, materia, clase, valores, opciones (de `CamposCambiarPlan.opciones`) };
+                                en un calculado solo valen nombre, que, grupo y materia
+   - `cambiarNombreDeUnCalculado(antes, despues)`  los textos, cuando el editor de calculados ya ha guardado el campo con otro nombre
+   - `unir(queda, va)`          { pendientes, pasan, losDos }
+   ============================================================ */
+var CamposCambiarAplicar = (function () {
+
+  function norm(t) { return U.normalizar(String(t === undefined || t === null ? '' : t).trim()); }
+  function claveDe(origen, id) { return Campos.claveDeCampo({ origen: origen, id: id }); }
+
+  /* Los asuntos abiertos que `quiere(ficha)` dice, por la cola de asuntos.json. `fn(ficha, nombre)` los cambia y dice si cambió algo. */
+  async function enAsuntosAbiertos(quiere, fn) {
+    var hay = Object.keys((App.E.registro && App.E.registro.asuntos) || {}).some(function (n) { return quiere(App.E.registro.asuntos[n]); });
+    if (!hay) return 0;
+    var tocados = 0;
+    await App.guardarRegistroFresco(async function (registro) {
+      var nombres = Object.keys(registro.asuntos || {});
+      for (var i = 0; i < nombres.length; i++) {
+        var ficha = registro.asuntos[nombres[i]];
+        if (!quiere(ficha)) continue;
+        try { await App.comprobarNoCerrado(nombres[i]); } catch (e) { continue; }   /* cerrado en el otro ordenador: no se toca */
+        if (fn(ficha, nombres[i])) tocados++;
+      }
+    });
+    return tocados;
+  }
+
+  function tieneValor(clave) {
+    return function (ficha) { var c = ficha && ficha.campos; var g = c && !Array.isArray(c) ? c[clave] : null; return !!(g && String(g.valor === undefined || g.valor === null ? '' : g.valor).trim()); };
+  }
+
+  function guardarCampo(campo, cambios) {
+    function poner(c) {
+      c.nombre = cambios.nombre;
+      ['que', 'grupo', 'materia'].forEach(function (k) {
+        var v = String(cambios[k] === undefined ? '' : cambios[k]).trim();
+        if (v) c[k] = v; else delete c[k];
+      });
+      if (c.grupo !== 'Del trámite') delete c.materia;
+    }
+    return App.enFila('campos.json', function () {
+      if (campo.propioId) {
+        return Campos.guardarPropios(App.E.gestor, function (lista) {
+          lista.forEach(function (c) {
+            if (c.id !== campo.propioId) return;
+            poner(c);
+            c.clase = cambios.clase || c.clase;
+            c.valores = c.clase === 'lista' ? (cambios.valores || []).slice() : [];
+          });
+          return lista;
+        });
+      }
+      return Campos.guardarCalculados(App.E.gestor, function (lista) {
+        lista.forEach(function (c) { if (c.id === campo.calculadoId) poner(c); });
+        return lista;
+      });
+    });
+  }
+
+  async function cambiar(campo, cambios) {
+    var op = cambios.opciones || { cambiadas: [] };
+    var plan = CamposCambiarPlan.planDeCambio(campo, { nombre: cambios.nombre, cambiadas: op.cambiadas });
+    App.E.campos = await guardarCampo(campo, cambios);
+    if (campo.propioId && op.cambiadas.length) {
+      var clave = claveDe('propio', campo.propioId);
+      await enAsuntosAbiertos(tieneValor(clave), function (ficha) {
+        var g = ficha.campos[clave], nuevo = CamposCambioMarcas.opcionNueva(plan, g.valor);
+        if (nuevo === g.valor) return false;
+        ficha.campos = Object.assign({}, ficha.campos);
+        ficha.campos[clave] = Object.assign({}, g, { valor: nuevo });
+        return true;
+      });
+    }
+    if (!CamposCambioMarcas.cambiaElNombre(plan) && !plan.opciones.length) return { pendientes: [] };
+    return CamposCambiarTextos.aplicar(plan);
+  }
+
+  async function cambiarNombreDeUnCalculado(antes, despues) {
+    var plan = { de: antes, a: despues, opciones: [] };
+    if (!CamposCambioMarcas.cambiaElNombre(plan)) return { pendientes: [] };
+    return CamposCambiarTextos.aplicar(plan);
+  }
+
+  async function unir(queda, va) {
+    var resumen = CamposUnirPlan.resumen((App.E.registro && App.E.registro.asuntos) || {}, queda, va);
+    var kv = CamposUnirPlan.clave(va), kq = CamposUnirPlan.clave(queda);
+    var quien = (window.Gestor && Gestor.usuario && Gestor.usuario()) || '', cuando = U.ahora();
+    /* 1. Los valores y los datos «solo aquí» de los asuntos abiertos: primero se copian, después se quita el que desaparece. */
+    await enAsuntosAbiertos(function (ficha) {
+      var c = ficha && ficha.campos && !Array.isArray(ficha.campos) ? ficha.campos : {};
+      return (kv in c) || ((ficha && ficha.camposPropiosDelAsunto) || []).some(function (e) { return Campos.claveDeCampo(e) === kv; });
+    }, function (ficha) { return CamposUnirPlan.unirEnFicha(ficha, queda, va, { quien: quien, cuando: cuando }).cambiado; });
+    /* 2. campos.json: sin el que desaparece, y los tipos que lo pedían piden el que se queda. */
+    var faltan = CamposUnirPlan.opcionesQueFaltan(queda, va);
+    App.E.campos = await App.enFila('campos.json', async function () {
+      var actual = await Campos.leer(App.E.gestor);
+      var nuevo = Campos.normalizar(CamposUnirPlan.unirEnConfig(actual, queda, va, faltan));
+      await Copias.guardar(App.E.gestor, Campos.FICHERO, nuevo);
+      return nuevo;
+    });
+    /* 3. Las plantillas, los textos y los «Solo si» pasan a nombrar el que se queda. */
+    var r = await CamposCambiarTextos.aplicar(CamposUnirPlan.planDeMarcas(queda, va));
+    return { pendientes: r.pendientes, pasan: resumen.pasan, losDos: resumen.losDos, kq: kq };
+  }
+
+  return { cambiar: cambiar, cambiarNombreDeUnCalculado: cambiarNombreDeUnCalculado, unir: unir, _enAsuntosAbiertos: enAsuntosAbiertos };
+})();
+window.CamposCambiarAplicar = CamposCambiarAplicar;
+
+;
+/* ---- js/campos-cambiar-panel.js ---- */
+/* ============================================================
+   campos-cambiar-panel.js — el botón «Cambiar» de un campo creado por el centro, en el panel de la derecha de
+   Ajustes › El centro › Campos (fila 859, docs/859-CAMBIAR-Y-UNIR-CAMPOS.md; el panel es el de la fila 838).
+
+   Al pulsarlo, el panel pasa a casillas: nombre, «Qué es», grupo, materia y, en un campo manual, la clase y las
+   opciones de la lista (una por línea, cada una con su «Quitar»). En uno hecho a partir de otros, «Cambiar cómo se
+   calcula…» abre el editor con el que se creó. Antes de guardar sale lo que cambia:
+   «Se cambiará en N plantillas» (con la lista) y los valores de los asuntos que no encajan en la clase nueva.
+
+   `CamposCambiarPanel.abrir(caja, campo, ctx)`: `campo` es el de `CamposLista.reunir`; `ctx`: el de `CamposListaDetalle`
+   ({ lista(), recargar(), elegir(id) }). Las cuentas, en `CamposCambiarPlan`; lo que se escribe, en `CamposCambiarAplicar`.
+   ============================================================ */
+var CamposCambiarPanel = (function () {
+
+  function esc(t) { return U.escapar(String(t === undefined || t === null ? '' : t)); }
+  function asuntos() { return (App.E.registro && App.E.registro.asuntos) || {}; }
+
+  /* Los Word que no se han podido escribir: ámbar fijo con «Reintentar» (el resto ya está cambiado). */
+  function avisarPendientes(pendientes, plan, alTerminar) {
+    if (!pendientes || !pendientes.length) return;
+    var que = pendientes.map(function (p) { return p.nombres.join(', ') + (p.motivo ? ' (' + p.motivo + ')' : ''); }).join('; ');
+    U.aviso('El campo ya está cambiado, pero no he podido escribir el nombre nuevo en estas plantillas de Word: ' + que, 'ambar', {
+      boton: 'Reintentar', fijo: true,
+      alPulsar: async function () {
+        var quedan = await CamposCambiarTextos.reintentar(pendientes, plan);
+        if (quedan.length) avisarPendientes(quedan, plan, alTerminar);
+        else { U.aviso('Plantillas de Word cambiadas.', 'bueno'); if (alTerminar) alTerminar(); }
+      }
+    });
+  }
+
+  function filaOpcion(texto, orig) {
+    return '<div class="ced-opcion"' + (orig === null ? '' : ' data-orig="' + esc(orig) + '"') + '>' +
+      '<input class="campo ced-op-texto" aria-label="Opción de la lista" autocomplete="off" value="' + esc(texto) + '">' +
+      '<button type="button" class="boton ced-op-quitar">Quitar</button><span class="ced-op-aviso aviso-ambar oculto" role="alert"></span></div>';
+  }
+
+  function formulario(campo, materias) {
+    var esPropio = !!campo.propioId;
+    var clases = CamposClases.CLASES.map(function (c) { return '<option value="' + c.id + '"' + (c.id === campo.clase ? ' selected' : '') + '>' + esc(c.nombre) + '</option>'; }).join('');
+    var ops = (campo.opciones || []).map(function (o) { return filaOpcion(o, o); }).join('') || filaOpcion('', null);
+    return '<div class="campos-editar"><h4>Cambiar «' + esc(campo.nombre) + '»</h4>' +
+      '<label class="etiqueta" for="ced-nombre">Nombre</label><input id="ced-nombre" class="campo" autocomplete="off" value="' + esc(campo.nombre) + '">' +
+      '<label class="etiqueta" for="ced-que">Qué es</label>' +
+      '<input id="ced-que" class="campo" autocomplete="off" value="' + esc(campo.que) + '" placeholder="Una línea que diga qué es">' +
+      '<label class="etiqueta" for="ced-grupo">De qué trata</label>' +
+      '<select id="ced-grupo" class="campo">' + CamposLista.GRUPOS_GUARDABLES.map(function (g) { return '<option' + (g === campo.grupo ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select>' +
+      '<div id="ced-materia-caja"' + (campo.grupo === 'Del trámite' ? '' : ' class="oculto"') + '><label class="etiqueta" for="ced-materia">Materia</label>' +
+      '<select id="ced-materia" class="campo"><option value="">Sin materia</option>' + materias.map(function (m) { return '<option' + (m === campo.materia ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
+      (esPropio ? '<label class="etiqueta" for="ced-clase">Qué clase de dato es</label><select id="ced-clase" class="campo">' + clases + '</select>' +
+        '<div id="ced-opciones-caja"' + (campo.clase === 'lista' ? '' : ' class="oculto"') + '><label class="etiqueta">Opciones de la lista, una por línea</label>' +
+        '<div id="ced-opciones">' + ops + '</div><button type="button" class="boton" id="ced-anadir-opcion">+ Añadir opción</button></div>'
+        : '<div><button type="button" class="boton" id="ced-receta">Cambiar cómo se calcula…</button></div>') +
+      '<div id="ced-error" class="aviso-ambar oculto" role="alert"></div>' +
+      '<div class="fila-botones"><button type="button" class="boton principal" id="ced-guardar">Guardar los cambios</button>' +
+      '<button type="button" class="boton" id="ced-cancelar">Cancelar</button></div></div>';
+  }
+
+  function abrir(caja, campo, ctx) {
+    var materias = CamposMaterias.de(App.E.campos);
+    if (campo.materia && materias.indexOf(campo.materia) === -1) materias = materias.concat([campo.materia]);
+    caja.innerHTML = formulario(campo, materias);
+    function $(id) { return caja.querySelector('#' + id); }
+    function error(t) { var e = $('ced-error'); e.textContent = t || ''; e.classList.toggle('oculto', !t); }
+    var clave = campo.propioId ? Campos.claveDeCampo({ origen: 'propio', id: campo.propioId }) : '';
+
+    $('ced-grupo').onchange = function () { $('ced-materia-caja').classList.toggle('oculto', $('ced-grupo').value !== 'Del trámite'); };
+    $('ced-cancelar').onclick = function () { ctx.recargar(); };
+    if (campo.propioId) {
+      $('ced-clase').onchange = function () { $('ced-opciones-caja').classList.toggle('oculto', $('ced-clase').value !== 'lista'); };
+      $('ced-anadir-opcion').onclick = function () {
+        $('ced-opciones').insertAdjacentHTML('beforeend', filaOpcion('', null));
+        var nuevas = $('ced-opciones').querySelectorAll('.ced-op-texto'); nuevas[nuevas.length - 1].focus();
+      };
+      /* «Quitar»: una opción que algún asunto tiene elegida no se quita. */
+      $('ced-opciones').onclick = function (ev) {
+        var b = ev.target.closest && ev.target.closest('.ced-op-quitar');
+        if (!b) return;
+        var fila = b.parentNode, orig = fila.getAttribute('data-orig');
+        var n = orig === null ? 0 : CamposCambiarPlan.conLaOpcion(asuntos(), clave, orig).length;
+        if (n) { var a = fila.querySelector('.ced-op-aviso'); a.textContent = CamposCambiarPlan.textoLaTienen(n) + ': no se quita.'; a.classList.remove('oculto'); return; }
+        fila.parentNode.removeChild(fila);
+      };
+    } else {
+      $('ced-receta').onclick = function () { abrirReceta(caja, campo, ctx); };
+    }
+
+    $('ced-guardar').onclick = async function () {
+      error('');
+      var nombre = $('ced-nombre').value.trim(), que = $('ced-que').value.trim(), grupo = $('ced-grupo').value;
+      var fallo = CamposManualNuevo.validar(nombre, ctx.lista().filter(function (x) { return x.id !== campo.id; }), campo.nombre) || (!que ? CamposManualNuevo.QUE_FALTA : '');
+      var clase = campo.propioId ? $('ced-clase').value : '', op = { error: '', valores: [], cambiadas: [], quitadas: [] };
+      if (!fallo && clase === 'lista') {
+        var filas = Array.prototype.map.call($('ced-opciones').querySelectorAll('.ced-opcion'), function (f) {
+          return { orig: f.hasAttribute('data-orig') ? f.getAttribute('data-orig') : null, texto: f.querySelector('.ced-op-texto').value };
+        });
+        op = CamposCambiarPlan.opciones(campo.clase === 'lista' ? campo.opciones : [], filas);
+        fallo = op.error;
+        if (!fallo) {
+          var enUso = op.quitadas.filter(function (q) { return CamposCambiarPlan.conLaOpcion(asuntos(), clave, q).length; })[0];
+          if (enUso) fallo = '«' + enUso + '»: ' + CamposCambiarPlan.textoLaTienen(CamposCambiarPlan.conLaOpcion(asuntos(), clave, enUso).length) + ': no se quita.';
+        }
+      }
+      if (fallo) { error(fallo); return; }
+      var cambios = { nombre: nombre, que: que, grupo: grupo, materia: grupo === 'Del trámite' ? $('ced-materia').value : '', clase: clase, valores: op.valores, opciones: op };
+      var plan = CamposCambiarPlan.planDeCambio(campo, { nombre: nombre, cambiadas: op.cambiadas });
+      var cuerpo = '';
+      try {
+        if (CamposCambioMarcas.cambiaElNombre(plan) || plan.opciones.length) {
+          var u = await CamposCambiarTextos.usos(plan);
+          if (u.total || u.otros.length) cuerpo += CamposCambiarResumen.usos(u);
+        }
+        if (clase && clase !== campo.clase) {
+          cuerpo += CamposCambiarResumen.noEncajan(CamposCambiarPlan.noEncajan(asuntos(), clave, clase, op.valores), CamposClases.nombreDe(clase));
+        }
+      } catch (e) { error('No he podido mirar dónde se usa: ' + U.mensajeDeError(e)); return; }
+      if (cuerpo && !(await U.preguntar('Guardar los cambios', cuerpo, 'Guardar los cambios'))) return;
+      U.mientrasGuarda($('ced-guardar'), async function () {
+        var r;
+        try { r = await CamposCambiarAplicar.cambiar(campo, cambios); }
+        catch (e) { U.fallo('No he podido cambiar el campo', e); return; }
+        U.aviso('Campo «' + nombre + '» cambiado.', 'bueno');
+        avisarPendientes(r.pendientes, plan, ctx.recargar);
+        await ctx.recargar();
+      });
+    };
+    $('ced-nombre').focus();
+  }
+
+  /* Un campo hecho a partir de otros: el editor con el que se creó, con su receta. */
+  function abrirReceta(caja, campo, ctx) {
+    var existente = ((App.E.campos && App.E.campos.calculados) || []).filter(function (c) { return c.id === campo.calculadoId; })[0];
+    if (!existente) { U.aviso('El campo ya no está.', 'malo'); return; }
+    caja.querySelector('.campos-editar').classList.add('oculto');
+    var hueco = document.createElement('div');
+    caja.appendChild(hueco);
+    var plan = null;
+    CamposCalculadosEditor.abrir(hueco, {
+      existente: existente,
+      confirmar: async function (nuevo) {
+        var fallo = CamposManualNuevo.validar(nuevo.nombre, ctx.lista().filter(function (x) { return x.id !== campo.id; }), campo.nombre);
+        if (fallo) { U.aviso(fallo, 'malo'); return false; }
+        plan = { de: existente.nombre, a: nuevo.nombre, opciones: [] };
+        if (!CamposCambioMarcas.cambiaElNombre(plan)) return true;
+        var u = await CamposCambiarTextos.usos(plan);
+        return (u.total || u.otros.length) ? U.preguntar('Guardar los cambios', CamposCambiarResumen.usos(u), 'Guardar los cambios') : true;
+      },
+      alGuardar: async function (cal) {
+        var r = { pendientes: [] };
+        try { r = await CamposCambiarAplicar.cambiarNombreDeUnCalculado(existente.nombre, cal.nombre); }
+        catch (e) { U.accesorio('El campo está guardado, pero no he podido cambiar su nombre en las plantillas', e); }
+        avisarPendientes(r.pendientes, plan, ctx.recargar);
+        await ctx.recargar();
+      },
+      alCancelar: function () { ctx.recargar(); }
+    });
+  }
+
+  return { abrir: abrir, avisarPendientes: avisarPendientes };
+})();
+window.CamposCambiarPanel = CamposCambiarPanel;
+
+;
+/* ---- js/campos-unir-panel.js ---- */
+/* ============================================================
+   campos-unir-panel.js — «Unir con otro campo…» para dos campos repetidos, en el panel de la derecha de
+   Ajustes › El centro › Campos (fila 859, docs/859-CAMBIAR-Y-UNIR-CAMPOS.md).
+
+   Se elige el otro campo en una casilla que se busca escribiendo, y después cuál de los dos se queda. Antes de
+   unir, la pantalla dice: en cuántas plantillas cambia el nombre, en cuántos asuntos pasa el valor y en cuántos
+   estaban rellenos los dos (el valor del que desaparece queda apuntado en el registro del asunto). Aquí solo se
+   unen campos del centro (los manuales y los hechos a partir de otros); la función de unir
+   (`CamposCambiarAplicar.unir`) admite que el que se queda sea uno de la app, para la fila 860.
+
+   `CamposUnirPanel.abrir(caja, campo, ctx)`: `campo` es el de `CamposLista.reunir`; `ctx`, el de `CamposListaDetalle`.
+   ============================================================ */
+var CamposUnirPanel = (function () {
+
+  function esc(t) { return U.escapar(String(t === undefined || t === null ? '' : t)); }
+  function asuntos() { return (App.E.registro && App.E.registro.asuntos) || {}; }
+
+  /* Un campo de la lista, en la forma de `CamposUnirPlan`. */
+  function descriptor(c) {
+    if (c.propioId) return { origen: 'propio', id: c.propioId, nombre: c.nombre, clase: c.clase || 'texto', opciones: (c.opciones || []).slice(), marca: c.marca, listaId: c.id };
+    return { origen: 'calculado', id: c.calculadoId, nombre: c.nombre, clase: 'texto', opciones: [], marca: c.marca, listaId: c.id };
+  }
+
+  function tiposDe(d) {
+    return d.origen === 'propio' ? Campos.tiposQueUsanPropio(App.E.campos, d.id) : Campos.tiposQueUsanCalculado(App.E.campos, d.id);
+  }
+
+  /* Todo lo que se dice antes de unir, con los dos campos ya elegidos. */
+  async function datosDelResumen(queda, va) {
+    var plan = CamposUnirPlan.planDeMarcas(queda, va);
+    var faltan = CamposUnirPlan.opcionesQueFaltan(queda, va);
+    var d = { queda: queda.nombre, desaparece: va.nombre, usos: await CamposCambiarTextos.usos(plan), tipos: tiposDe(va), faltan: faltan,
+      resumen: CamposUnirPlan.resumen(asuntos(), queda, va), appQueda: queda.origen === 'app', claseDistinta: null };
+    if (va.clase !== queda.clase && queda.origen !== 'app') {
+      var kq = CamposUnirPlan.clave(queda), kv = CamposUnirPlan.clave(va), todos = asuntos();
+      var pasan = CamposCambiarPlan.noEncajan(todos, kv, queda.clase, (queda.opciones || []).concat(faltan)).filter(function (v) {
+        var c = todos[v.asunto] && todos[v.asunto].campos, g = c && !Array.isArray(c) ? c[kq] : null;
+        return !g || !String(g.valor === undefined || g.valor === null ? '' : g.valor).trim();
+      });
+      d.claseDistinta = { clase: CamposClases.nombreDe(queda.clase), noEncajan: pasan };
+    }
+    return d;
+  }
+
+  function abrir(caja, campo, ctx) {
+    var este = descriptor(campo), otro = null, turno = 0;
+    var candidatos = ctx.lista().filter(function (c) { return (c.propioId || c.calculadoId) && c.id !== campo.id; });
+    caja.innerHTML = '<div class="campos-editar" id="cu"><h4>Unir «' + esc(campo.nombre) + '» con otro campo</h4>' +
+      '<p class="suave pequeno">Para dos campos que son lo mismo. Uno desaparece: sus plantillas y sus valores pasan al que se queda.</p>' +
+      '<label class="etiqueta" for="cu-buscar">El otro campo (escribe para buscarlo)</label>' +
+      '<input id="cu-buscar" class="campo" type="search" autocomplete="off" placeholder="Nombre del otro campo">' +
+      '<div id="cu-resultados" class="campos-unir-resultados"></div>' +
+      '<div id="cu-eleccion" class="oculto"></div><div id="cu-resumen"></div>' +
+      '<div id="cu-error" class="aviso-ambar oculto" role="alert"></div>' +
+      '<div class="fila-botones"><button type="button" class="boton principal" id="cu-unir" disabled>Unir los campos</button>' +
+      '<button type="button" class="boton" id="cu-cancelar">Cancelar</button></div></div>';
+    function $(id) { return caja.querySelector('#' + id); }
+    function error(t) { var e = $('cu-error'); e.textContent = t || ''; e.classList.toggle('oculto', !t); }
+
+    function pintarResultados() {
+      var q = U.normalizar($('cu-buscar').value.trim());
+      var l = candidatos.filter(function (c) { return !q || U.normalizar(c.nombre + ' ' + (c.que || '')).indexOf(q) !== -1; }).slice(0, 10);
+      $('cu-resultados').innerHTML = l.length ? l.map(function (c) {
+        return '<button type="button" class="cu-candidato' + (otro && otro.listaId === c.id ? ' on' : '') + '" data-id="' + esc(c.id) + '">' + esc(c.nombre) +
+          (c.que ? ' <span class="suave pequeno">' + esc(c.que) + '</span>' : '') + '</button>';
+      }).join('') : '<p class="suave pequeno">Ningún campo del centro con ese nombre.</p>';
+    }
+
+    function quedaYVa() {
+      var r = caja.querySelector('input[name="cu-queda"]:checked');
+      return r && r.value === 'otro' ? { queda: otro, va: este } : { queda: este, va: otro };
+    }
+
+    async function pintarResumen() {
+      var mio = ++turno, y = quedaYVa();
+      $('cu-unir').disabled = true;
+      $('cu-resumen').innerHTML = '<p class="suave">Mirando dónde se usan…</p>';
+      error('');
+      var html, bloqueo = CamposUnirPlan.quienLoUsa(App.E.campos, y.va);
+      try { html = CamposCambiarResumen.unir(await datosDelResumen(y.queda, y.va)); }
+      catch (e) { if (mio === turno) { $('cu-resumen').innerHTML = ''; error('No he podido mirar dónde se usan: ' + U.mensajeDeError(e)); } return; }
+      if (mio !== turno) return;
+      $('cu-resumen').innerHTML = html;
+      if (bloqueo.length) error('«' + y.va.nombre + '» lo usa el campo calculado «' + bloqueo[0] + '»: cámbialo antes de unirlos.');
+      else $('cu-unir').disabled = false;
+    }
+
+    function elegirOtro(id) {
+      var c = candidatos.filter(function (x) { return x.id === id; })[0];
+      if (!c) return;
+      otro = descriptor(c);
+      pintarResultados();
+      $('cu-eleccion').classList.remove('oculto');
+      $('cu-eleccion').innerHTML = '<p><strong class="pequeno">¿Cuál se queda?</strong></p>' +
+        '<label class="cu-queda"><input type="radio" name="cu-queda" value="este" checked> «' + esc(este.nombre) + '»</label>' +
+        '<label class="cu-queda"><input type="radio" name="cu-queda" value="otro"> «' + esc(otro.nombre) + '»</label>';
+      Array.prototype.forEach.call(caja.querySelectorAll('input[name="cu-queda"]'), function (r) { r.onchange = pintarResumen; });
+      pintarResumen();
+    }
+
+    $('cu-buscar').oninput = pintarResultados;
+    $('cu-resultados').onclick = function (ev) {
+      var b = ev.target.closest && ev.target.closest('.cu-candidato');
+      if (b) elegirOtro(b.getAttribute('data-id'));
+    };
+    $('cu-cancelar').onclick = function () { ctx.recargar(); };
+    $('cu-unir').onclick = async function () {
+      var y = quedaYVa();
+      var ok = await U.preguntar('Unir los campos', '<p>' + esc('«' + y.va.nombre + '» dejará de existir y todo pasará a «' + y.queda.nombre + '». ¿Unirlos?') + '</p>', 'Unir');
+      if (!ok) return;
+      U.mientrasGuarda($('cu-unir'), async function () {
+        var r;
+        try { r = await CamposCambiarAplicar.unir(y.queda, y.va); }
+        catch (e) { U.fallo('No he podido unir los campos', e); return; }
+        U.aviso('Campos unidos: «' + y.va.nombre + '» ya no existe y todo pasa a «' + y.queda.nombre + '».', 'bueno');
+        CamposCambiarPanel.avisarPendientes(r.pendientes, CamposUnirPlan.planDeMarcas(y.queda, y.va), ctx.recargar);
+        ctx.elegir(y.queda.listaId || '');
+        await ctx.recargar();
+      });
+    };
+    pintarResultados();
+    $('cu-buscar').focus();
+  }
+
+  return { abrir: abrir };
+})();
+window.CamposUnirPanel = CamposUnirPanel;
 
 ;
 /* ---- js/campos-lista-pantalla.js ---- */
@@ -119989,7 +121046,7 @@ window.CamposCalculadosPasos = CamposCalculadosPasos;
 
    Se pinta directo en el hueco que le pasan (`abrir(caja, ctx)`, con
    `ctx.existente`, `ctx.alGuardar(calculado, esNuevo)` y
-   `ctx.alCancelar()`), como el de antes: lo llaman la lista de campos
+   `ctx.alCancelar()`; fila 859: `ctx.confirmar(calculado)` opcional, antes de guardar), como el de antes: lo llaman la lista de campos
    (js/campos-lista-pantalla.js), la ventana de elegir campo
    (js/campos-elegir.js) y el catálogo (js/campos-catalogo.js). Los
    pasos de cada operación están en js/campos-pasos.js; sus casillas,
@@ -120233,15 +121290,18 @@ var CamposCalculadosEditor = (function () {
     }
 
     async function guardar() {
-      var calculado = {
+      /* Fila 859: al cambiar uno que ya existe se conserva lo demás que lleve (su «Qué es», su materia). */
+      var calculado = Object.assign({}, existente && existente.id ? existente : {}, {
         id: existente && existente.id ? existente.id : ('c' + Date.now() + Math.floor(Math.random() * 1000)),
         nombre: estado.nombre.trim(), categorias: categorias(), grupo: estado.grupo,
         origen: estado.desde, operacion: 'pasos', parametros: {},
         pasos: JSON.parse(JSON.stringify(estado.pasos))
-      };
+      });
       var motivos = Calculo.validar(calculado, App.E.campos);
       var error = $(caja, 'calc-error');
       if (motivos.length) { if (error) error.textContent = motivos[0]; U.aviso(motivos[0], 'malo'); return; }
+      /* Fila 859: quien cambia un campo que ya existe puede preguntar antes de guardar («Se cambiará en N plantillas»); `false` no guarda. */
+      if (ctx.confirmar && (await ctx.confirmar(calculado)) === false) return;
       U.mientrasGuarda($(caja, 'calc-guardar'), async function () {
         try {
           var esNuevo = !(existente && existente.id);
@@ -124747,7 +125807,7 @@ var FichaCamposListaVacia = (function () {
 
   function filaHtml(f) {
     if (f.valor) {   /* fila 738: con valor, su texto y «Cambiar» (solo si el asunto está abierto) */
-      return '<div class="ficha-dato"><span>' + U.escapar(f.titulo) + '</span><span class="ficha-dato-valor-lista">' + U.escapar(f.valor) +
+      return '<div class="ficha-dato' + (f.ambar ? ' ficha-dato-ambar' : '') + '"><span>' + U.escapar(f.titulo) + '</span><span class="ficha-dato-valor-lista"' + (f.ambar ? ' title="' + U.escapar(f.ayuda || '') + '"' : '') + '>' + U.escapar(f.valor) +
         (abierto() ? ' <button type="button" class="boton boton-chico ficha-dato-cambiar" data-nombre="' + U.escapar(f.elegir.nombre) +
           '" data-valor="' + U.escapar(f.valor) + '" data-valores="' + U.escapar(JSON.stringify(f.elegir.valores)) + (f.elegir.persona ? '" data-persona="1' : '') +
           '" title="Cambiar «' + U.escapar(f.titulo) + '»">Cambiar</button>' : '') + '</span></div>';
@@ -132810,7 +133870,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
