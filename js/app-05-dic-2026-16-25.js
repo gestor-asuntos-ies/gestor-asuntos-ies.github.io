@@ -20297,7 +20297,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 14:26';
+App.VERSION = '05-dic-2026 · 16:25';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20450,6 +20450,7 @@ App.VERSION = '05-dic-2026 · 14:26';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '809', fecha: '2026-12-05', texto: 'El expediente de cambio de centro como medida disciplinaria ya está en la app, con su guía de tareas en tres bloques (Inicio, Instrucción y Resolución) y los plazos de la norma: el acuerdo de iniciación, las alegaciones, la comunicación a la Inspección, la medida provisional, la vista del expediente, la resolución y grabar la medida en Séneca. Hay cinco plantillas de Word nuevas (la comunicación a la Inspección del inicio, la medida provisional, la vista del expediente, la resolución y la comunicación a la Inspección de la resolución) y se ha cambiado el acuerdo de iniciación, que ahora dice las conductas imputadas y el instructor. Al generar los papeles te pide cinco datos nuevos: conductas imputadas, instructor del expediente, hechos probados, atenuantes y agravantes, y fecha de efectos. Los asuntos de cambio de centro que ya estaban abiertos no cambian.' },
   { id: '808', fecha: '2026-12-05', texto: 'La anulación de matrícula de Bachillerato tiene sus dos caminos. Al crear el asunto se elige «Cómo empieza la anulación»: «A petición del alumno» (sale «Recibir y resolver la solicitud», con la plantilla nueva «Solicitud de anulación de matrícula») o «De oficio» (salen «Pedir los motivos de la ausencia», que queda esperando a la Familia, y «Preparar la resolución de anulación»). Hay plantillas nuevas, «Petición de motivos de la ausencia» y «Resolución de anulación de matrícula de oficio», un correo, «Resolución de anulación de matrícula», y el tipo de documento RESOLUCIÓN ANULACIÓN. Sale de la anulación el certificado de devolución de libros. En el traslado de matrícula viva de un alumno de Bachillerato hay una tarea nueva, «Recibir la autorización del traslado», antes de confirmarlo en Séneca.' },
   { id: '844', fecha: '2026-12-05', texto: 'La baja de matrícula cuando fallece un alumno: «Motivo de la baja» tiene una opción nueva, «Fallecimiento». Con ella, el asunto enseña solo tres tareas: dar de baja en Séneca (con la fecha del fallecimiento), cerrar los demás asuntos abiertos del alumno y, si había protocolo de absentismo, comunicar el fallecimiento a Servicios Sociales con un correo nuevo, «Fallecimiento · Servicios Sociales». No hay solicitud, resolución ni nada que enviar a la familia. Las tareas de avisar a Jefatura y a la tutoría, la de Servicios Sociales de la baja y el certificado de devolución de libros ya no salen en el fallecimiento. Los asuntos de baja que ya estaban abiertos no cambian.' },
   { id: '807', fecha: '2026-12-05', texto: 'La baja de matrícula que pide el alumno: «Baja de matrícula» es ahora una lista de tareas (los asuntos nuevos; los abiertos siguen con sus hitos) y «Motivo de la baja» tiene una opción nueva, «A petición del alumno», para ESO con 16 años o más y para Bachillerato. Hay una plantilla nueva, «Solicitud de baja de matrícula» (la solicitud y, debajo, la resolución de Dirección), un correo, «Baja de matrícula aceptada», y el tipo de documento RESOLUCIÓN BAJA para la resolución por traslado al extranjero. Sale del certificado de devolución de libros en ESO.' },
@@ -120751,6 +120752,7 @@ var MoldeNuevoAplicar = (function () {
   /* Una tarea de las del archivo de datos, como la guarda la guía de un tipo «sin hitos». */
   function tareaDe(t, ajustes) {
     var g = { id: GuiasGuion.nuevoId(), texto: t.texto };
+    if (t.rotulo) { g.rotulo = true; return g; }   /* fila 809: un rótulo solo nombra el grupo de tareas de debajo (fila 706) */
     if (t.comoSeHace) g.comoSeHace = t.comoSeHace;
     if (t.papel) g.papel = t.papel;
     if (t.soloSi) g.soloSi = { campo: t.soloSi.campo, valores: (t.soloSi.valores || []).slice() };
@@ -121432,6 +121434,22 @@ var PaqueteDeTipoCalculo = (function () {
     return r;
   }
 
+  /* Fila 809: la huella de unos bytes (largo y suma FNV-1a), la misma que usa la pasada del aula de convivencia (fila 836). */
+  function huella(buffer) {
+    var v = new Uint8Array(buffer), h = 0x811c9dc5;
+    for (var i = 0; i < v.length; i++) { h ^= v[i]; h = Math.imul(h, 16777619) >>> 0; }
+    return v.length + ':' + h.toString(16);
+  }
+
+  /* Fila 809: qué hacer con el Word de una plantilla que cambia y que ya está en el centro.
+     `actual`, `nueva`: las huellas del que hay y del de ahora; `anteriores`: las de las versiones de antes de la app.
+     'igual' (ya es el de ahora, nada) · 'poner' (es uno de antes de la app, nadie lo tocó: se sustituye) · 'lado' (alguien lo cambió:
+     no se toca y se añade el nuevo al lado). */
+  function alDiaDePlantilla(actual, nueva, anteriores) {
+    if (actual === nueva) return 'igual';
+    return (anteriores || []).indexOf(actual) !== -1 ? 'poner' : 'lado';
+  }
+
   /* Los datos del asunto. `config` es lo que devuelve `Campos.leer` (`propios`, `porTipo`).
      `campos`: [{ nombre, clase, valores, obligatorio, sinPedirAlCrear }]; `valores`: [{ campo, anadir: [..] }].
      Devuelve { nuevos: [campo del paquete sin propio], colgar: [{ nombre, obligatorio, sinPedirAlCrear }],
@@ -121481,7 +121499,7 @@ var PaqueteDeTipoCalculo = (function () {
     return r;
   }
 
-  return { guia: guia, listaNueva: listaNueva, tipoDocumentoDePlantillas: tipoDocumentoDePlantillas, campos: campos, tiposDeDocumento: tiposDeDocumento, marcas: marcas, listaDe: listaDe };
+  return { huella: huella, alDiaDePlantilla: alDiaDePlantilla, guia: guia, listaNueva: listaNueva, tipoDocumentoDePlantillas: tipoDocumentoDePlantillas, campos: campos, tiposDeDocumento: tiposDeDocumento, marcas: marcas, listaDe: listaDe };
 })();
 window.PaqueteDeTipoCalculo = PaqueteDeTipoCalculo;
 
@@ -121591,6 +121609,7 @@ var PaqueteDeTipo = (function () {
       });
       if (cambio) { r.hecho.push.apply(r.hecho, cambio.hecho); r.saltado.push.apply(r.saltado, cambio.saltado); }
     }
+    if ((p.alDia || []).length) await ponerAlDiaPlantillas(p.alDia, tipo, r);   /* fila 809 */
     if ((p.pasan || []).length) {
       var movidas = 0;
       await Plantillas.guardar(App.E.gestor, function (a) {
@@ -121603,6 +121622,41 @@ var PaqueteDeTipo = (function () {
       });
       if (movidas) r.hecho.push(movidas + (movidas === 1 ? ' plantilla pasa' : ' plantillas pasan') + ' al tipo'); else r.saltado.push('Plantillas que pasan: no hay ninguna que pasar');
     }
+  }
+
+  /* Fila 809: las plantillas de Word que cambian y que ya están en el centro. Cada una: { nombre, fichero, huellas: [las de las versiones
+     de antes de la app], alLado: { nombre, fichero } }. Si el Word del centro es uno de antes, se sustituye por el de ahora; si alguien lo
+     cambió, no se toca, se añade la versión nueva al lado con otro nombre y sale un aviso ámbar. */
+  async function ponerAlDiaPlantillas(lista, tipo, r) {
+    var carpeta = await Carpetas.crear(App.E.gestor, 'PLANTILLAS');
+    var propios = window.TiposNombre ? TiposNombre.nombresDe(tipo.tipo) : [n(tipo.tipo)];
+    var avisar = [];
+    for (var i = 0; i < lista.length; i++) {
+      var e = lista[i];
+      var a = await Plantillas.cargar(App.E.gestor);
+      var doc = (a.documentos || []).filter(function (p) { return p.fichero === e.fichero && n(p.nombre) === n(e.nombre) && propios.indexOf(n(p.tipo)) !== -1; })[0];
+      if (!doc) { r.saltado.push('Plantilla «' + e.nombre + '»: no está en el centro'); continue; }
+      var actual;
+      try { actual = await (await (await carpeta.getFileHandle(doc.fichero)).getFile()).arrayBuffer(); } catch (err) { r.saltado.push('Plantilla «' + e.nombre + '»: no está su fichero'); continue; }
+      var nuevo = await App.leerFicheroDeLaApp('plantillas/' + e.fichero, 'binario');
+      var que = C.alDiaDePlantilla(C.huella(actual), C.huella(nuevo), e.huellas);
+      if (que === 'igual') { r.saltado.push('Plantilla «' + e.nombre + '»: ya está al día'); continue; }
+      if (que === 'poner') { await Carpetas.escribirBytes(carpeta, doc.fichero, nuevo); r.hecho.push('Plantilla «' + e.nombre + '» puesta al día'); continue; }
+      var lado = e.alLado || {};
+      if (!lado.nombre || !lado.fichero || (a.documentos || []).some(function (p) { return p.fichero === lado.fichero || n(p.nombre) === n(lado.nombre); })) {
+        r.saltado.push('Plantilla «' + e.nombre + '»: la has cambiado tú, no se toca (la nueva ya está al lado)'); continue;
+      }
+      await Carpetas.escribirBytes(carpeta, lado.fichero, nuevo);
+      await Plantillas.guardar(App.E.gestor, function (x) {
+        x.documentos = (x.documentos || []).concat([{ id: Plantillas.idNuevoDocumento(), tipo: doc.tipo, categoria: doc.categoria, nombre: lado.nombre, fichero: lado.fichero,
+          tipoDocumento: doc.tipoDocumento, texto: doc.texto || '', firmante: doc.firmante || '', vistoBueno: doc.vistoBueno || '' }]);
+        return x;
+      });
+      r.hecho.push('Plantilla «' + lado.nombre + '» añadida al lado de la tuya');
+      r.saltado.push('Plantilla «' + e.nombre + '»: la has cambiado tú, no se toca');
+      avisar.push(e.nombre);
+    }
+    if (avisar.length && window.U && U.aviso) U.aviso('La plantilla «' + avisar[0] + '» la has cambiado tú: no la he puesto al día. Al lado tienes la nueva, para que la compares.', 'ambar');
   }
 
   /* La guía: todas las operaciones en una sola escritura. `lista` (fila 807) la escribe antes, si el tipo aún no tiene lista. */
@@ -135288,6 +135342,72 @@ var BajaFallecimiento = (function () {
 window.BajaFallecimiento = BajaFallecimiento;
 
 ;
+/* ---- js/cambio-centro.js ---- */
+/* ============================================================
+   cambio-centro.js — el expediente de cambio de centro docente pasa al molde nuevo
+   (fila 809, 5-dic-2026, docs/809-CAMBIO-CENTRO.md).
+
+   Una pasada, una sola vez por centro, al entrar, con la pieza común de la fila 871 (`PaqueteDeTipo`) y
+   `datos-biblioteca/cambio-centro.json`: fusiona y no pisa, los asuntos abiertos no cambian, y no hace nada con solo
+   consulta, con un guardado en marcha ni si el centro no tiene ese tipo (no lo crea). Espera a la marca `molde-nuevo.json`
+   (el botón de la fila 787): sin ella no hace nada y lo vuelve a mirar al entrar la vez siguiente. Lo que pone:
+   - el tipo «Expediente de cambio de centro docente» (CAMBIO CENTRO) se activa y pasa a «Sin hitos»;
+   - los datos «Conductas imputadas», «Instructor del expediente», «Hechos probados», «Atenuantes y agravantes» y «Fecha de
+     efectos» (se piden al generar el papel, no al crear el asunto);
+   - los tipos de documento ALEGACIONES, PROPUESTA RESOLUCIÓN, RESOLUCIÓN DISCIPLINARIA y VISTA DEL EXPEDIENTE con su recorrido,
+     y el de ACUERDO si no tenía;
+   - las seis plantillas de Word del tipo (el acuerdo de iniciación cambia; cinco nuevas);
+   - la guía: tres rótulos y once tareas, con «Cómo se hace» y «Después se espera a» la Familia en las alegaciones.
+   Si el tipo ya tiene una lista de tareas escrita, no toca la guía y lo dice en el resultado.
+   La puede lanzar a mano quien la necesite: `CambioCentro.pasada({ forzar: true })`.
+   ============================================================ */
+var CambioCentro = (function () {
+
+  var PAQUETE = 'cambio-centro';
+  var TIPO = 'Expediente de cambio de centro docente';
+
+  /* Devuelve lo que devuelve `PaqueteDeTipo.aplicar` (o null si no se puede en este momento). */
+  async function pasada(opciones) {
+    if (!window.PaqueteDeTipo || !window.App || !App.E || !App.E.gestor) return null;
+    if (window.SoloConsulta && SoloConsulta.activo()) return null;
+    return PaqueteDeTipo.aplicarDe(PAQUETE, opciones);
+  }
+
+  /* La frase del aviso verde; vacía si no ha cambiado nada. */
+  function textoAviso(r) {
+    return (r && r.estado === 'hecho' && r.hecho && r.hecho.length) ? 'El expediente de cambio de centro ya tiene su guía de tareas, con los plazos de la norma y sus papeles.' : '';
+  }
+
+  /* Al entrar: en segundo plano, nunca con un guardado en marcha; si falla, solo ámbar. */
+  var yaMirado = false;
+  function alEntrar() {
+    if (yaMirado || !window.App || !App.E || !App.E.gestor || !window.Gestor || !Gestor.carpetaGestor()) return;
+    yaMirado = true;
+    var intentos = 0;
+    (function turno() {
+      setTimeout(async function () {
+        if (window.ColaGuardado && ColaGuardado.hayGuardado() && ++intentos < 10) return turno();
+        if (window.Demo && Demo.montando) return;
+        /* La copia de pruebas y los navegadores automáticos (las pruebas, con su disco de mentira) solo la llevan con ?cambiocentro=1. */
+        if ((/[?&]demo=1/.test(location.search) || navigator.webdriver) && !/[?&]cambiocentro=1/.test(location.search)) return;
+        try {
+          var texto = textoAviso(await pasada());
+          if (texto) U.aviso(texto, 'bueno');
+        } catch (e) { U.accesorio('No he podido poner al día el expediente de cambio de centro', e); }
+      }, 9500);   /* después de las pasadas de las filas 807 (6,5 s) y 844 (8 s) */
+    })();
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alEntrar);
+
+  return {
+    PAQUETE: PAQUETE, TIPO: TIPO, pasada: pasada, textoAviso: textoAviso,
+    /* para las pruebas */
+    _alEntrar: function () { yaMirado = false; alEntrar(); }
+  };
+})();
+window.CambioCentro = CambioCentro;
+
+;
 /* ---- js/informar-al-tutor.js ---- */
 /* ============================================================
    informar-al-tutor.js — «Informar al tutor/a» llega solo al centro
@@ -135632,7 +135752,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
