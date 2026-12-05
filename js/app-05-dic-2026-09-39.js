@@ -20295,7 +20295,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 08:53';
+App.VERSION = '05-dic-2026 · 09:39';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20448,6 +20448,7 @@ App.VERSION = '05-dic-2026 · 08:53';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '803', fecha: '2026-12-05', texto: 'Al pulsar «Poner a la firma» en la tarea de un papel, la app pregunta «¿Quién lo firma?», con ya marcado lo que dice la plantilla o el tipo de documento. A quien elijas se le espera («A la firma de…»), a quien elijas se le reclama cuando llega el día, y se apunta en el Registro. Si eliges solo a Dirección en un oficio con visto bueno, una firma basta para darlo por firmado.' },
   { id: '860', fecha: '2026-12-05', texto: 'En Herramientas hay un botón nuevo, «Poner en orden los campos»: antes de hacer nada enseña qué cambia, y al pulsarlo cada campo del centro recibe su grupo, su materia y su «Qué es», y se unen los campos repetidos. Los campos que trae la app ya enseñan su «Qué es» en la lista de campos.' },
   { id: '708', fecha: '2026-12-05', texto: 'Un asunto con lista de tareas de un tipo que se liquida (como el seguro escolar) pasa solo a «Por liquidar» al marcar su última tarea, con el aviso «Pasa a Por liquidar.» y «Deshacer». En Inicio, un asunto que está en «Por liquidar» lo dice en su estado aunque le queden tareas, y el botón del panel «Listo para cerrar» dice «Pasar a Por liquidar» cuando toca.' },
   { id: '864', fecha: '2026-12-05', texto: 'El alumnado absentista ya tiene su oficio mensual: «Oficio de remisión de alumnado absentista», con los meses puestos y, en hoja aparte, el listado de contacto (alumno o alumna, unidad, tutores y teléfonos). Al crear el asunto desde uno que se repite, «Primer mes» y «Último mes» salen propuestos, y la guía lleva cuatro tareas, con «Pedir a Jefatura el informe» esperando a Jefatura.' },
@@ -137062,9 +137063,10 @@ window.AsuntoSinHitosGuia = AsuntoSinHitosGuia;
      - Enviado: la ficha del documento trae `enviado` (fila 705: lo apunta la app cuando el correo sale de verdad, o «Marcar enviado»).
    Con todos los pasos hechos, la tarea queda hecha.
 
-   Qué se guarda, en `guionHecho[<id de la tarea>].papelDoc` del hito oculto: { numero, nombre, firmas, manual, soltados }
+   Qué se guarda, en `guionHecho[<id de la tarea>].papelDoc` del hito oculto: { numero, nombre, firmas, firmaElegida, manual, soltados }
      - `numero`/`nombre`: el documento de la tarea (su número D26-…, que es la clave de `ficha.documentos`);
      - `firmas`: 1 o 2 si la plantilla con la que se generó dice quién firma (manda sobre la firma del tipo);
+     - `firmaElegida`: quién firma, elegido al «Poner a la firma» (fila 803, js/tarea-papel-firmante.js): manda sobre la plantilla y el tipo;
      - `manual`: { <paso>: { quien, cuando } }, lo marcado con «Marcar el paso a mano»;
      - `soltados`: números que se quitaron de la tarea («Quitar el documento»): no vuelven a unirse solos.
    El estado nunca se guarda: se saca de lo anterior y de la ficha del documento. Los pasos que llegan por otro camino
@@ -137086,6 +137088,11 @@ var TareaPapel = (function () {
 
   /* Función pura. Cuántas firmas piden: lo que dice la plantilla con la que se generó; si no, lo del tipo. */
   function firmasNecesarias(rec, est) {
+    var e = est && est.firmaElegida;   /* fila 803: lo elegido al poner a la firma manda; si es lo de la plantilla, vale lo que dice la plantilla */
+    if (e) {
+      var deLaPlantilla = est.quienFirma && (e === est.quienFirma || opcionDePlantilla(est.quienFirma, RecorridoTipo.FIRMAS) === e);
+      return deLaPlantilla && Number(est.firmas) > 0 ? Number(est.firmas) : (/visto bueno/i.test(e) ? 2 : 1);
+    }
     if (est && Number(est.firmas) > 0) return Number(est.firmas);
     return /visto bueno/i.test(rec.firma || '') ? 2 : 1;
   }
@@ -137200,7 +137207,7 @@ var TareaPapel = (function () {
     await editar(a, h, function (hito) {
       var p = papelDocDe(hito, g.id);
       if (numero) p.soltados = (p.soltados || []).concat([numero]);
-      delete p.numero; delete p.nombre; delete p.firmas; delete p.quienFirma; delete p.pideSello; delete p.firmasAlLlegar;
+      delete p.numero; delete p.nombre; delete p.firmas; delete p.quienFirma; delete p.pideSello; delete p.firmasAlLlegar; delete p.firmaElegida;
       if (p.manual) { delete p.manual.generado; delete p.manual.recibido; }
     });
     if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Documento quitado de la tarea: ' + g.texto);
@@ -137224,9 +137231,37 @@ var TareaPapel = (function () {
   /* Quién firma, escrito para la espera: lo que dijo la plantilla o, si no, el recorrido del tipo. */
   function quienFirma(g) {
     var est = g.papelDoc || {};
+    if (est.firmaElegida) return nombreDeFirma(est.firmaElegida);   /* fila 803 */
     if (est.quienFirma) return est.quienFirma;
-    var f = recorridoDe(g).firma;
+    return nombreDeFirma(recorridoDe(g).firma);
+  }
+
+  /* Función pura. Una opción de «Quién firma» escrita para la espera: «Secretaría, con visto bueno de Dirección» → «Secretaría y Dirección». */
+  function nombreDeFirma(f) {
+    f = String(f || '');
     return /visto bueno/i.test(f) ? f.replace(/^(.*?),\s*con visto bueno de\s*/i, '$1 y ') : (f === 'Nadie' ? 'Dirección' : f);
+  }
+
+  /* Función pura. Lo que dice una plantilla («Secretaría y Dirección») como una opción de la lista, o null si no está. (fila 803) */
+  function opcionDePlantilla(texto, lista) {
+    var buscado = norm(texto), hallada = null;
+    (lista || []).forEach(function (o) { if (!hallada && (norm(o) === buscado || norm(nombreDeFirma(o)) === buscado)) hallada = o; });
+    return hallada;
+  }
+
+  /* «¿Quién lo firma?» (fila 803): la lista y lo que viene marcado: lo de la plantilla con la que se generó el papel; si no
+     dice nada, lo del tipo de documento. Si la plantilla dice alguien que no está en la lista, sale el primero, tal como lo dice. */
+  function opcionesDeFirma(g) {
+    var lista = RecorridoTipo.FIRMAS.filter(function (f) { return f !== 'Nadie'; });
+    var est = g.papelDoc || {}, marcada;
+    if (est.quienFirma) {
+      marcada = opcionDePlantilla(est.quienFirma, lista);
+      if (!marcada) { marcada = String(est.quienFirma); lista = [marcada].concat(lista); }
+    } else {
+      var f = recorridoDe(g).firma;
+      marcada = f === 'Nadie' ? 'Dirección' : f;
+    }
+    return { lista: lista, marcada: marcada };
   }
 
   /* Hoy más los días hábiles de Ajustes (uno para todo el centro; nace en 1), con los festivos y días no lectivos. */
@@ -137237,9 +137272,10 @@ var TareaPapel = (function () {
   }
 
   /* «Poner a la firma»: la tarea queda esperando a quien firma, con el día propuesto. */
-  async function ponerAFirma(a, h, g) {
-    var nombre = quienFirma(g), dia = diaPropuesto();
+  async function ponerAFirma(a, h, g, elegido) {
+    var nombre = elegido ? nombreDeFirma(elegido) : quienFirma(g), dia = diaPropuesto();
     await editar(a, h, function (hito) {
+      if (elegido) papelDocDe(hito, g.id).firmaElegida = String(elegido);   /* fila 803: quién firma, elegido al ponerla a la firma */
       hito.guionHecho = hito.guionHecho || {};
       var e = hito.guionHecho[g.id] = hito.guionHecho[g.id] || {};
       e.espera = { quien: 'firma', nombre: nombre, paso: 'firmado', desde: U.hoyIso(), volver: dia };
@@ -137362,7 +137398,7 @@ var TareaPapel = (function () {
   }
 
   return { estado: estado, botonDe: botonDe, hayRegistro: hayRegistro, pideSelloDe: pideSelloDe, viaEsCorreo: viaEsCorreo, fichaDe: fichaDe, firmasDePlantilla: firmasDePlantilla, firmasNecesarias: firmasNecesarias, anadir: anadir, asignar: asignar,
-           quitarDocumento: quitarDocumento, ponerAFirma: ponerAFirma, pedirSello: pedirSello, diaPropuesto: diaPropuesto, quienFirma: quienFirma, marcarAMano: marcarAMano, sincronizar: sincronizar, documentosDeTipo: documentosDeTipo };
+           quitarDocumento: quitarDocumento, ponerAFirma: ponerAFirma, pedirSello: pedirSello, diaPropuesto: diaPropuesto, quienFirma: quienFirma, nombreDeFirma: nombreDeFirma, opcionesDeFirma: opcionesDeFirma, firmasNecesarias: firmasNecesarias, marcarAMano: marcarAMano, sincronizar: sincronizar, documentosDeTipo: documentosDeTipo };
 })();
 window.TareaPapel = TareaPapel;
 
@@ -137483,7 +137519,11 @@ var TareaPapelPintar = (function () {
     var boton = el.querySelector('.tp-boton');
     if (!boton) return;
     if (boton.dataset.paso === 'generar') montarGenerar(el, a, h, g, boton, guardar);
-    else if (boton.dataset.paso === 'firmar') boton.onclick = function () { guardar(boton, 'poner el documento a la firma', function () { return TareaPapel.ponerAFirma(a, h, g); }); };   /* fila 704 */
+    else if (boton.dataset.paso === 'firmar') boton.onclick = async function () {   /* filas 704 y 803: antes de ponerla a la firma, «¿Quién lo firma?» */
+      var elegido = (window.SoloConsulta && SoloConsulta.activo()) ? undefined : await TareaPapelFirmante.preguntar(g);
+      if (elegido === null) return;
+      guardar(boton, 'poner el documento a la firma', function () { return TareaPapel.ponerAFirma(a, h, g, elegido); });
+    };
     else if (boton.dataset.paso === 'registrar') boton.onclick = function () { registrar(a, h, g, boton, guardar); };
     else if (boton.dataset.paso === 'marcarenviado') boton.onclick = function () { guardar(boton, 'apuntar el envío', async function () { await PapelEnviado.marcarEnviado(a, h, g); await TareaPapel.sincronizar(a, h); }); };   /* fila 705 */
     else if (boton.dataset.paso === 'enviarcorreo') PapelEnviado.montarEnviarCorreo(a, h, g, boton);   /* fila 705 */
@@ -137512,6 +137552,40 @@ var TareaPapelPintar = (function () {
   return { selectorHTML: selectorHTML, centroHTML: centroHTML, botonHTML: botonHTML, siguienteTexto: siguienteTexto, enganchar: enganchar, opcionesMenu: opcionesMenu };
 })();
 window.TareaPapelPintar = TareaPapelPintar;
+
+;
+/* ---- js/tarea-papel-firmante.js ---- */
+/* ============================================================
+   tarea-papel-firmante.js — «¿Quién lo firma?» al poner un papel a la firma (fila 803, docs/803-ELEGIR-QUIEN-FIRMA.md).
+
+   Al pulsar «Poner a la firma» en la tarea de un papel sale una ventana corta con la lista de «Quién firma» del recorrido
+   y, ya marcado, lo que vale hoy (TareaPapel.opcionesDeFirma: la plantilla con la que se generó el papel o, si no dice nada,
+   el tipo de documento). Lo elegido lo guarda TareaPapel.ponerAFirma: decide a quién se espera, a quién se reclama y
+   cuántas firmas hacen falta. Cerrar la ventana sin elegir no pone nada a la firma.
+   ============================================================ */
+var TareaPapelFirmante = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+
+  /* El cuerpo de la ventana. Función pura. */
+  function cuerpoHTML(opciones) {
+    return '<p class="tpf-ayuda">Lo que viene marcado es lo que dice la plantilla o el tipo de documento.</p><div class="tpf-lista" role="radiogroup" aria-label="Quién lo firma">' +
+      opciones.lista.map(function (o, i) {
+        return '<label class="tpf-opcion"><input type="radio" name="tpf-quien" value="' + i + '"' + (o === opciones.marcada ? ' checked' : '') + '> <span>' + esc(o) + '</span></label>';
+      }).join('') + '</div>';
+  }
+
+  /* Abre la ventana. Devuelve lo elegido (una opción de la lista) o null si se cierra sin elegir. */
+  async function preguntar(g) {
+    var opciones = TareaPapel.opcionesDeFirma(g);
+    var sigue = await U.preguntar('¿Quién lo firma?', cuerpoHTML(opciones), 'Poner a la firma');
+    if (!sigue) return null;
+    var marcado = document.querySelector('#cuadro-cuerpo input[name="tpf-quien"]:checked');
+    return marcado ? opciones.lista[Number(marcado.value)] : opciones.marcada;
+  }
+
+  return { preguntar: preguntar, cuerpoHTML: cuerpoHTML };
+})();
 
 ;
 /* ---- js/papel-enviado.js ---- */

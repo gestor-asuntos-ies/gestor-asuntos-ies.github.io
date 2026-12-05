@@ -7315,6 +7315,11 @@ button.marca-hito:hover { border-color: var(--azul); }
 .ash-tarea.bajo-rotulo { margin-left: 14px; }
 .gsh-vista-rotulo { list-style: none; margin-left: -18px; color: #1f3d5f; }
 
+/* Fila 803: «¿Quién lo firma?» al poner un papel a la firma */
+.tpf-ayuda { margin: 0 0 8px; color: #4a5560; }
+.tpf-lista { display: flex; flex-direction: column; gap: 6px; }
+.tpf-opcion { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
 /* ---- css/guia-sin-hitos.css ---- */
 /* ============================================================
    El editor de la guía de un tipo «sin hitos», a toda la pantalla
