@@ -20297,7 +20297,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 11:28';
+App.VERSION = '05-dic-2026 · 13:48';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20450,6 +20450,7 @@ App.VERSION = '05-dic-2026 · 11:28';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '844', fecha: '2026-12-05', texto: 'La baja de matrícula cuando fallece un alumno: «Motivo de la baja» tiene una opción nueva, «Fallecimiento». Con ella, el asunto enseña solo tres tareas: dar de baja en Séneca (con la fecha del fallecimiento), cerrar los demás asuntos abiertos del alumno y, si había protocolo de absentismo, comunicar el fallecimiento a Servicios Sociales con un correo nuevo, «Fallecimiento · Servicios Sociales». No hay solicitud, resolución ni nada que enviar a la familia. Las tareas de avisar a Jefatura y a la tutoría, la de Servicios Sociales de la baja y el certificado de devolución de libros ya no salen en el fallecimiento. Los asuntos de baja que ya estaban abiertos no cambian.' },
   { id: '807', fecha: '2026-12-05', texto: 'La baja de matrícula que pide el alumno: «Baja de matrícula» es ahora una lista de tareas (los asuntos nuevos; los abiertos siguen con sus hitos) y «Motivo de la baja» tiene una opción nueva, «A petición del alumno», para ESO con 16 años o más y para Bachillerato. Hay una plantilla nueva, «Solicitud de baja de matrícula» (la solicitud y, debajo, la resolución de Dirección), un correo, «Baja de matrícula aceptada», y el tipo de documento RESOLUCIÓN BAJA para la resolución por traslado al extranjero. Sale del certificado de devolución de libros en ESO.' },
   { id: '832', fecha: '2026-12-05', texto: 'Al borrar un documento que está en una tarea, el cuadro de la papelera lo avisa («Este documento está en la tarea «…». Si lo borras, la tarea se queda sin documento.») y, al confirmar, la tarea deja de enseñarlo. Si queda el Word o el PDF del mismo documento, no hay aviso y la tarea enseña el que queda.' },
   { id: '803', fecha: '2026-12-05', texto: 'Al pulsar «Poner a la firma» en la tarea de un papel, la app pregunta «¿Quién lo firma?», con ya marcado lo que dice la plantilla o el tipo de documento. A quien elijas se le espera («A la firma de…»), a quien elijas se le reclama cuando llega el día, y se apunta en el Registro. Si eliges solo a Dirección en un oficio con visto bueno, una firma basta para darlo por firmado.' },
@@ -120752,6 +120753,7 @@ var MoldeNuevoAplicar = (function () {
     if (t.comoSeHace) g.comoSeHace = t.comoSeHace;
     if (t.papel) g.papel = t.papel;
     if (t.soloSi) g.soloSi = { campo: t.soloSi.campo, valores: (t.soloSi.valores || []).slice() };
+    if (t.soloSi && (t.soloSi.ademas || []).length) g.soloSi.ademas = t.soloSi.ademas.map(function (y) { return { campo: y.campo, valores: (y.valores || []).slice() }; });   /* fila 844: dos condiciones a la vez */
     if (t.esperaA) { var id = M.idDeEspera(t.esperaA, ajustes); if (id) { g.esperaA = id; if (t.naceEsperando) g.naceEsperando = true; } }   /* fila 864: nace esperando */
     if (t.copiar) { g.accion = 'copiar'; g.receta = { carpeta: '', carpetaId: '', patron: t.copiar.nombre || '' }; }
     return g;
@@ -135122,6 +135124,69 @@ var BajaAPeticion = (function () {
   };
 })();
 window.BajaAPeticion = BajaAPeticion;
+
+;
+/* ---- js/baja-fallecimiento.js ---- */
+/* ============================================================
+   baja-fallecimiento.js — el tipo «Baja de matrícula» cubre la baja por fallecimiento del alumno
+   (fila 844, 5-dic-2026, docs/844-BAJA-POR-FALLECIMIENTO.md).
+
+   Una pasada, una sola vez por centro, al entrar, con la pieza común de la fila 871 (`PaqueteDeTipo`) y
+   `datos-biblioteca/baja-fallecimiento.json`: fusiona y no pisa, los asuntos abiertos no cambian, y no hace nada con solo
+   consulta, con un guardado en marcha ni si el centro no tiene ese tipo. Espera a la pasada de la fila 807 (marca
+   `paquete-baja-a-peticion.json`): sin ella no hace nada y lo vuelve a mirar al entrar la vez siguiente. Lo que pone:
+   - la opción «Fallecimiento» en «Motivo de la baja» (la fecha va en «Fecha de efectos de la baja», que ya existe);
+   - en la guía: la frase del fallecimiento en la tarea de Séneca; «Avisar a Jefatura», «Comunicar la baja a Servicios Sociales»
+     y «Certificado de devolución de libros» pasan a salir solo en los otros dos motivos; las tareas nuevas «Cerrar los demás
+     asuntos abiertos del alumno» y «Comunicar el fallecimiento a Servicios Sociales»;
+   - el correo «Fallecimiento · Servicios Sociales» para este tipo.
+   La puede lanzar a mano quien la necesite: `BajaFallecimiento.pasada({ forzar: true })`.
+   ============================================================ */
+var BajaFallecimiento = (function () {
+
+  var PAQUETE = 'baja-fallecimiento';
+  var TIPO = 'Baja de matrícula';
+
+  /* Devuelve lo que devuelve `PaqueteDeTipo.aplicar` (o null si no se puede en este momento). */
+  async function pasada(opciones) {
+    if (!window.PaqueteDeTipo || !window.App || !App.E || !App.E.gestor) return null;
+    if (window.SoloConsulta && SoloConsulta.activo()) return null;
+    return PaqueteDeTipo.aplicarDe(PAQUETE, opciones);
+  }
+
+  /* La frase del aviso verde; vacía si no ha cambiado nada. */
+  function textoAviso(r) {
+    return (r && r.estado === 'hecho' && r.hecho && r.hecho.length) ? 'El tipo «' + TIPO + '» ya cubre también la baja por fallecimiento del alumno.' : '';
+  }
+
+  /* Al entrar: en segundo plano, nunca con un guardado en marcha; si falla, solo ámbar. */
+  var yaMirado = false;
+  function alEntrar() {
+    if (yaMirado || !window.App || !App.E || !App.E.gestor || !window.Gestor || !Gestor.carpetaGestor()) return;
+    yaMirado = true;
+    var intentos = 0;
+    (function turno() {
+      setTimeout(async function () {
+        if (window.ColaGuardado && ColaGuardado.hayGuardado() && ++intentos < 10) return turno();
+        if (window.Demo && Demo.montando) return;
+        /* La copia de pruebas y los navegadores automáticos la llevan desde la demostración de la fila 807 (`?bajapeticion=1`). */
+        if ((/[?&]demo=1/.test(location.search) || navigator.webdriver) && !/[?&]bajafallecimiento=1/.test(location.search)) return;
+        try {
+          var texto = textoAviso(await pasada());
+          if (texto) U.aviso(texto, 'bueno');
+        } catch (e) { U.accesorio('No he podido poner al día el tipo de la baja de matrícula (fallecimiento)', e); }
+      }, 8000);   /* después de la pasada de la fila 807 (6,5 s) */
+    })();
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alEntrar);
+
+  return {
+    PAQUETE: PAQUETE, TIPO: TIPO, pasada: pasada, textoAviso: textoAviso,
+    /* para las pruebas */
+    _alEntrar: function () { yaMirado = false; alEntrar(); }
+  };
+})();
+window.BajaFallecimiento = BajaFallecimiento;
 
 ;
 /* ---- js/informar-al-tutor.js ---- */
