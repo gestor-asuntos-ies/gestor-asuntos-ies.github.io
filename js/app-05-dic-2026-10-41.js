@@ -16360,11 +16360,13 @@ var Documentos = (function () {
       b.onclick = async function () {
         var f = lista[Number(b.dataset.borrar)];
         if (!window.Papelera) return;
-        var ok = await window.Papelera.preguntarBorrar(f.nombre);
+        var enTarea = window.TareaDocumentoBorrar ? await TareaDocumentoBorrar.preparar(N.asuntoActual, f.nombre) : null;   /* fila 832 */
+        var ok = await window.Papelera.preguntarBorrar(f.nombre, enTarea && enTarea.nota);
         if (!ok) return;
         b.disabled = true;
         try {
           await Papelera.mandarDocumentoDeAsunto(N.asuntoActual, f.nombre);
+          if (enTarea) await enTarea.aplicar();
           U.aviso('Documento mandado a la papelera.', 'bueno');
           await pintarLista();
         } catch (e) {
@@ -20295,7 +20297,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 09:39';
+App.VERSION = '05-dic-2026 · 10:41';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20448,6 +20450,7 @@ App.VERSION = '05-dic-2026 · 09:39';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '832', fecha: '2026-12-05', texto: 'Al borrar un documento que está en una tarea, el cuadro de la papelera lo avisa («Este documento está en la tarea «…». Si lo borras, la tarea se queda sin documento.») y, al confirmar, la tarea deja de enseñarlo. Si queda el Word o el PDF del mismo documento, no hay aviso y la tarea enseña el que queda.' },
   { id: '803', fecha: '2026-12-05', texto: 'Al pulsar «Poner a la firma» en la tarea de un papel, la app pregunta «¿Quién lo firma?», con ya marcado lo que dice la plantilla o el tipo de documento. A quien elijas se le espera («A la firma de…»), a quien elijas se le reclama cuando llega el día, y se apunta en el Registro. Si eliges solo a Dirección en un oficio con visto bueno, una firma basta para darlo por firmado.' },
   { id: '860', fecha: '2026-12-05', texto: 'En Herramientas hay un botón nuevo, «Poner en orden los campos»: antes de hacer nada enseña qué cambia, y al pulsarlo cada campo del centro recibe su grupo, su materia y su «Qué es», y se unen los campos repetidos. Los campos que trae la app ya enseñan su «Qué es» en la lista de campos.' },
   { id: '708', fecha: '2026-12-05', texto: 'Un asunto con lista de tareas de un tipo que se liquida (como el seguro escolar) pasa solo a «Por liquidar» al marcar su última tarea, con el aviso «Pasa a Por liquidar.» y «Deshacer». En Inicio, un asunto que está en «Por liquidar» lo dice en su estado aunque le queden tareas, y el botón del panel «Listo para cerrar» dice «Pasar a Por liquidar» cuando toca.' },
@@ -51831,11 +51834,13 @@ var FichaDocumentosFila = (function () {
     /* Borrar, con papelera (11-sep-2026): siempre el último del menú. */
     if (window.Papelera) {
       var borrar = window.Papelera.botonBorrar(async function () {
-        var ok = await window.Papelera.preguntarBorrar(f.nombre);
+        var enTarea = window.TareaDocumentoBorrar ? await TareaDocumentoBorrar.preparar(a, f.nombre) : null;   /* fila 832 */
+        var ok = await window.Papelera.preguntarBorrar(f.nombre, enTarea && enTarea.nota);
         if (!ok) return;
         borrar.disabled = true;
         try {
           await Papelera.mandarDocumentoDeAsunto(a, f.nombre);
+          if (enTarea) await enTarea.aplicar();
           U.aviso('Documento mandado a la papelera.', 'bueno');
           I.pintar(a);
           if (I.alBorrar()) await I.alBorrar()();
@@ -97187,7 +97192,36 @@ window.TareasConDocumento = (function () {
     });
   }
 
-  return { conDocumento: conDocumento, colgable: colgable, mismo: mismo, de: de, asignar: asignar, elegirPaso: elegirPaso, alMarcar: alMarcar,
+  /* Fila 832: las tareas del asunto que tienen colgado ese documento (o su gemelo: el Word y el PDF son el mismo).
+     `hitos`: los hitos del asunto. Puro, salvo por `Hitos.guionDe`, que da el texto de cada tarea. Devuelve
+     [{ hito, id, texto }] en el orden de los hitos y de su guion. */
+  function tareasConElDocumento(a, hitos, nombre) {
+    var salida = [];
+    recorrer(hitos, function (h) {
+      var m = h.guionDocumento;
+      if (!m || !window.Hitos) return;
+      Hitos.guionDe(a, h).forEach(function (g) {
+        var e = m[g.id];
+        if (e && e.doc && mismo(e.doc, nombre)) salida.push({ hito: h, id: g.id, texto: g.texto });
+      });
+    });
+    return salida;
+  }
+
+  /* Fila 832: se ha borrado `nombre` y, si quedaba un gemelo (`gemelo`), la tarea pasa a enseñarlo; si no, deja de tener
+     documento (lo único que conserva es la versión de «_Previas», que no se ha borrado). Puro, sobre un hito. */
+  function alBorrar(h, nombre, gemelo) {
+    var m = h && h.guionDocumento;
+    if (!m) return;
+    Object.keys(m).forEach(function (id) {
+      if (!m[id].doc || !mismo(m[id].doc, nombre)) return;
+      if (gemelo) m[id].doc = gemelo;
+      else if (m[id].version) delete m[id].doc;
+      else poner(h, id, null);
+    });
+  }
+
+  return { tareasConElDocumento: tareasConElDocumento, alBorrar: alBorrar, conDocumento: conDocumento, colgable: colgable, mismo: mismo, de: de, asignar: asignar, elegirPaso: elegirPaso, alMarcar: alMarcar,
            alGenerar: alGenerar, versionConservada: versionConservada, alRenombrar: alRenombrar, mover: mover, claveDe: claveDe, recorrer: recorrer };
 })();
 
@@ -97345,6 +97379,76 @@ window.TareasConDocumentoVista = (function () {
   }
 
   return { colgadoHTML: colgadoHTML, saldra: textoDeSaldra, enganchar: enganchar, nombreActual: nombreActual };
+})();
+
+;
+/* ---- js/tarea-documento-borrar.js ---- */
+/* ============================================================
+   tarea-documento-borrar.js — al borrar a mano un documento del asunto, la tarea que lo tiene colgado deja de
+   enseñarlo (fila 832, docs/832-BORRAR-DOCUMENTO-DE-UNA-TAREA.md). Lo usan los dos botones «Borrar»: la lista de
+   documentos de la ficha (js/ficha-documentos-fila.js) y la ventana «Documentos» (js/documentos.js).
+
+     var ant = await TareaDocumentoBorrar.preparar(asunto, nombreDelFichero);
+     var ok = await Papelera.preguntarBorrar(nombre, ant.nota);   // ant.nota: la línea del aviso, o ''
+     … Papelera.mandarDocumentoDeAsunto(…) …
+     await ant.aplicar();                                          // después de borrar
+
+   No va dentro de Papelera.mandarDocumentoDeAsunto: los borrados internos (sustituir, separar, unir, repartir…)
+   ponen otro documento en su lugar y no pasan por aquí.
+   ============================================================ */
+window.TareaDocumentoBorrar = (function () {
+
+  var NADA = { nota: '', aplicar: async function () {} };
+
+  function lista(nombres) {
+    var n = nombres.map(function (t) { return '«' + U.escapar(t) + '»'; });
+    return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1];
+  }
+
+  /* De los ficheros de la carpeta, el gemelo que queda sin el que se borra (el PDF antes que el Word), o ''. */
+  function gemeloQueQueda(ficheros, nombre) {
+    var T = window.TareasConDocumento;
+    var otros = ficheros.map(function (f) { return f.nombre; }).filter(function (n) { return n !== nombre && T.mismo(n, nombre); });
+    if (!otros.length) return '';
+    var HD = window.HitoMesaDocumentos;
+    var g = HD && HD.agrupar ? HD.agrupar(otros, null) : [];
+    return g.length ? g[0].nombre : otros[0];
+  }
+
+  /* Antes de preguntar: mira qué tareas tienen el documento colgado. Si algo falla al mirar, el borrado sigue como siempre. */
+  async function preparar(a, nombre) {
+    var T = window.TareasConDocumento;
+    if (!T || !window.Hitos || !a || !nombre) return NADA;
+    try {
+      var hitos = await Hitos.hitosDe(a.nombre);
+      var tareas = T.tareasConElDocumento(a, hitos, nombre);
+      if (!tareas.length) return NADA;
+      var gemelo = gemeloQueQueda(await Carpetas.ficheros(a.handle), nombre);
+      var textos = [];
+      tareas.forEach(function (t) { if (textos.indexOf(t.texto) === -1) textos.push(t.texto); });
+      var uno = textos.length === 1;
+      return {
+        nota: gemelo ? '' : '<p>Este documento está en ' + (uno ? 'la tarea ' : 'las tareas ') + lista(textos) + '. Si lo borras, ' +
+          (uno ? 'la tarea se queda' : 'esas tareas se quedan') + ' sin documento.</p>',
+        aplicar: async function () {
+          try {
+            await Hitos.cambiar(function (d) {
+              var e = d.porAsunto && d.porAsunto[a.nombre];
+              if (e) T.recorrer(e.hitos, function (h) { T.alBorrar(h, nombre, gemelo); });
+              return d;
+            });
+            if (window.HitosPanel && HitosPanel.programarRepintado) HitosPanel.programarRepintado();
+          } catch (err) {
+            if (window.U && U.accesorio) U.accesorio('Documento mandado a la papelera, pero no he podido quitarlo de su tarea', err);
+          }
+        }
+      };
+    } catch (e) {
+      return NADA;
+    }
+  }
+
+  return { preparar: preparar };
 })();
 
 ;
