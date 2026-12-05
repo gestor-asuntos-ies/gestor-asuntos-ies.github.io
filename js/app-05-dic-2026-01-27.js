@@ -20292,7 +20292,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 01:18';
+App.VERSION = '05-dic-2026 · 01:27';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -76323,6 +76323,12 @@ window.ExportarInforme = ExportarInforme;
      `Docx.ponerImagen` (js/docx-imagen.js). Sustituye el párrafo cuyo
      texto sea `{{nombreHueco}}` por un `<w:tbl>` con la cabecera en
      negrita, bordes finos y el ancho útil de la página.
+     Fila 872: 5.º parámetro opcional `{ repetirCabecera: true }` (la fila de
+     títulos lleva `w:tblHeader` y se repite en cada hoja); sin él, igual que siempre.
+   - `Docx.tablaXml(cabecera, filas, opciones)` y `Docx.ponerBloque(buffer,
+     nombreHueco, xml)` (fila 872): el XML de una tabla, y poner en el sitio
+     del hueco cualquier XML de cuerpo (varias tablas con título, saltos…).
+     Los usa js/tabla-personas.js.
    - `Docx.resaltarFaltas(buffer)`: lo que ha quedado como
      `⟦falta: Especialidad⟧` (lo pone js/tablas-datos.js en los huecos sin
      dato) se escribe como «[falta: Especialidad]» resaltado en amarillo.
@@ -76393,7 +76399,8 @@ window.ExportarInforme = ExportarInforme;
 
   /* Una tabla de Word: cabecera en negrita, bordes finos, a 9.000 dxa
      (el ancho útil de un A4 con los márgenes de las plantillas del centro). */
-  function tablaXml(cabecera, filas) {
+  function tablaXml(cabecera, filas, opciones) {
+    var repetir = !!(opciones && opciones.repetirCabecera);
     var total = 9000;
     var ancho = Math.floor(total / Math.max(1, cabecera.length));
     var borde = '<w:top w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:left w:val="single" w:sz="4" w:space="0" w:color="808080"/>' +
@@ -76402,20 +76409,34 @@ window.ExportarInforme = ExportarInforme;
     return '<w:tbl><w:tblPr><w:tblW w:w="' + total + '" w:type="dxa"/><w:tblBorders>' + borde + '</w:tblBorders>' +
       '<w:tblLook w:val="04A0"/></w:tblPr><w:tblGrid>' +
       cabecera.map(function () { return '<w:gridCol w:w="' + ancho + '"/>'; }).join('') + '</w:tblGrid>' +
-      '<w:tr>' + cabecera.map(function (c) { return celda(c, ancho, true); }).join('') + '</w:tr>' +
+      '<w:tr>' + (repetir ? '<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' : '') + cabecera.map(function (c) { return celda(c, ancho, true); }).join('') + '</w:tr>' +
       filas.map(function (f) { return '<w:tr>' + f.map(function (c) { return celda(c, ancho, false); }).join('') + '</w:tr>'; }).join('') +
       '</w:tbl><w:p/>';
   }
 
   /* Devuelve { bytes, encontrado }. */
-  async function ponerTabla(bufferDocx, nombreHueco, cabecera, filas) {
+  async function ponerTabla(bufferDocx, nombreHueco, cabecera, filas, opciones) {
     var re = huecoRegex(nombreHueco);
     var encontrado = false;
     var bytes = await reescribir(bufferDocx, function (nombre, texto) {
       return texto.replace(I.RE_PARRAFO, function (p) {
         if (!re.test(textoDeParrafo(p))) return p;
         encontrado = true;
-        return tablaXml(cabecera, filas);
+        return tablaXml(cabecera, filas, opciones);
+      });
+    });
+    return { bytes: bytes, encontrado: encontrado };
+  }
+
+  /* Fila 872: como `ponerTabla`, pero con el XML de cuerpo que se le dé (un texto, o una función que lo devuelva). */
+  async function ponerBloque(bufferDocx, nombreHueco, xml) {
+    var re = huecoRegex(nombreHueco);
+    var encontrado = false;
+    var bytes = await reescribir(bufferDocx, function (nombre, texto) {
+      return texto.replace(I.RE_PARRAFO, function (p) {
+        if (!re.test(textoDeParrafo(p))) return p;
+        encontrado = true;
+        return typeof xml === 'function' ? xml() : xml;
       });
     });
     return { bytes: bytes, encontrado: encontrado };
@@ -76464,6 +76485,9 @@ window.ExportarInforme = ExportarInforme;
   }
 
   Docx.ponerTabla = ponerTabla;
+  Docx.ponerBloque = ponerBloque;
+  Docx.tablaXml = tablaXml;
+  Docx.escaparTexto = escapar;
   Docx.resaltarFaltas = resaltarFaltas;
   Docx.textoDelDocumento = textoDelDocumento;
   Docx.MARCA_FALTA = function (texto) { return MARCA_INI + 'falta: ' + texto + MARCA_FIN; };
@@ -81753,6 +81777,171 @@ var TablasDatosTutorias = (function () {
 window.TablasDatosTutorias = TablasDatosTutorias;
 
 ;
+/* ---- js/tabla-personas.js ---- */
+/* ============================================================
+   tabla-personas.js — pieza común: la tabla de personas en un Word
+   (fila 872, 4-dic-2026, docs/872-PIEZA-TABLA-DE-PERSONAS.md). La usan la
+   fila 872 (`{{TABLA PERSONAS DEL ASUNTO: …}}`), la 806 (la relación del
+   grupo para firmar) y la 864 (el listado del absentismo): cada una pone
+   su propio nombre al hueco con `registrar` y da sus personas.
+
+   API (todo sale en `window.TablaPersonas`; se carga después de js/docx-tabla.js):
+
+   - `registrar(nombre, { personas: async (asunto) => [persona…], columnas: [..], porUnidad: bool })`
+     Da de alta un hueco `{{TABLA <nombre>: col | col | …}}`. `columnas` son las de
+     fábrica (sin nada tras los dos puntos); `porUnidad` es lo de fábrica de ese
+     hueco, y el texto «<nombre> POR UNIDAD» / «<nombre> SIN UNIDADES» lo cambia.
+   - `deHueco(textoDelHueco)` -> { nombre, columnas, porUnidad, personas } o null
+     si el hueco no es de ninguno de los registrados (lo llama js/tablas-datos.js).
+   - `ponerEn(buffer, textoDelHueco, personas, { columnas, porUnidad })`
+     -> Promise<{ bytes, encontrado }>: pone la(s) tabla(s) en el sitio del hueco.
+   - `xml(columnas, personas, { porUnidad })` -> texto XML (puro, sin Word): una
+     tabla; o, con `porUnidad`, por cada unidad su título y su tabla, con salto de
+     página antes de cada título menos el primero, y al final «Sin unidad» con las
+     personas sin unidad. Todas llevan la fila de títulos repetida (`w:tblHeader`).
+   - `claveColumna(texto)`: el nombre de una columna sin tildes, mayúsculas, «º»
+     ni puntos («Nº escolar» = «n escolar»).
+   - `personasDeRelacionados(asunto)`: las personas de un asunto (sus
+     relacionados) con los datos que ya busca la app (ver `DATOS`).
+
+   Forma de una persona: `{ unidad: 'texto o vacío', datos: { <columna>: 'texto', … } }`;
+   las columnas de `datos` se comparan por `claveColumna`. Una columna del hueco
+   que no esté en `datos` sale vacía (para «Sí», «No», «Firma»…). Dentro de una
+   unidad, las personas van por la columna «Apellidos y nombre» si la traen.
+   ============================================================ */
+(function () {
+  var REGISTRO = {};
+  var SIN_UNIDAD = 'Sin unidad';
+
+  function sinTildes(t) { return String(t === null || t === undefined ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function claveColumna(t) {
+    return sinTildes(t).toLowerCase().replace(/[º°ª.]/g, '').replace(/\s+/g, ' ').trim();
+  }
+  function comparar(a, b) { return sinTildes(a).toLowerCase() < sinTildes(b).toLowerCase() ? -1 : (sinTildes(a).toLowerCase() > sinTildes(b).toLowerCase() ? 1 : 0); }
+  /* Unidades en orden natural: «1ºA» < «2ºA» < «10ºA». */
+  function compararUnidades(a, b) {
+    return sinTildes(a).localeCompare(sinTildes(b), 'es', { numeric: true, sensitivity: 'base' });
+  }
+
+  /* ---------- el XML (puro) ---------- */
+
+  function celdasDe(columnas, persona) {
+    var datos = {};
+    Object.keys((persona && persona.datos) || {}).forEach(function (k) { datos[claveColumna(k)] = persona.datos[k]; });
+    return columnas.map(function (c) {
+      var v = datos[claveColumna(c)];
+      return v === undefined || v === null ? '' : String(v);
+    });
+  }
+
+  function ordenadas(personas, columnas) {
+    var iNombre = -1;
+    columnas.forEach(function (c, i) { if (iNombre === -1 && claveColumna(c) === 'apellidos y nombre') iNombre = i; });
+    if (iNombre === -1) return personas.slice();
+    return personas.slice().sort(function (a, b) { return comparar(celdasDe(columnas, a)[iNombre], celdasDe(columnas, b)[iNombre]); });
+  }
+
+  function titulo(texto, conSalto) {
+    return '<w:p><w:pPr><w:keepNext/>' + (conSalto ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="120"/></w:pPr>' +
+      '<w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">' + Docx.escaparTexto(texto) + '</w:t></w:r></w:p>';
+  }
+
+  function tabla(columnas, personas) {
+    return Docx.tablaXml(columnas, ordenadas(personas, columnas).map(function (p) { return celdasDe(columnas, p); }), { repetirCabecera: true });
+  }
+
+  function xml(columnas, personas, opciones) {
+    personas = personas || [];
+    if (!(opciones && opciones.porUnidad)) return tabla(columnas, personas);
+    var porUnidad = {}, sin = [];
+    personas.forEach(function (p) {
+      var u = String((p && p.unidad) || '').trim();
+      if (!u) { sin.push(p); return; }
+      (porUnidad[u] = porUnidad[u] || []).push(p);
+    });
+    var grupos = Object.keys(porUnidad).sort(compararUnidades).map(function (u) { return { titulo: u, personas: porUnidad[u] }; });
+    if (sin.length) grupos.push({ titulo: SIN_UNIDAD, personas: sin });
+    if (!grupos.length) return tabla(columnas, []);
+    return grupos.map(function (g, i) { return titulo(g.titulo, i > 0) + tabla(columnas, g.personas); }).join('');
+  }
+
+  /* ---------- los huecos ---------- */
+
+  function registrar(nombre, def) { REGISTRO[claveColumna(nombre)] = { nombre: nombre, def: def || {} }; }
+
+  /* `{{TABLA <nombre>[ POR UNIDAD| SIN UNIDADES]: col | col}}` (con o sin las llaves). */
+  function deHueco(texto) {
+    var m = String(texto || '').replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, '').match(/^TABLA\s+([^:]+?)\s*(?::\s*([\s\S]*))?$/i);
+    if (!m) return null;
+    var nombre = m[1].trim(), porUnidad = null;
+    var opcion = nombre.match(/^(.*?)\s+(POR\s+UNIDAD|SIN\s+UNIDADES)$/i);
+    if (opcion) { nombre = opcion[1]; porUnidad = /^por/i.test(opcion[2]); }
+    var r = REGISTRO[claveColumna(nombre)];
+    if (!r) return null;
+    var columnas = (m[2] || '').split('|').map(function (c) { return c.trim(); }).filter(Boolean);
+    return { nombre: r.nombre, columnas: columnas.length ? columnas : (r.def.columnas || []).slice(),
+      porUnidad: porUnidad === null ? !!r.def.porUnidad : porUnidad, personas: r.def.personas || null };
+  }
+
+  async function ponerEn(buffer, textoDelHueco, personas, opciones) {
+    var d = deHueco(textoDelHueco) || {};
+    var columnas = (opciones && opciones.columnas) || d.columnas || [];
+    var porUnidad = opciones && opciones.porUnidad !== undefined ? !!opciones.porUnidad : !!d.porUnidad;
+    return Docx.ponerBloque(buffer, textoDelHueco.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, ''), function () { return xml(columnas, personas, { porUnidad: porUnidad }); });
+  }
+
+  /* ---------- las personas de un asunto (relacionados) ---------- */
+
+  var RE_TELEFONO = /telefono|movil/;
+  function primerValor(campos, patron) {
+    var claves = Object.keys(campos || {});
+    for (var i = 0; i < claves.length; i++) {
+      if (!patron.test(claveColumna(claves[i]))) continue;
+      var v = String(campos[claves[i]] || '').trim();
+      if (v) return v;
+    }
+    return '';
+  }
+
+  /* Los datos que se saben de un relacionado: `rel` ({ nombre, categoria }) y su ficha en el listado de datos (o null). */
+  function datosDe(rel, e) {
+    e = e || {};
+    var nombre = String(e.nombre || rel.nombre || '').replace(/\s+\S*\d\S*\s*$/, '').trim();
+    return {
+      unidad: rel.categoria === 'ALUMNADO' && e.matriculado ? String(e.unidad || '').trim() : '',
+      datos: { 'Apellidos y nombre': nombre, 'Nº escolar': rel.categoria === 'ALUMNADO' ? (e.id || '') : '', 'Unidad': rel.categoria === 'ALUMNADO' && e.matriculado ? (e.unidad || '') : '',
+        'Curso': e.curso || '', 'Documento': e.documento || '', 'Teléfono': primerValor(e.campos, RE_TELEFONO), 'Categoría': rel.categoria || '' }
+    };
+  }
+
+  async function personasDeRelacionados(asunto) {
+    var rels = window.AsuntoDeGrupo ? AsuntoDeGrupo.personasDe(asunto) : (((asunto && asunto.ficha) || {}).relacionados || []);
+    var listas = {}, salida = [];
+    for (var i = 0; i < rels.length; i++) {
+      var rel = rels[i];
+      if (!rel || !rel.nombre) continue;
+      var e = null;
+      try {
+        if (rel.categoria && window.Datos && window.App && App.E && App.E.datos) {
+          listas[rel.categoria] = listas[rel.categoria] || (await Datos.cargar(App.E.datos, rel.categoria)).lista;
+          var h = Datos.buscar(listas[rel.categoria], rel.nombre, 1);
+          if (!h.length) h = Datos.buscar(listas[rel.categoria], rel.nombre.replace(/[\s\d]+$/, ''), 1);
+          e = h[0] || null;
+        }
+      } catch (x) { e = null; }
+      salida.push(datosDe(rel, e));
+    }
+    return salida;
+  }
+
+  /* El hueco de la fila 872. */
+  registrar('PERSONAS DEL ASUNTO', { personas: personasDeRelacionados, columnas: ['Apellidos y nombre', 'Nº escolar', 'Unidad'], porUnidad: false });
+
+  window.TablaPersonas = { registrar: registrar, deHueco: deHueco, ponerEn: ponerEn, xml: xml, claveColumna: claveColumna,
+    personasDeRelacionados: personasDeRelacionados, SIN_UNIDAD: SIN_UNIDAD, _datosDe: datosDe };
+})();
+
+;
 /* ---- js/tablas-datos.js ---- */
 /* ============================================================
    tablas-datos.js — las tablas de datos y los huecos que traen datos
@@ -82009,6 +82198,13 @@ var TablasDatos = (function () {
       }
       /* Fila 311: «, entre el … y el …» según «Actividades desde» y «Actividades hasta» del asunto. */
       if (window.ActividadesTabla && /^actividades\s+periodo$/i.test(h)) { valores['actividades periodo'] = ActividadesTabla.periodoDe(valores); continue; }
+      /* Fila 872 (js/tabla-personas.js): la tabla de las personas del asunto (y la que registren las filas 806 y 864). */
+      var dePersonas = window.TablaPersonas && TablaPersonas.deHueco(h);
+      if (dePersonas) {
+        var gente = dePersonas.personas ? await dePersonas.personas(asunto) : [];
+        buffer = (await TablaPersonas.ponerEn(buffer, h, gente, dePersonas)).bytes;
+        continue;
+      }
       var tabla = h.match(/^TABLA\s+([^:]+?)\s*(?::\s*(.*))?$/i);
       if (tabla) {
         var nombre = nombreTabla(tabla[1]);
