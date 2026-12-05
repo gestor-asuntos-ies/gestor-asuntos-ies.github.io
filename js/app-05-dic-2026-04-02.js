@@ -20292,7 +20292,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 03:04';
+App.VERSION = '05-dic-2026 · 04:02';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20445,6 +20445,7 @@ App.VERSION = '05-dic-2026 · 03:04';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '839', fecha: '2026-12-05', texto: 'En «Retocar» una plantilla de Word y en «Convertir en plantilla», ya se puede poner un campo en cualquier sitio, también donde no hay texto: pulsa entre dos palabras, al final de una línea o en una línea vacía y elige «Poner un campo aquí…»; sale la ventana de elegir un campo y el campo queda justo ahí, en amarillo. Si señalas un trozo de texto, la primera opción es ahora «Poner un campo en su lugar…» (antes «Cambiar por un campo variable…»). «Esto se pregunta cada vez» ya no está en el menú: un dato nuevo se crea desde la ventana de elegir. «Lo que has cambiado» apunta «Campo «…» puesto». En Ajustes › Tipo › «Plantilla de documento de Word» se ha quitado la lista «Campos variables que se pueden usar en el Word».' },
   { id: '762', fecha: '2026-12-05', texto: 'En Problemas, la lista de carpetas encontradas ya no falta si la app estaba guardando.' },
   { id: '806', fecha: '2026-12-05', texto: 'Nueva plantilla de Word, «Relación del grupo para firmar»: en un asunto de grupo (por ejemplo, el alumnado de 3º de ESO en adelante), «Generar documento ▾ › Otra plantilla…» saca un solo Word con una página por unidad, el nombre de la unidad arriba y sus personas por apellidos, con columnas «Sí», «No» y «Firma» en blanco para marcar a mano; las personas sin unidad van juntas en la última página. En el editor de plantillas, «Insertar › Campo variable» trae «Tabla de las personas del grupo» para hacer otras relaciones con las columnas que quieras («Nº escolar» y «Unidad» salen rellenas).' },
   { id: '859', fecha: '2026-12-04', texto: 'En Ajustes › El centro › Campos, un campo que ha creado el centro tiene ahora «Cambiar» y «Unir con otro campo…». «Cambiar» deja cambiar el nombre (antes dice en cuántas plantillas cambia y en cuáles), el «Qué es», el grupo, la materia, la clase y el texto de cada opción de una lista; una opción que algún asunto tiene elegida no se quita, y si el campo pasa a otra clase, los valores que no encajan se quedan y salen en amarillo en el asunto. «Unir» junta dos campos repetidos: el valor pasa al que se queda y, si estaban rellenos los dos, el otro queda apuntado en el registro del asunto.' },
@@ -76988,56 +76989,12 @@ window.ExportarInforme = ExportarInforme;
      Hermana de la de correo (js/plantillas-ajustes.js): buscador ya no
      hace falta, porque solo se ven las de un tipo. Tarjetas, alta con
      el .docx elegido de entre los que ya estén subidos a
-     _GESTOR/PLANTILLAS, edición y borrado con Papelera, y debajo el
-     catálogo de huecos con un botón de copiar en cada uno.
+     _GESTOR/PLANTILLAS, edición y borrado con Papelera. El catálogo de huecos
+     para copiar y pegar se quitó en la fila 839: los campos se ponen con un clic en «Retocar».
      ========================================================== */
 
   var datosDeAjustes = null;
   var refrescarSeccionActual = function () {};
-
-  /* Los huecos "de llave doble" (20-sep-2026, fila 81): se resuelven
-     aparte, antes que los demás, así que se escriben con doble llave
-     para que no se confundan con un dato de asunto corriente. `{LO QUE
-     FALTA}` ya trae sus propias llaves dentro de la clave (viene de
-     antes); los de aquí, no. */
-  var HUECOS_DE_LLAVE_DOBLE = ['firmante', 'cargo firmante', 'tratamiento firmante',
-    'visto bueno', 'cargo visto bueno', 'tratamiento visto bueno', 'consejeria', 'formularios', 'especialidad'];
-
-  function textoDelHueco(h) {
-    if (h.clave.indexOf('{') !== -1) return '{' + h.clave + '}';    /* {LO QUE FALTA} */
-    if (HUECOS_DE_LLAVE_DOBLE.indexOf(h.clave) !== -1) return '{{' + h.clave.toUpperCase() + '}}';
-    return '{' + h.clave + '}';
-  }
-
-  function pintarHuecos(caja) {
-    if (!caja) return;
-    caja.innerHTML = '';
-    Plantillas.HUECOS.forEach(function (h) {
-      var texto = textoDelHueco(h);
-      var fila = document.createElement('div');
-      fila.className = 'pd-hueco-fila';
-      fila.innerHTML = '<code>' + U.escapar(texto) + '</code><span class="suave">' + U.escapar(h.etiqueta) + '</span>';
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'boton';
-      b.textContent = 'Copiar';
-      b.onclick = function () { copiarHueco(texto, b); };
-      fila.appendChild(b);
-      caja.appendChild(fila);
-    });
-    /* Fila 111 (js/genero.js): las formas dobles, y de quién son. */
-    var genero = document.createElement('p');
-    genero.className = 'suave pd-hueco-genero';
-    genero.innerHTML = 'Masculino o femenino: escribe las dos formas con barra (<code>el/la alumno/a</code>, ' +
-      '<code>D./Dña.</code>) y sale solo la que toca. Son de la persona del asunto; para otra, pega detrás ' +
-      '<code>:tutor1</code>, <code>:tutor2</code>, <code>:firmante</code> o <code>:vistobueno</code> ' +
-      '(<code>hijo/a:tutor1</code>). «Director/a» y los demás cargos ya son de quien firma.';
-    caja.appendChild(genero);
-  }
-
-  function copiarHueco(texto, boton) {
-    U.copiar(texto, boton);
-  }
 
   /* Pinta, dentro de `contenedor`, solo las plantillas de documento de
      `tipo`. Se llama desde la sección "Plantilla de documento de Word"
@@ -77058,11 +77015,7 @@ window.ExportarInforme = ExportarInforme;
       '"Generar documento" de la ficha saca una copia ya rellena, sin preguntar nada.</p>' +
       '<div id="tipo-pd-lista" class="rejilla-tipos"></div>' +
       '<button type="button" class="boton boton-principal" id="tipo-pd-nueva" ' +
-      'style="margin-top:10px">+ Nueva plantilla</button>' +
-      '<hr>' +
-      '<label class="etiqueta">Campos variables que se pueden usar en el Word</label>' +
-      '<p class="nota">Cópialos y pégalos donde haga falta, escritos igual, entre llaves.</p>' +
-      '<div id="tipo-pd-huecos" class="rejilla-huecos"></div>';
+      'style="margin-top:10px">+ Nueva plantilla</button>';
 
     var caja = $('tipo-pd-lista');
     if (!lista.length) {
@@ -77073,7 +77026,6 @@ window.ExportarInforme = ExportarInforme;
     $('tipo-pd-nueva').onclick = function () { abrirCuadroDePlantillaDoc(null, tipo, refrescarSeccionActual); };
     /* Fila 320: la pantalla «Plantillas», con este tipo ya puesto. */
     if (window.PlantillasPantalla) PlantillasPantalla.enlaceDeTipo($('tipo-pd-nueva'), 'word', tipo.tipo);
-    pintarHuecos($('tipo-pd-huecos'));
   }
 
   function tarjetaDePlantillaDoc(p) {
@@ -78331,6 +78283,97 @@ var DocxParrafo = (function () {
 window.DocxParrafo = DocxParrafo;
 
 ;
+/* ---- js/plantilla-insertar.js ---- */
+/* ============================================================
+   plantilla-insertar.js — poner un campo en un punto de un párrafo del
+   Word, sin texto seleccionado (fila 839, docs/839-PONER-UN-CAMPO-CON-UN-CLIC.md).
+
+   Es el cambio `{ tipo: 'insertar', indice, antes, poner }` de «Retocar» y de
+   «Convertir en plantilla»: `indice` es el del párrafo en el Word original
+   (el mismo que usan el texto condicional y «Quitar el párrafo entero»),
+   `antes` el texto del párrafo que hay justo delante del punto (vacío al
+   principio o en una línea vacía) y `poner` el campo (`{Nombre}`). Aquí solo
+   hay funciones PURAS sobre texto y XML; escribir dentro del párrafo lo hace
+   `DocxParrafo.insertar` (fila 873) y recorrer el .docx, `DocxSustituir`.
+
+   Qué punto es: lo que se ve en pantalla y el XML no coinciden letra a letra
+   en los espacios (Word guarda tabuladores y espacios dobles que la vista
+   junta), así que el punto se busca contando solo las letras que no son
+   espacio. Si lo que había delante ya no está (se quitó un campo puesto
+   antes en el mismo párrafo), se busca el final de lo que quede.
+
+   API (todo en `window.PlantillaInsertar`):
+   - `posicion(texto, antes)` -> posición en `texto` (0 = principio), o null
+       si no se puede saber.
+   - `enParrafo(xml, antes, poner)` -> { xml, puesto } sobre el XML de un
+       párrafo (`<w:p …>…</w:p>`).
+   - `agrupar(lineas)` -> { <índice de párrafo>: [{ id, antes, poner }] }, en el
+       orden de las líneas, con solo las de tipo `insertar`.
+   - `descripcion(linea)` -> el texto de «Lo que has cambiado» para una línea
+       `insertar`, o para una `dato` puesta con la ventana de campos.
+   ============================================================ */
+var PlantillaInsertar = (function () {
+
+  function sinEspacios(t) { return String(t === undefined || t === null ? '' : t).replace(/\s+/g, ''); }
+
+  /* Cuántas letras (no espacios) hay en `texto` hasta el final de `n` letras no-espacio, saltando después los espacios que sigan
+     (el punto queda detrás de ellos, como en pantalla), si `conEspacio`. */
+  function posicionTrasLetras(texto, n, conEspacio) {
+    var vistas = 0, i = 0;
+    if (n > 0) {
+      for (; i < texto.length; i++) {
+        if (!/\s/.test(texto.charAt(i))) { vistas++; if (vistas === n) { i++; break; } }
+      }
+      if (vistas < n) return texto.length;
+    }
+    if (conEspacio) while (i < texto.length && /\s/.test(texto.charAt(i))) i++;
+    return i;
+  }
+
+  function posicion(texto, antes) {
+    texto = String(texto === undefined || texto === null ? '' : texto);
+    antes = String(antes === undefined || antes === null ? '' : antes);
+    var a = sinEspacios(antes), t = sinEspacios(texto);
+    var acaba = /\s$/.test(antes);
+    if (!a) return acaba && /^\s/.test(texto) ? posicionTrasLetras(texto, 0, true) : 0;
+    if (t.indexOf(a) === 0) return posicionTrasLetras(texto, a.length, acaba);
+    /* Lo de delante ya no está tal cual: se busca el final más largo que sí esté (de 30 letras a 4: con menos, cualquier sitio vale). */
+    for (var largo = Math.min(a.length, 30); largo >= Math.min(a.length, 4); largo--) {
+      var cola = a.slice(a.length - largo), i = t.indexOf(cola);
+      if (i !== -1) return posicionTrasLetras(texto, i + largo, acaba);
+    }
+    return null;
+  }
+
+  function enParrafo(xml, antes, poner) {
+    xml = String(xml || '');
+    var leido = DocxParrafo.leer(xml);
+    var pos = posicion(leido.texto, antes);
+    if (pos === null || poner === undefined || poner === null || poner === '') return { xml: xml, puesto: false };
+    return { xml: DocxParrafo.insertar(xml, pos, poner), puesto: true };
+  }
+
+  function agrupar(lineas) {
+    var salida = {};
+    (lineas || []).forEach(function (l) {
+      if (l.tipo !== 'insertar') return;
+      (salida[l.indice] = salida[l.indice] || []).push({ id: l.id, antes: l.antes, poner: l.poner });
+    });
+    return salida;
+  }
+
+  /* { antes, despues } de una línea de «Lo que has cambiado»; null si no es de las de un campo puesto con un clic. */
+  function descripcion(l) {
+    if (l.tipo === 'insertar') return { antes: 'Campo «' + l.nombreCampo + '» puesto', despues: '' };
+    if (l.tipo === 'dato' && l.nombreCampo) return { antes: '“' + l.buscar + '”', despues: 'campo «' + l.nombreCampo + '»' };
+    return null;
+  }
+
+  return { posicion: posicion, enParrafo: enParrafo, agrupar: agrupar, descripcion: descripcion };
+})();
+window.PlantillaInsertar = PlantillaInsertar;
+
+;
 /* ---- js/docx-sustituir.js ---- */
 /* ============================================================
    docx-sustituir.js — cambiar texto dentro de un .docx, quitar
@@ -78459,6 +78502,18 @@ var DocxSustituir = (function () {
     return salida;
   }
 
+  /* Fila 839: los campos puestos con un clic en un punto del párrafo (js/plantilla-insertar.js, que usa `DocxParrafo.insertar`), uno detrás
+     de otro y en el orden en que se pusieron: cada `antes` se mira sobre el párrafo tal como ha quedado. `veces[id]` queda en 1 si entró. */
+  function ponerCampos(parrafo, lista, veces) {
+    lista.forEach(function (c) {
+      var r = PlantillaInsertar.enParrafo(parrafo, c.antes, c.poner);
+      if (!r.puesto) return;
+      parrafo = r.xml;
+      veces[c.id] = 1;
+    });
+    return parrafo;
+  }
+
   /* El texto de cada párrafo de un trozo de xml, en orden (es el índice que usa `quitarParrafos`). */
   function textosDeParrafos(xml) {
     var lista = [];
@@ -78477,6 +78532,7 @@ var DocxSustituir = (function () {
       if (quitar[indice]) return '';
       var nuevo = cambiarParrafo(p, op.cambios || [], veces);
       if (esCuerpo && nuevo !== '' && op.condiciones && op.condiciones[indice]) nuevo = ponerMarca(nuevo, op.condiciones[indice]);
+      if (esCuerpo && nuevo !== '' && op.inserciones && op.inserciones[indice]) nuevo = ponerCampos(nuevo, op.inserciones[indice], veces);
       /* Fila 322: el índice, en el original, de cada párrafo del cuerpo que sobrevive (para «Retocar»). */
       if (esCuerpo && op.sobrevivientes && nuevo !== '') op.sobrevivientes.push(indice);
       return nuevo;
@@ -78524,7 +78580,8 @@ var DocxSustituir = (function () {
     return { bytes: salida, blob: new Blob([salida], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
   }
 
-  /* op: { cambios: [{ id, buscar, poner }], quitarParrafos: [índices del cuerpo], condiciones: { índice del cuerpo: '{si:Campo=Valor}' }, sinCabecera, membrete,
+  /* op: { cambios: [{ id, buscar, poner }], quitarParrafos: [índices del cuerpo], condiciones: { índice del cuerpo: '{si:Campo=Valor}' },
+     inserciones: { índice del cuerpo: [{ id, antes, poner }] } (fila 839, `PlantillaInsertar.agrupar`), sinCabecera, membrete,
      sobrevivientes: [] (opcional: se llena con el índice original de cada párrafo del cuerpo que queda) }.
      Devuelve { bytes, blob, veces: { id: n } }. */
   async function aplicar(buffer, op) {
@@ -79584,15 +79641,20 @@ var ConvertirEnPlantilla = (function () {
       if (l.grupo === 'genero' && !l.tambien) dobles.push(c); else conHueco.push(c);
     });
     conHueco.sort(porLargo);
-    var manuales = lineasManualesActivas().map(function (m) { return { id: m.id, buscar: m.buscar, poner: m.poner }; }).sort(porLargo);
+    var activas = lineasManualesActivas();
+    var manuales = activas.filter(function (m) { return m.tipo !== 'insertar'; })
+      .map(function (m) { return { id: m.id, buscar: m.buscar, poner: m.poner }; }).sort(porLargo);
     return {
       cambios: conHueco.concat(manuales, dobles), quitarParrafos: quitarParrafos,
+      inserciones: PlantillaInsertar.agrupar(activas), sobrevivientes: [],   /* fila 839: campos puestos con un clic */
       sinCabecera: estado.membrete, membrete: estado.membrete
     };
   }
 
   async function recalcular() {
-    estado.trabajo = await DocxSustituir.aplicar(estado.orig.buffer, opcionesDeAplicar());
+    var op = opcionesDeAplicar();
+    estado.trabajo = await DocxSustituir.aplicar(estado.orig.buffer, op);
+    estado.trabajo.sobrevivientes = op.sobrevivientes;   /* el índice original de cada párrafo que queda (js/convertir-en-plantilla-campo.js) */
     return estado.trabajo;
   }
 
@@ -79608,7 +79670,7 @@ var ConvertirEnPlantilla = (function () {
 
   async function cambiarMembrete(valor) { estado.membrete = !!valor; marcarTocado(); return recalcular(); }
 
-  /* Lo marcado a mano: `tipo` 'dato' (poner = un hueco), 'cadavez' (poner = {campo:nombre}) o 'quitar'. */
+  /* Lo marcado a mano: `tipo` 'dato' (poner = un hueco), 'insertar' (fila 839: un campo en un punto), 'cadavez' (poner = {campo:nombre}) o 'quitar'. */
   async function anadirManual(m) {
     estado.cuenta++;
     var linea = Object.assign({ id: 'man' + estado.cuenta, grupo: 'manual' }, m);
@@ -79802,8 +79864,8 @@ window.ConvertirEnPlantilla = ConvertirEnPlantilla;
    (js/convertir-en-plantilla-pantalla.js, fila 280) y «Retocar»
    (js/plantilla-retocar-pantalla.js, fila 322): pintar el Word con sus
    huecos resaltados, saber qué se ha seleccionado con el ratón, el menú
-   que sale sobre la selección y los cuadros pequeños de «Cambiar por un
-   dato…» y «Cambiar por otro texto…».
+   que sale sobre la selección (o sobre un clic sin señalar nada, fila 839)
+   y el cuadro pequeño de «Cambiar por otro texto…».
 
    Sacado de js/convertir-en-plantilla-pantalla.js sin cambiar lo que
    hace (fila 322, docs/RETOCAR-UNA-PLANTILLA.md).
@@ -79876,8 +79938,26 @@ var PlantillaSeleccion = (function () {
     return { texto: texto, rect: sel.getRangeAt(0).getBoundingClientRect(), parrafo: pa };
   }
 
+  /* Fila 839: un clic sin señalar nada (entre dos palabras, al final de una línea o en una línea vacía) dentro de un párrafo del cuerpo
+     de `doc`. No vale sobre un campo ya puesto. Devuelve { texto: '', antes, rect, parrafo, punto: true } o null; `antes` es el texto
+     del párrafo que hay justo delante del punto. `ev`: el mouseup (la ventana sale donde se ha pulsado). */
+  function puntoValido(doc, ev) {
+    var sel = window.getSelection();
+    if (!sel || !sel.isCollapsed || !sel.rangeCount || !doc || !ev || !ev.target || !doc.contains(ev.target)) return null;
+    var nodo = sel.anchorNode, el = nodo && (nodo.nodeType === 3 ? nodo.parentNode : nodo);
+    if (!el || !doc.contains(el) || el.closest('mark.cep-hueco, mark.cep-condicion')) return null;
+    var p = el.closest('p');
+    if (!p || p.closest('header, footer') || !doc.contains(p)) return null;
+    var r = document.createRange();
+    r.selectNodeContents(p);
+    r.setEnd(sel.anchorNode, sel.anchorOffset);
+    var x = ev.clientX || 0, y = ev.clientY || 0;
+    return { texto: '', antes: r.toString(), rect: { left: x, right: x, top: y, bottom: y + 4 }, parrafo: p, punto: true };
+  }
+
   /* El menú sobre la selección. `opc`: { documento: () => el documento pintado, activo: () => bool, conHuecos: bool,
-     opciones: (s) => [[texto, acción, clase opcional]] }. Devuelve { ocultar, hayMenu, destruir }. */
+     opciones: (s) => [[texto, acción, clase opcional]], opcionesPunto: (s) => [[...]] (fila 839: el menú de un clic sin señalar nada;
+     sin ella, ese clic no hace nada) }. Devuelve { ocultar, hayMenu, destruir }. */
   function montar(opc) {
     var menu = null;
 
@@ -79893,7 +79973,7 @@ var PlantillaSeleccion = (function () {
       menu = document.createElement('div');
       menu.className = 'cep-menu-sel';
       menu.addEventListener('mousedown', function (e) { e.preventDefault(); });
-      opc.opciones(s).forEach(function (o) {
+      (s.punto ? opc.opcionesPunto(s) : opc.opciones(s)).forEach(function (o) {
         var b = document.createElement('button');
         b.type = 'button'; b.textContent = o[0];
         if (o[2]) b.className = o[2];
@@ -79910,6 +79990,7 @@ var PlantillaSeleccion = (function () {
       if (!opc.activo() || (menu && menu.contains(ev.target))) return;
       setTimeout(function () {
         var s = opc.activo() ? seleccionValida(opc.documento(), opc.conHuecos) : null;
+        if (!s && opc.activo() && opc.opcionesPunto) s = puntoValido(opc.documento(), ev);
         if (!s) { if (!menu || !menu.matches(':hover')) ocultar(); return; }
         mostrar(s);
       }, 0);
@@ -79931,26 +80012,6 @@ var PlantillaSeleccion = (function () {
 
   /* ---------- los cuadros pequeños ---------- */
 
-  /* «Cambiar por un campo variable…»: el buscador de huecos de siempre. `alElegir(hueco)`. */
-  function cambiarPorUnDato(s, alElegir, tipo) {
-    var viejo = document.getElementById('cep-hueco-temporal');
-    if (viejo) viejo.remove();
-    var caja = document.createElement('div');
-    caja.id = 'cep-hueco-temporal';
-    caja.style.cssText = 'position:fixed;left:' + Math.round(s.rect.left) + 'px;top:' + Math.round(s.rect.bottom) + 'px;width:1px;height:1px;overflow:hidden';
-    var campo = document.createElement('input'), boton = document.createElement('button');
-    boton.type = 'button';
-    caja.appendChild(campo); caja.appendChild(boton);
-    document.body.appendChild(caja);
-    HuecosBuscador.montar({ boton: boton, campos: [campo], tipo: tipo });
-    campo.addEventListener('input', function () {
-      var hueco = campo.value.trim();
-      caja.remove();
-      if (hueco) alElegir(hueco);
-    });
-    boton.click();
-  }
-
   /* «Cambiar por otro texto…» (fila 322): el trozo seleccionado ya escrito, para corregirlo. Devuelve el texto nuevo, o
      null si se cancela o no hay nada que cambiar (vacío, o igual que antes). */
   async function cuadroCambiarTexto(texto) {
@@ -79967,9 +80028,63 @@ var PlantillaSeleccion = (function () {
   }
 
   return { pintarDocumento: pintarDocumento, resaltarHuecos: resaltarHuecos, primerSitioDeTexto: primerSitioDeTexto,
-    seleccionValida: seleccionValida, montar: montar, cambiarPorUnDato: cambiarPorUnDato, cuadroCambiarTexto: cuadroCambiarTexto };
+    seleccionValida: seleccionValida, puntoValido: puntoValido, montar: montar, cuadroCambiarTexto: cuadroCambiarTexto };
 })();
 window.PlantillaSeleccion = PlantillaSeleccion;
+
+;
+/* ---- js/plantilla-poner-campo.js ---- */
+/* ============================================================
+   plantilla-poner-campo.js — «Poner un campo aquí…» y «Poner un campo en
+   su lugar…», lo que comparten «Retocar» (js/plantilla-retocar-pantalla.js)
+   y «Convertir en plantilla» (js/convertir-en-plantilla-pantalla.js)
+   (fila 839, docs/839-PONER-UN-CAMPO-CON-UN-CLIC.md).
+
+   Las dos pantallas montan el menú de js/plantilla-seleccion.js con lo que
+   devuelve `opciones(contexto)`:
+     - con texto seleccionado, una sola entrada, «Poner un campo en su
+       lugar…» (antes «Cambiar por un campo variable…»), que cambia el texto
+       por el campo elegido;
+     - con un clic sin señalar nada, «Poner un campo aquí…»: el campo entra
+       justo en ese punto del párrafo (cambio `insertar`, js/plantilla-insertar.js).
+   El campo se elige en la ventana de la fila 838 (`CamposElegir`).
+
+   `contexto`: { tipo: () => nombre del tipo de asunto de la plantilla,
+                 indiceDe: async (s) => índice del párrafo en el Word original, o null si no se sabe,
+                 anadir: async (cambio) => apunta el cambio y repinta }.
+   ============================================================ */
+var PlantillaPonerCampo = (function () {
+
+  var AVISO_PARRAFO = 'No sé en cuál de los párrafos iguales quieres poner el campo. Ponlo en Word y usa «Sustituir el fichero».';
+
+  async function elegir(contexto, alElegir) {
+    try { await CamposElegir.abrir({ tipo: contexto.tipo, alElegir: alElegir }); }
+    catch (e) { U.fallo('No he podido abrir la lista de campos', e); }
+  }
+
+  /* Un clic sin señalar nada: el campo entra en ese punto. */
+  async function aqui(s, contexto) {
+    var indice = await contexto.indiceDe(s);
+    if (indice === null || indice === undefined) { U.aviso(AVISO_PARRAFO, 'ambar'); return; }
+    await elegir(contexto, function (c) {
+      return contexto.anadir({ tipo: 'insertar', indice: indice, antes: s.antes, buscar: '', poner: c.marca, nombreCampo: c.nombre });
+    });
+  }
+
+  /* Texto seleccionado: el campo ocupa su lugar. */
+  function enSuLugar(s, contexto) {
+    return elegir(contexto, function (c) {
+      return contexto.anadir({ tipo: 'dato', buscar: s.texto, poner: c.marca, nombreCampo: c.nombre });
+    });
+  }
+
+  /* Lo que ofrece la entrada de campo en el menú de la selección: [texto, acción]. */
+  function opcionDeSeleccion(s, contexto) { return ['Poner un campo en su lugar…', function () { enSuLugar(s, contexto); }]; }
+  function opcionesDePunto(s, contexto) { return [['Poner un campo aquí…', function () { aqui(s, contexto); }]]; }
+
+  return { opcionDeSeleccion: opcionDeSeleccion, opcionesDePunto: opcionesDePunto, AVISO_PARRAFO: AVISO_PARRAFO };
+})();
+window.PlantillaPonerCampo = PlantillaPonerCampo;
 
 ;
 /* ---- js/plantilla-retocar.js ---- */
@@ -79996,6 +80111,8 @@ var PlantillaRetocar = (function () {
     if (l.tipo === 'condicion') return { antes: 'Texto condicional: «' + l.resumen + '» solo sale si «' + l.campo + '» es «' + l.valor + '»', despues: '' };
     if (l.tipo === 'quitar') return { antes: l.buscar, despues: 'se quita' };
     if (l.tipo === 'cadavez') return { antes: l.buscar, despues: 'Se pregunta cada vez: ' + l.nombreDato };
+    var d = PlantillaInsertar.descripcion(l);   /* fila 839: un campo puesto con un clic */
+    if (d) return d;
     return { antes: l.buscar, despues: l.poner };
   }
 
@@ -80011,8 +80128,19 @@ var PlantillaRetocar = (function () {
      saber con seguridad cuál es. */
   function parrafoOriginal(textosDom, posicion, textosTrabajo, sobrevivientes) {
     var D = textosDom.map(plano), W = textosTrabajo.map(plano), t = D[posicion];
-    if (!t || W.length !== sobrevivientes.length) return null;
+    if (t === undefined || W.length !== sobrevivientes.length) return null;
     var k = -1;
+    if (!t) {
+      /* Fila 839: una línea vacía (donde también se puede poner un campo). Si la vista y el Word tienen los mismos párrafos, es el mismo
+         lugar; si no, la que ocupa el mismo puesto entre las vacías, siempre que haya las mismas. */
+      if (D.length === W.length && !W[posicion]) k = posicion;
+      else {
+        var vacios = function (L) { var r = []; L.forEach(function (x, i) { if (!x) r.push(i); }); return r; };
+        var dv = vacios(D), wv = vacios(W);
+        if (dv.length === wv.length) k = wv[dv.indexOf(posicion)];
+      }
+      return k === undefined || k === -1 ? null : sobrevivientes[k];
+    }
     if (D.length === W.length && W[posicion] === t) k = posicion;
     else {
       var cand = [];
@@ -80029,12 +80157,12 @@ var PlantillaRetocar = (function () {
     var s = { lineas: [], trabajo: null, cuenta: 0 };
 
     function opciones() {
-      var cambios = s.lineas.filter(function (l) { return l.tipo !== 'parrafo' && l.tipo !== 'condicion'; })
+      var cambios = s.lineas.filter(function (l) { return l.tipo !== 'parrafo' && l.tipo !== 'condicion' && l.tipo !== 'insertar'; })
         .map(function (l) { return { id: l.id, buscar: l.buscar, poner: l.poner }; }).sort(porLargo);
       var condiciones = {};
       s.lineas.forEach(function (l) { if (l.tipo === 'condicion') condiciones[l.indice] = TextoCondicional.marcaEscrita(l.campo, l.valor); });
       return {
-        cambios: cambios, sobrevivientes: [], condiciones: condiciones,
+        cambios: cambios, sobrevivientes: [], condiciones: condiciones, inserciones: PlantillaInsertar.agrupar(s.lineas),
         quitarParrafos: s.lineas.filter(function (l) { return l.tipo === 'parrafo'; }).map(function (l) { return l.indice; })
       };
     }
@@ -80053,7 +80181,8 @@ var PlantillaRetocar = (function () {
     s.tocado = function () { return s.lineas.length > 0; };
 
     /* Añade un cambio: { tipo: 'texto'|'dato'|'cadavez'|'quitar', buscar, poner, nombreDato? }, o
-       { tipo: 'parrafo', indice, resumen }, o { tipo: 'condicion', indice, resumen, campo, valor } (fila 510). Devuelve { linea } o { aviso } si no se puede. */
+       { tipo: 'parrafo', indice, resumen }, o { tipo: 'condicion', indice, resumen, campo, valor } (fila 510), o
+       { tipo: 'insertar', indice, antes, poner, nombreCampo } (fila 839: un campo en un punto, sin texto seleccionado). Devuelve { linea } o { aviso } si no se puede. */
     s.anadir = async function (m) {
       s.cuenta++;
       var linea = Object.assign({ id: 'ret' + s.cuenta }, m);
@@ -80069,6 +80198,14 @@ var PlantillaRetocar = (function () {
         s.lineas.push(linea);
         await s.aplicar();
         return { linea: linea };
+      }
+      if (linea.tipo === 'insertar') {
+        s.lineas.push(linea);
+        await s.aplicar();
+        if (s.veces(linea)) return { linea: linea };
+        s.lineas.pop();
+        await s.aplicar();
+        return { aviso: 'No he podido poner el campo ahí. Prueba en otro sitio del párrafo.' };
       }
       s.lineas.push(linea);
       await s.aplicar();
@@ -80160,7 +80297,7 @@ var PlantillaRetocarPantalla = (function () {
         '<div class="cep-doc"></div>' +
         '<div class="cep-lateral">' +
           '<h3 class="cer-titulo"></h3>' +
-          '<p class="nota">Selecciona con el ratón el trozo que quieras cambiar.</p>' +
+          '<p class="nota">Pulsa en un sitio para poner un campo ahí. Señala un trozo para cambiarlo.</p>' +
           '<div class="cep-rotulo">Lo que has cambiado</div>' +
           '<div class="cep-lineas"></div>' +
           '<p class="nota cer-pie-nota">Para añadir párrafos, tablas o cambiar el formato: corrígelo en Word y usa «Sustituir el fichero».</p>' +
@@ -80178,14 +80315,14 @@ var PlantillaRetocarPantalla = (function () {
       conHuecos: true,
       opciones: function (s) {
         return [
-          ['Cambiar por un campo variable…', function () { cambiarPorUnDato(s); }],
+          PlantillaPonerCampo.opcionDeSeleccion(s, contextoDeCampo),
           ['Cambiar por otro texto…', function () { cambiarPorOtroTexto(s); }],
-          ['Esto se pregunta cada vez', function () { sePreguntaCadaVez(s); }],
           ['Quitar del documento', function () { anadir({ tipo: 'quitar', buscar: s.texto, poner: '' }); }],
           ['Quitar el párrafo entero', function () { quitarElParrafo(s); }],
           ['Texto condicional…', function () { textoCondicional(s); }, 'cep-menu-nuevo']
         ];
-      }
+      },
+      opcionesPunto: function (s) { return PlantillaPonerCampo.opcionesDePunto(s, contextoDeCampo); }   /* fila 839 */
     });
   }
 
@@ -80326,36 +80463,17 @@ var PlantillaRetocarPantalla = (function () {
     await refrescar();
   }
 
-  function cambiarPorUnDato(s) {
-    PlantillaSeleccion.cambiarPorUnDato(s, function (hueco) { anadir({ tipo: 'dato', buscar: s.texto, poner: hueco }); }, plantilla.tipo);
-  }
+  /* Fila 839: lo que necesita js/plantilla-poner-campo.js. */
+  var contextoDeCampo = {
+    tipo: function () { return plantilla && plantilla.tipo; },
+    indiceDe: function (s) { return Promise.resolve(indiceDelParrafo(s)); },
+    anadir: function (m) { return anadir(m); }
+  };
 
   async function cambiarPorOtroTexto(s) {
     sel.ocultar();
     var nuevo = await PlantillaSeleccion.cuadroCambiarTexto(s.texto);
     if (nuevo) await anadir({ tipo: 'texto', buscar: s.texto, poner: nuevo });
-  }
-
-  /* Un nombre que ya es un hueco del catálogo o un campo del tipo no vale como «se pregunta cada vez». */
-  function nombreOcupado(nombre) {
-    var k = U.normalizar(nombre).replace(/\s+/g, '');
-    if (Plantillas.HUECOS.some(function (h) { return U.normalizar(h.clave).replace(/\s+/g, '') === k || U.normalizar(h.etiqueta).replace(/\s+/g, '') === k; })) return true;
-    var config = (App.E.campos && App.E.campos.porTipo && App.E.campos.porTipo[plantilla.tipo]) || [];
-    return config.some(function (cfg) {
-      try { return U.normalizar(Campos.nombreDeCampo(cfg, App.E.campos)).replace(/\s+/g, '') === k; } catch (e) { return false; }
-    });
-  }
-
-  async function sePreguntaCadaVez(s) {
-    sel.ocultar();
-    var ok = await U.preguntar('¿Cómo se llama este dato?',
-      '<input id="cep-nombre-dato" class="campo" placeholder="Motivo de la salida" autocomplete="off">' +
-      '<p class="nota">Se preguntará cada vez que se genere el documento, en «Faltan datos para este documento».</p>', 'Aceptar');
-    if (!ok) return;
-    var nombre = ((document.getElementById('cep-nombre-dato') || {}).value || '').trim();
-    if (!nombre) return;
-    if (nombreOcupado(nombre)) { U.aviso('Ya hay un dato con ese nombre. Elígelo en «Cambiar por un campo variable…».', 'ambar'); return; }
-    await anadir({ tipo: 'cadavez', buscar: s.texto, poner: '{campo:' + nombre + '}', nombreDato: nombre });
   }
 
   /* El índice, en el Word original, del párrafo donde está lo seleccionado (null si no se sabe cuál es). */
@@ -80438,6 +80556,57 @@ var PlantillaRetocarPantalla = (function () {
 window.PlantillaRetocarPantalla = PlantillaRetocarPantalla;
 
 ;
+/* ---- js/convertir-en-plantilla-campo.js ---- */
+/* ============================================================
+   convertir-en-plantilla-campo.js — poner un campo con un clic en «Convertir
+   en plantilla» (fila 839, docs/839-PONER-UN-CAMPO-CON-UN-CLIC.md): lo propio
+   de esta pantalla; el menú y la ventana de elegir son de
+   js/plantilla-poner-campo.js, y el cambio `insertar`, de
+   js/plantilla-insertar.js.
+
+   Aquí: qué párrafo del Word original es el que se ve (la copia de trabajo
+   puede llevar el párrafo `{{MEMBRETE}}` de más al principio) y cómo entra
+   cada campo puesto en «Lo que has marcado tú».
+   ============================================================ */
+var ConvertirEnPlantillaCampo = (function () {
+
+  /* El índice, en el Word original, del párrafo `posicion` de la vista (`textosDom`: el texto de cada párrafo pintado), o null. */
+  async function indiceDelParrafo(trabajo, textosDom, posicion) {
+    var W = (await DocxSustituir.leerParrafos(trabajo.bytes)).cuerpo, D = textosDom, pos = posicion;
+    if (W.length === trabajo.sobrevivientes.length + 1) {   /* el membrete que pone la app, delante de todo */
+      W = W.slice(1); D = D.slice(1); pos--;
+      if (pos < 0) return null;
+    }
+    return PlantillaRetocar.parrafoOriginal(D, pos, W, trabajo.sobrevivientes);
+  }
+
+  /* La línea de «Lo que has marcado tú» para un cambio de campo (`insertar` o `dato`, de js/plantilla-poner-campo.js). */
+  function lineaManual(m) {
+    var d = PlantillaInsertar.descripcion(m);
+    return Object.assign({}, m, {
+      mostrar: d.antes, mostrarPoner: d.despues,
+      etiqueta: m.tipo === 'insertar' ? m.nombreCampo : ConvertirEnPlantillaPropuestas.etiquetaDe(m.poner)
+    });
+  }
+
+  /* El contexto de js/plantilla-poner-campo.js. `dep`: { estado: () => estado de la conversión, documento: () => el documento pintado,
+     anadir: async (línea manual) => la apunta y repinta }. */
+  function contexto(dep) {
+    return {
+      tipo: function () { var st = dep.estado(); return st && st.plantilla && st.plantilla.tipo; },
+      indiceDe: function (s) {
+        var parrafos = Array.prototype.filter.call(dep.documento().querySelectorAll('p'), function (p) { return !p.closest('header, footer'); });
+        return indiceDelParrafo(dep.estado().trabajo, parrafos.map(function (p) { return p.textContent; }), parrafos.indexOf(s.parrafo));
+      },
+      anadir: function (m) { return dep.anadir(lineaManual(m)); }
+    };
+  }
+
+  return { contexto: contexto, indiceDelParrafo: indiceDelParrafo, lineaManual: lineaManual };
+})();
+window.ConvertirEnPlantillaCampo = ConvertirEnPlantillaCampo;
+
+;
 /* ---- js/convertir-en-plantilla-pantalla.js ---- */
 /* ============================================================
    convertir-en-plantilla-pantalla.js — la pantalla de «Convertir en
@@ -80490,12 +80659,12 @@ var ConvertirEnPlantillaPantalla = (function () {
       activo: function () { return !!capa && paso === 1; },
       opciones: function (s) {
         return [
-          ['Cambiar por un campo variable…', function () { cambiarPorUnDato(s); }],
+          PlantillaPonerCampo.opcionDeSeleccion(s, contextoDeCampo),
           ['Cambiar por otro texto…', function () { cambiarPorOtroTexto(s); }],
-          ['Esto se pregunta cada vez', function () { sePreguntaCadaVez(s); }],
           ['Quitar del documento', function () { quitarDelDocumento(s); }]
         ];
-      }
+      },
+      opcionesPunto: function (s) { return PlantillaPonerCampo.opcionesDePunto(s, contextoDeCampo); }   /* fila 839 */
     });
   }
 
@@ -80620,7 +80789,8 @@ var ConvertirEnPlantillaPantalla = (function () {
     var antes = l.mostrar || l.buscar;
     var despues = l.grupo === 'quitar' ? 'se quita' : (l.mostrarPoner || l.etiqueta);
     var tipoManual = l.tipo === 'cadavez' ? 'Se pregunta cada vez: ' + l.nombreDato : null;
-    texto.innerHTML = '<span class="cep-antes">' + esc(antes) + '</span> → <span class="cep-despues">' + esc(tipoManual || despues) + '</span>' +
+    texto.innerHTML = l.tipo === 'insertar' ? '<span class="cep-antes">' + esc(antes) + '</span>' :   /* fila 839: «Campo «x» puesto» */
+      '<span class="cep-antes">' + esc(antes) + '</span> → <span class="cep-despues">' + esc(tipoManual || despues) + '</span>' +
       ' · <span class="cep-veces">' + textoVeces(api.veces(l)) + '</span>' +
       (l.nota ? ' <span class="cep-nota">' + esc(l.nota) + '</span>' : '');
     texto.onclick = function () { irADocumento(l); };
@@ -80773,32 +80943,18 @@ var ConvertirEnPlantillaPantalla = (function () {
     await refrescar();
   }
 
-  function cambiarPorUnDato(s) {
-    PlantillaSeleccion.cambiarPorUnDato(s, function (hueco) {
-      marcarManual({ tipo: 'dato', buscar: s.texto, poner: hueco, mostrarPoner: hueco, etiqueta: ConvertirEnPlantillaPropuestas.etiquetaDe(hueco) });
-    }, st.plantilla && st.plantilla.tipo);
-  }
+  /* Fila 839: lo que necesita js/plantilla-poner-campo.js (la pieza propia de esta pantalla: js/convertir-en-plantilla-campo.js). */
+  var contextoDeCampo = ConvertirEnPlantillaCampo.contexto({
+    estado: function () { return st; },
+    documento: function () { return capa && capa.querySelector('.cep-doc .cep-hoja-interior'); },
+    anadir: function (linea) { return marcarManual(linea); }
+  });
 
   /* Fila 322: un trozo por otro texto, que se escribe. Entra en «Lo que has marcado tú» como los demás. */
   async function cambiarPorOtroTexto(s) {
     sel.ocultar();
     var nuevo = await PlantillaSeleccion.cuadroCambiarTexto(s.texto);
     if (nuevo) await marcarManual({ tipo: 'otrotexto', buscar: s.texto, poner: nuevo, mostrarPoner: nuevo, etiqueta: nuevo });
-  }
-
-  async function sePreguntaCadaVez(s) {
-    sel.ocultar();
-    var ok = await U.preguntar('¿Cómo se llama este dato?',
-      '<input id="cep-nombre-dato" class="campo" placeholder="Motivo de la salida" autocomplete="off">' +
-      '<p class="nota">Se preguntará cada vez que se genere el documento, en «Faltan datos para este documento».</p>', 'Aceptar');
-    if (!ok) return;
-    var nombre = ((document.getElementById('cep-nombre-dato') || {}).value || '').trim();
-    if (!nombre) return;
-    if (api.nombreDeDatoOcupado(nombre)) {
-      U.aviso('Ya hay un dato con ese nombre. Elígelo en «Cambiar por un campo variable…».', 'ambar');
-      return;
-    }
-    await marcarManual({ tipo: 'cadavez', buscar: s.texto, poner: '{campo:' + nombre + '}', nombreDato: nombre, etiqueta: nombre });
   }
 
   function quitarDelDocumento(s) {
