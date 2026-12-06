@@ -18373,7 +18373,10 @@ window.IndiceArchivo = IndiceArchivo;
          se usa la fecha del nombre, como aproximada) y, si se ha pedido
          «Conservar más tiempo», hasta cuándo. */
       archivadoEl: ficha.cerradoEl ? String(ficha.cerradoEl).slice(0, 10) : undefined,
-      conservarHasta: ficha.conservarHasta || undefined
+      conservarHasta: ficha.conservarHasta || undefined,
+      /* Fila 845 (js/conservacion-fin-tramite.js): el plazo de conservación cuenta desde aquí. */
+      finTramite: ficha.finTramite || undefined,
+      finTramiteAMano: ficha.finTramiteAMano || undefined
     };
   }
 
@@ -20304,7 +20307,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '06-dic-2026 · 06:11';
+App.VERSION = '06-dic-2026 · 09:58';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20457,6 +20460,7 @@ App.VERSION = '06-dic-2026 · 06:11';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '845', fecha: '2026-12-06', texto: 'El plazo para conservar un asunto cerrado empieza ahora cuando termina el trámite, no el día en que se pulsa «Cerrar el asunto». En la ficha de un asunto cerrado, bajo la cabecera, sale «Cerrado el … · Fin del trámite: …» (el día más reciente en que se envió, se registró o se fechó uno de sus documentos), con un lápiz para corregirlo; los asuntos que ya estaban cerrados lo reciben solos. En los ajustes de cada tipo, «Conservar ___ años desde el fin del trámite» y «Tabla de valoración»: solo avisan los tipos con años y con tabla. En Ajustes › Problemas, «Mandar a la papelera» pasa a ser «Eliminar con autorización…»: pide el día y el número de la autorización de la Comisión Andaluza de Valoración de Documentos, y la papelera lo apunta.' },
   { id: '868', fecha: '2026-12-06', texto: 'Dar de alta a un solicitante es más seguro: «Curso de alta» ya no sale (lo pone la app) y hay dos casillas nuevas, «Plaza para el curso» (el curso actual, extraordinario, o el siguiente, ordinario) y «Curso solicitado» (una lista con los cursos del centro, sin escribir a mano). La fecha de nacimiento tiene calendario y debajo dice el curso que le toca por edad, con aviso si el curso solicitado es otro. Si el DNI o NIE tiene la letra mal, avisa y no deja guardar; y si el Nº de identificación escolar o el documento ya son de otra persona, lo dice y ofrece «Es esa persona: elegirla». Lo mismo vale al cambiar los datos de un solicitante; a los que ya tenían un curso escrito, se les pasa a «Curso solicitado».' },
   { id: '867', fecha: '2026-12-05', texto: 'Una nota que se ve siempre en el asunto: en el diario, «Fijar arriba» en una nota la deja en una franja amarilla «Importante» justo debajo de la cabecera, con su texto entero, quién la escribió y cuándo. «Quitar de arriba» la saca de la franja, pero la nota sigue en el diario. En la franja, «+ Añadir» escribe una nota nueva ya fijada; sin franja, está en el menú «⋯» › «Escribir algo importante…». La misma franja sale arriba en la ventana de enviar un correo o un mensaje de Séneca. En un asunto cerrado, y para los directivos, se ve sin botones.' },
   { id: '858', fecha: '2026-12-05', texto: 'Claude ya puede dejar preparada la guía de un tipo de asunto. Si hay una, en Ajustes › Tipos de asunto la tarjeta del tipo dice «Guía propuesta por Claude» y, al abrir la guía del tipo, sale una franja arriba con «Verla». Se ve como una guía (la lista de tareas a la izquierda y la tarea elegida a la derecha) y no se puede cambiar; abajo, «Ponerla» (la guía del tipo pasa a ser esa, con una copia de la de antes, y se abre para retocarla) o «Descartarla». Los asuntos que ya están abiertos no cambian.' },
@@ -24927,10 +24931,11 @@ App.cerrarAsunto = async function (a) {
       if (yaArchivada) {
         var handleYaArchivada = await carpetaTerceroYa.getDirectoryHandle(nombreEnArchivo);
         var totalFicherosYa = await Carpetas.contarFicheros(handleYaArchivada);
-        await App.anotar(a.nombre, {
+        var cerradoYa = a.ficha.cerradoEl || U.ahora();
+        await App.anotar(a.nombre, Object.assign({
           estado: 'cerrado', categoria: categoria, tercero: tercero,
-          cerradoEl: a.ficha.cerradoEl || U.ahora(), ficheros: totalFicherosYa, archivandose: undefined
-        });
+          cerradoEl: cerradoYa, ficheros: totalFicherosYa, archivandose: undefined
+        }, window.FinTramite ? FinTramite.alCerrar(a.ficha, cerradoYa) : {}));   /* fila 845: el «Fin del trámite» */
         await actualizarIndiceAlArchivar(nombreEnArchivo, categoria, tercero, handleYaArchivada, a.nombre);
         App.E.recienArchivados[a.nombre] = true;
         U.aviso('Este asunto ya estaba cerrado. He puesto la lista al día.', 'bueno');
@@ -24971,10 +24976,11 @@ App.cerrarAsunto = async function (a) {
   try {
     var handleArchivado = await destino.getDirectoryHandle(nombreEnArchivo);
     var totalFicheros = await Carpetas.contarFicheros(handleArchivado);
-    await App.anotar(a.nombre, {
+    var cerradoAhora = U.ahora();
+    await App.anotar(a.nombre, Object.assign({
       estado: 'cerrado', categoria: categoria, tercero: tercero,
-      cerradoEl: U.ahora(), cerradoPor: App.E.usuario, ficheros: totalFicheros, archivandose: undefined
-    });
+      cerradoEl: cerradoAhora, cerradoPor: App.E.usuario, ficheros: totalFicheros, archivandose: undefined
+    }, window.FinTramite ? FinTramite.alCerrar(a.ficha, cerradoAhora) : {}));   /* fila 845: el «Fin del trámite» */
     /* Fila 648: quien busca la carpeta con la clave de siempre (hitos, ficha, notas de los relacionados) la encuentra
        con `ArchivoNombreCorto.deArchivo`. */
     if (window.ArchivoNombreCorto) ArchivoNombreCorto.apuntar(a.nombre, nombreEnArchivo);
@@ -30386,20 +30392,22 @@ var ProblemasTextos = (function () {
     };
   }
 
-  /* e) Plazo de conservación cumplido: los textos de siempre. `elementos`: [{ nombre, dato, detalle }] */
+  /* e) Plazo de conservación cumplido. `elementos`: [{ nombre, dato, detalle }]. Fila 845: el plazo cuenta desde el fin
+     del trámite, solo avisan los tipos con tabla de valoración y para eliminar hace falta la autorización de la Comisión. */
   function conservacion(elementos) {
     var n = elementos.length;
     return {
-      titulo: n === 1 ? '1 asunto archivado ha cumplido su plazo de conservación'
-        : n + ' asuntos archivados han cumplido su plazo de conservación',
-      que: 'Estos asuntos del ARCHIVO ya han cumplido el plazo de su tipo. Nada se borra solo.',
-      porque: 'Cada tipo de asunto lleva su plazo de conservación, según las tablas de valoración de la Junta de Andalucía.',
+      titulo: n === 1 ? '1 asunto cerrado ha cumplido su plazo de conservación'
+        : n + ' asuntos cerrados han cumplido su plazo de conservación',
+      que: 'Estos asuntos del ARCHIVO ya han cumplido el plazo de su tipo, contado desde el fin del trámite. Nada se borra solo. ' +
+        'Para eliminarlos hace falta la autorización de la Comisión Andaluza de Valoración de Documentos.',
+      porque: 'Cada tipo de asunto lleva su plazo de conservación y su tabla de valoración, según las tablas de la Junta de Andalucía.',
       elegir: true,
       antes: 'Elige los que quieras:',
       elementos: elementos,
       acciones: [
-        { texto: 'Mandar a la papelera', id: 'btn-conservacion-papelera',
-          explica: 'Los elegidos pasan a la papelera, con su carpeta entera. Desde allí se pueden devolver a su sitio.' },
+        { texto: 'Eliminar con autorización…', id: 'btn-conservacion-eliminar',
+          explica: 'Pide el día y el número de la autorización de la Comisión. Los elegidos pasan a la papelera, con su carpeta entera, y se apunta la autorización.' },
         { texto: 'Conservar más tiempo…', id: 'btn-conservacion-mas',
           explica: 'Apunta que los elegidos se conservan más años, contando desde hoy. Nada se borra.' }
       ]
@@ -49651,6 +49659,7 @@ window.RepartirFicheros = RepartirFicheros;
           '</div>' +
         '</div>' +
       '</header>' +
+      '<div id="ficha-fin-tramite"></div>' +   /* fila 845: «Cerrado el…» y «Fin del trámite» de un asunto cerrado */
       '<div id="ficha-importante"></div>' +   /* fila 867: la franja «Importante» */
       '<div id="ficha-presencia"></div>' +
       '<div id="ficha-sellos"></div>' +
@@ -49682,6 +49691,7 @@ window.RepartirFicheros = RepartirFicheros;
     if (sitioRuta && window.RutaCarpetas) sitioRuta.appendChild(RutaCarpetas.boton(a, N.modoActual));   /* fila 637: a la vista, junto a «Archivar» */
     if (sitioRuta && window.RutaChromebook && RutaChromebook.activo()) sitioRuta.appendChild(RutaChromebook.botonDrive(a));   /* fila 770 */
     pintarAcciones(a, abierto);
+    if (window.FinTramite) FinTramite.pintarLinea($('ficha-fin-tramite'), a, !abierto);   /* fila 845 */
     if (window.NotasFijadasVer) NotasFijadasVer.pintarFranja(a);   /* fila 867 */
     N.pintarNotas(a, abierto);
     N.pintarAvisoDeTipo(a, tipo);
@@ -62107,9 +62117,11 @@ window.Reservados = Reservados;
    - `conservarAnios` en cada tipo de `tipos.json` (entero; vacío = sin
      plazo, y entonces nunca avisa). Se pone en «Datos del tipo»
      (`filaDeTipo`).
-   - Cada entrada del índice del ARCHIVO guarda `archivadoEl` (de
-     `cerradoEl`). Sin él, la fecha del nombre de la carpeta, marcada
-     como aproximada.
+   - Fila 845: el plazo cuenta desde el «Fin del trámite» del asunto (`finTramite`, js/conservacion-fin-tramite.js), no
+     desde el día en que se cierra en la app. Cada entrada del índice del ARCHIVO lo guarda; sin él, el día del
+     cierre y, sin cierre, la fecha del nombre de la carpeta, marcada como aproximada.
+   - `tablaValoracion` en cada tipo (texto corto, p. ej. «TV 23»): solo avisan los tipos con años Y con tabla. Sin
+     tabla de valoración aprobada no se puede eliminar nada, y no avisa nunca.
    - `conservarHasta` (AAAA-MM-DD) en la ficha del archivado (y en su
      entrada del índice) manda sobre el cálculo: lo pone «Conservar más
      tiempo…».
@@ -62139,6 +62151,8 @@ var Conservacion = (function () {
     return n > 0 ? n : 0;
   }
 
+  function tablaDeTipo(tipo) { return String((tipo && tipo.tablaValoracion) || '').trim(); }
+
   /* 2024-02-29 + 1 año = 2025-02-28. */
   function sumarAnios(iso, n) {
     var p = String(iso).split('-').map(Number);
@@ -62153,16 +62167,17 @@ var Conservacion = (function () {
 
   function legible(iso) { return iso ? iso.split('-').reverse().join('-') : ''; }
 
-  /* El plazo de una entrada del índice, o null si su tipo no tiene. */
+  /* El plazo de una entrada del índice, o null si su tipo no tiene años o no tiene tabla de valoración. */
   function plazoDe(e, listaTipos, hoy) {
-    var anios = aniosDeTipo(tipoPorNombre(e.tipo, listaTipos));
-    if (!anios) return null;
-    var base = e.archivadoEl || String(e.cerradoEl || '').slice(0, 10);
+    var tipo = tipoPorNombre(e.tipo, listaTipos);
+    var anios = aniosDeTipo(tipo);
+    if (!anios || !tablaDeTipo(tipo)) return null;
+    var base = e.finTramite || e.archivadoEl || String(e.cerradoEl || '').slice(0, 10);
     var aproximada = false;
     if (!base) { base = isoDeAammdd(e.fecha); aproximada = true; }
     if (!base) return null;
     var hasta = e.conservarHasta || sumarAnios(base, anios);
-    return { anios: anios, archivadoEl: base, aproximada: aproximada, hasta: hasta,
+    return { anios: anios, tabla: tablaDeTipo(tipo), finTramite: base, archivadoEl: base, aproximada: aproximada, hasta: hasta,
              porPeticion: !!e.conservarHasta, cumplido: hasta < (hoy || U.hoyIso()) };
   }
 
@@ -62193,12 +62208,34 @@ var Conservacion = (function () {
     fila.innerHTML =
       '<label class="etiqueta-en-linea">Conservar ' +
         '<input type="number" min="1" step="1" class="campo campo-plazo tipo-conservar-anios" placeholder="—"> ' +
-        'años después de archivar</label>' +
-      '<p class="nota">Vacío: sin plazo, y no avisa nunca. Cuando un archivado lo cumpla, sale en ' +
-        'Ajustes › Problemas; nunca se borra nada solo. Plazos de referencia: ' +
-        '<a href="' + ENLACE + '" target="_blank" rel="noopener">tablas de valoración de la Junta de Andalucía</a>.</p>';
+        'años desde el fin del trámite</label> ' +
+      '<label class="etiqueta-en-linea">Tabla de valoración: ' +
+        '<input type="text" maxlength="30" class="campo campo-plazo tipo-conservar-tabla" placeholder="p. ej. TV 23"></label>' +
+      '<p class="nota">Sin tabla de valoración aprobada, los asuntos de este tipo no se pueden eliminar y no avisa nunca. ' +
+        'Con años y tabla, cuando un asunto cerrado cumpla el plazo sale en Ajustes › Problemas; nunca se borra nada solo. ' +
+        'Plazos de referencia: <a href="' + ENLACE + '" target="_blank" rel="noopener">tablas de valoración de la Junta de Andalucía</a>.</p>';
     var campo = fila.querySelector('.tipo-conservar-anios');
     campo.value = aniosDeTipo(tipo) || '';
+    var tabla = fila.querySelector('.tipo-conservar-tabla');
+    tabla.value = tablaDeTipo(tipo);
+    tabla.onchange = async function () {
+      var texto = tabla.value.trim();
+      var t = tipoPorNombre(tipo.tipo) || tipo;
+      var antes = tablaDeTipo(t);
+      if (texto === antes) return;
+      [t, tipo].forEach(function (x) { if (texto) x.tablaValoracion = texto; else delete x.tablaValoracion; });
+      tabla.disabled = true;
+      try {
+        await App.enFila(App.FICHERO_TIPOS, function () { return App.guardarTipos(); });
+        U.aviso(tipo.tipo + (texto ? ': tabla de valoración ' + texto + '.' : ': sin tabla de valoración, no avisa.'), 'bueno');
+      } catch (e) {
+        [t, tipo].forEach(function (x) { if (antes) x.tablaValoracion = antes; else delete x.tablaValoracion; });
+        tabla.value = antes;
+        U.fallo('No he podido guardarlo', e);
+      }
+      tabla.disabled = false;
+      pintar();
+    };
     campo.onchange = async function () {
       var n = parseInt(campo.value, 10);
       if (!(n > 0)) n = 0;
@@ -62210,7 +62247,7 @@ var Conservacion = (function () {
       campo.disabled = true;
       try {
         await App.enFila(App.FICHERO_TIPOS, function () { return App.guardarTipos(); });
-        U.aviso(tipo.tipo + (n ? ': se conserva ' + n + (n === 1 ? ' año' : ' años') + ' después de archivar.' : ': sin plazo de conservación.'), 'bueno');
+        U.aviso(tipo.tipo + (n ? ': se conserva ' + n + (n === 1 ? ' año' : ' años') + ' desde el fin del trámite.' : ': sin plazo de conservación.'), 'bueno');
       } catch (e) {
         [t, tipo].forEach(function (x) { if (antes) x.conservarAnios = antes; else delete x.conservarAnios; });
         campo.value = antes || '';
@@ -62224,14 +62261,14 @@ var Conservacion = (function () {
   /* ---------- la tarjeta de «Problemas» ----------
 
      Fila 291 (docs/PROBLEMAS-CON-SU-SOLUCION.md): ya no es una sección de Ajustes sino la tarjeta
-     «N asuntos archivados han cumplido su plazo de conservación» (solo si hay), con la lista y los
-     dos botones de siempre. */
+     «N asuntos cerrados han cumplido su plazo de conservación» (solo si hay), con la lista y dos botones.
+     Fila 845: «Mandar a la papelera» pasa a ser «Eliminar con autorización…» (js/conservacion-eliminar.js). */
 
   var ultimaLista = [];
 
   function textoPlazo(p) {
     if (p.porPeticion) return 'conservar hasta el ' + legible(p.hasta);
-    return p.anios + (p.anios === 1 ? ' año' : ' años') + ' · cumplido el ' + legible(p.hasta);
+    return p.anios + (p.anios === 1 ? ' año' : ' años') + (p.tabla ? ' · tabla ' + p.tabla : '') + ' · cumplido el ' + legible(p.hasta);
   }
 
   var turno = 0;   /* si llegan dos cálculos a la vez, solo vale el último */
@@ -62247,36 +62284,15 @@ var Conservacion = (function () {
     var d = ProblemasTextos.conservacion(ultimaLista.map(function (x) {
       var e = x.entrada, p = x.plazo;
       return { nombre: e.nombre, dato: e.nombre,
-        detalle: (e.tipo ? e.tipo + ' · ' : '') + 'Archivado el ' + legible(p.archivadoEl) + (p.aproximada ? ' (aprox.)' : '') + ' · ' + textoPlazo(p) };
+        detalle: (e.tipo ? e.tipo + ' · ' : '') + 'Fin del trámite ' + legible(p.finTramite) + (p.aproximada ? ' (aprox.)' : '') + ' · ' + textoPlazo(p) };
     }));
-    d.acciones[0].alPulsar = function (indices) { return mandarElegidos(indices); };
+    d.acciones[0].alPulsar = function (indices) { return window.ConservacionEliminar ? ConservacionEliminar.eliminar(elegidos(indices), pintar) : Promise.resolve(); };
     d.acciones[1].alPulsar = function (indices) { return conservarMas(indices); };
     Problemas.registrar('conservacion', d);
   }
 
   function elegidos(indices) {
     return (indices || []).map(function (i) { return ultimaLista[i]; }).filter(Boolean);
-  }
-
-  async function mandarElegidos(indices) {
-    var lista = elegidos(indices);
-    if (!lista.length) { U.aviso('Elige antes alguno de la lista.', 'ambar'); return; }
-    if (!window.Papelera || !Papelera.mandarArchivado) { U.aviso('La papelera no está disponible ahora mismo.', 'malo'); return; }
-    var ok = await U.preguntar('Mandar a la papelera',
-      '<p>Se ' + (lista.length === 1 ? 'manda <strong>1 asunto</strong>' : 'mandan <strong>' + lista.length + ' asuntos</strong>') +
-      ' del ARCHIVO a la papelera, con su carpeta entera.</p>' +
-      '<p class="nota">Desde la papelera se pueden devolver a su sitio, como cualquier otro borrado.</p>',
-      'Mandar a la papelera');
-    if (!ok) return;
-    var bien = 0, fallos = [];
-    for (var i = 0; i < lista.length; i++) {
-      try { await Papelera.mandarArchivado(lista[i].entrada); bien++; }
-      catch (e) { fallos.push(lista[i].entrada.nombre + ': ' + U.mensajeDeError(e)); }
-    }
-    if (bien) U.aviso(bien + (bien === 1 ? ' asunto mandado' : ' asuntos mandados') + ' a la papelera.', 'bueno');
-    if (fallos.length) U.aviso('No he podido con ' + fallos.length + ': ' + fallos.join(' · '), 'malo');
-    await pintar();
-    if (typeof App.pintarPapelera === 'function') { try { await App.pintarPapelera(); } catch (e) { /* solo pintar */ } }
   }
 
   async function conservarMas(indices) {
@@ -62337,12 +62353,279 @@ var Conservacion = (function () {
   if (window.Problemas) Problemas.calculador('conservacion', pintar, 10 * 60 * 1000);
 
   return {
-    ENLACE: ENLACE,
+    ENLACE: ENLACE, tablaDeTipo: tablaDeTipo,
     sumarAnios: sumarAnios, plazoDe: plazoDe, cumplidos: cumplidos, leerCumplidos: leerCumplidos,
     filaDeTipo: filaDeTipo, pintar: pintar, revisarAlEntrar: revisarAlEntrar
   };
 })();
 window.Conservacion = Conservacion;
+
+;
+/* ---- js/conservacion-fin-tramite.js ---- */
+/* ============================================================
+   conservacion-fin-tramite.js — el «Fin del trámite» de un asunto cerrado (fila 845,
+   docs/845-PLAZO-DESDE-EL-FIN-DEL-TRAMITE.md).
+
+   Las tablas de valoración de la Junta cuentan los años de conservación «desde el final de la tramitación
+   administrativa», no desde el día en que alguien pulsa «Cerrar el asunto». Por eso cada asunto cerrado lleva
+   su «Fin del trámite» (`finTramite`, AAAA-MM-DD) en su ficha:
+
+   - lo apunta sola la app al cerrar (`alCerrar`): el día más reciente de entre lo que dicen los documentos del
+     asunto (el día en que se envió un papel, la fecha de registro, la fecha del documento); sin ningún documento
+     con fecha, el día del cierre. Lo que sea posterior al cierre no cuenta;
+   - se puede corregir a mano (lápiz de la ficha): queda `finTramiteAMano: true` y ya no lo toca nadie;
+   - al reabrir y volver a cerrar se calcula otra vez, salvo si está corregido a mano;
+   - los asuntos que ya estaban cerrados lo reciben de `js/conservacion-fin-tramite-pasada.js`.
+
+   Aquí: el cálculo (puro), la línea de la ficha del asunto cerrado y el cuadro de corregir.
+   ============================================================ */
+var FinTramite = (function () {
+
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+
+  /* PURA. Cualquier fecha que lleve un documento (AAAA-MM-DD…, dd/mm/aaaa o AAMMDD) → AAAA-MM-DD, o ''. */
+  function iso(v) {
+    var s = String(v == null ? '' : v).trim();
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (m) return m[1] + '-' + m[2] + '-' + m[3];
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+    if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    m = /^(\d{2})(\d{2})(\d{2})$/.exec(s);
+    if (m) return '20' + m[1] + '-' + m[2] + '-' + m[3];
+    return '';
+  }
+
+  function legible(dia) { return dia ? String(dia).split('-').reverse().join('/') : ''; }
+
+  /* PURA. El día más reciente de los documentos de la ficha, sin pasar del cierre; sin ninguno, el día del cierre
+     (o '' si tampoco hay cierre). */
+  function calcular(ficha, cerradoEl) {
+    var tope = iso(cerradoEl);
+    var dias = [];
+    var docs = (ficha && ficha.documentos) || {};
+    Object.keys(docs).forEach(function (n) {
+      var d = docs[n] || {};
+      if (d.enviado) dias.push(iso(d.enviado.cuando));
+      (d.registros || []).forEach(function (r) { dias.push(iso(r && r.fecha)); });
+      dias.push(iso(d.fecha));
+    });
+    dias = dias.filter(function (x) { return x && (!tope || x <= tope); }).sort();
+    return dias.length ? dias[dias.length - 1] : tope;
+  }
+
+  /* PURA. Lo que hay que apuntar en la ficha al cerrar: `{ finTramite }`, o nada si está corregido a mano. */
+  function alCerrar(ficha, cerradoEl) {
+    if (ficha && ficha.finTramiteAMano && iso(ficha.finTramite)) return {};
+    var dia = calcular(ficha, cerradoEl);
+    return dia ? { finTramite: dia } : {};
+  }
+
+  /* PURA. Lo que se enseña de un asunto cerrado: `{ cerrado, fin, aMano }` (días AAAA-MM-DD, o ''). */
+  function deAsunto(ficha) {
+    var f = ficha || {};
+    var cerrado = iso(f.cerradoEl);
+    return { cerrado: cerrado, fin: iso(f.finTramite) || cerrado, aMano: !!(f.finTramiteAMano && iso(f.finTramite)) };
+  }
+
+  /* ---------- la línea de la ficha de un asunto cerrado ---------- */
+
+  function lineaHtml(a) {
+    var d = deAsunto(a && a.ficha);
+    if (!d.cerrado && !d.fin) return '';
+    var puede = !(window.SoloConsulta && SoloConsulta.activo());
+    return '<span class="fin-tramite-cerrado">' + (d.cerrado ? 'Cerrado el ' + esc(legible(d.cerrado)) : 'Cerrado') + '</span>' +
+      ' · <span class="fin-tramite-texto">Fin del trámite: <strong class="fin-tramite-dia">' + esc(legible(d.fin)) + '</strong>' +
+      (d.aMano ? ' <span class="suave">(corregido)</span>' : '') + '</span>' +
+      (puede ? ' <button type="button" class="boton boton-chico fin-tramite-lapiz" title="Corregir el fin del trámite" aria-label="Corregir el fin del trámite">✎</button>' : '');
+  }
+
+  /* Pinta la línea en su sitio de la ficha (solo si el asunto está cerrado). */
+  function pintarLinea(caja, a, cerrado) {
+    if (!caja) return;
+    var html = cerrado ? lineaHtml(a) : '';
+    caja.className = html ? 'ficha-fin-tramite-linea' : '';
+    caja.innerHTML = html;
+  }
+
+  /* El día corregido se escribe en la ficha de la carpeta y en la entrada del índice del ARCHIVO. */
+  async function guardarEnCerrado(a, cambios) {
+    var sitio = await IndiceArchivo.resolverHandle(a);
+    if (!sitio) throw new Error('no encuentro su carpeta en el ARCHIVO');
+    var ficha = (await FichaArchivo.leer(sitio.handle)) || {};
+    Object.keys(cambios).forEach(function (k) { if (cambios[k] === undefined) delete ficha[k]; else ficha[k] = cambios[k]; });
+    await FichaArchivo.escribir(sitio.handle, ficha);
+    var existente = null;
+    try { var r = await IndiceArchivo.leerDisco({ todos: true }); existente = r.ok ? r.datos.asuntos.filter(function (e) { return e.nombre === a.nombre; })[0] : null; } catch (e) { existente = null; }
+    await IndiceArchivo.anadirEntrada(Object.assign({}, existente || entradaDe(a), cambios));
+    Object.keys(cambios).forEach(function (k) { if (cambios[k] === undefined) delete a.ficha[k]; else a.ficha[k] = cambios[k]; });
+  }
+
+  /* La entrada del índice de un asunto cerrado: la ficha abierta ya trae sus datos (categoría, tercero, ruta…). */
+  function entradaDe(a) {
+    var e = {};
+    ['nombre', 'categoria', 'tercero', 'ruta', 'sueltoEn', 'tipo', 'fecha'].forEach(function (k) { if (a[k] !== undefined) e[k] = a[k]; });
+    return e;
+  }
+
+  /* El cuadro de corregir: un campo de fecha y «Guardar». */
+  async function corregir(a) {
+    if (!a || !a.ficha) return;
+    var d = deAsunto(a.ficha);
+    var ok = await U.preguntar('Corregir el fin del trámite',
+      '<p>¿Qué día terminó el trámite de este asunto?</p>' +
+      '<input type="date" class="campo" id="fin-tramite-fecha" value="' + esc(d.fin) + '">' +
+      '<p class="nota">Desde ese día cuenta el plazo de conservación. Si lo corriges, queda así aunque cambien los documentos.</p>',
+      'Guardar');
+    var campo = document.getElementById('fin-tramite-fecha');
+    var dia = campo ? iso(campo.value) : '';
+    if (!ok) return;
+    if (!dia) { U.aviso('Pon el día en que terminó el trámite.', 'ambar'); return; }
+    try {
+      await guardarEnCerrado(a, { finTramite: dia, finTramiteAMano: true });
+      U.aviso('Fin del trámite: ' + legible(dia) + '.', 'bueno');
+    } catch (e) {
+      U.fallo('No he podido guardar el fin del trámite', e);
+    }
+    if (window.FichaNucleo && FichaNucleo.pintar) FichaNucleo.pintar();
+    if (window.Conservacion) Conservacion.pintar();
+  }
+
+  document.addEventListener('click', function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest('.fin-tramite-lapiz') : null;
+    if (!b) return;
+    var a = window.App && App.asuntoDeLaFicha ? App.asuntoDeLaFicha() : null;
+    if (a) corregir(a);
+  });
+
+  return { iso: iso, legible: legible, calcular: calcular, alCerrar: alCerrar, deAsunto: deAsunto, lineaHtml: lineaHtml, pintarLinea: pintarLinea,
+           corregir: corregir, guardarEnCerrado: guardarEnCerrado, entradaDe: entradaDe };
+})();
+window.FinTramite = FinTramite;
+
+;
+/* ---- js/conservacion-fin-tramite-pasada.js ---- */
+/* ============================================================
+   conservacion-fin-tramite-pasada.js — el «Fin del trámite» de los asuntos que ya estaban cerrados (fila 845,
+   docs/845-PLAZO-DESDE-EL-FIN-DEL-TRAMITE.md).
+
+   Una sola pasada de fondo por ordenador: a cada asunto del índice del ARCHIVO que aún no lo lleva le calcula su
+   «Fin del trámite» con lo que dicen sus documentos (`FinTramite.calcular`) y lo apunta en su ficha de la carpeta
+   y en su entrada del índice. Sin documentos con fecha, el día del cierre. Si no hay cierre, no apunta nada (el
+   plazo usa la fecha del nombre de la carpeta, marcada «aprox.»).
+   Es de fondo: mira `SoloConsulta.activo()` y no toca nada con un guardado en marcha; si no puede, lo deja para la
+   próxima vez que se entre. Nunca lanza.
+   ============================================================ */
+var FinTramitePasada = (function () {
+
+  var CLAVE = 'gestor-fin-tramite-pasada-v1';
+  var enMarcha = false;
+
+  function enConsulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function ocupado() { return enConsulta() || !!(window.ColaGuardado && ColaGuardado.hayGuardado()); }
+
+  /* Espera a que el guardado en marcha acabe (también el de la propia pasada), hasta unos 20 segundos. */
+  async function esperarLibre() {
+    for (var i = 0; i < 100 && ocupado() && !enConsulta(); i++) await new Promise(function (r) { setTimeout(r, 200); });
+    return !ocupado();
+  }
+
+  /* Devuelve cuántos asuntos ha puesto al día (o -1 si no se podía hacer ahora). */
+  async function pasar() {
+    if (enMarcha) return -1;
+    try { if (window.localStorage.getItem(CLAVE) === 'hecho') return 0; } catch (e) { /* sin memoria: se hace igual */ }
+    if (enConsulta() || !window.IndiceArchivo || !window.FichaArchivo) return -1;
+    enMarcha = true;
+    if (!(await esperarLibre())) { enMarcha = false; return -1; }
+    var hechos = 0, seguro = true;
+    try {
+      var r = await IndiceArchivo.leerDisco({ todos: true });
+      if (!r.ok) return -1;
+      var pendientes = r.datos.asuntos.filter(function (e) { return !e.finTramite; });
+      for (var i = 0; i < pendientes.length; i++) {
+        if (!(await esperarLibre())) { seguro = false; break; }   /* con un guardado en marcha no se toca nada */
+        var e = pendientes[i];
+        try {
+          var sitio = await IndiceArchivo.resolverHandle(e);
+          if (!sitio) continue;
+          var ficha = (await FichaArchivo.leer(sitio.handle)) || {};
+          var dia = ficha.finTramite || FinTramite.calcular(ficha, ficha.cerradoEl || e.cerradoEl);
+          if (!dia) continue;
+          if (!ficha.finTramite) { ficha.finTramite = dia; await FichaArchivo.escribir(sitio.handle, ficha); }
+          /* La entrada se vuelve a leer justo antes de escribirla: la de la lista de arriba puede estar vieja (alguien ha
+             pedido «Conservar más tiempo…» o ha eliminado el asunto mientras la pasada seguía) y no se pisa. */
+          await esperarLibre();
+          var fresca = await IndiceArchivo.leerDisco({ curso: IndiceArchivo._cursoDeNombre(e.nombre) });
+          var actual = fresca.ok ? fresca.datos.asuntos.filter(function (x) { return x.nombre === e.nombre; })[0] : null;
+          if (!actual || actual.finTramite) continue;
+          await IndiceArchivo.anadirEntrada(Object.assign({}, actual, { finTramite: dia, finTramiteAMano: ficha.finTramiteAMano || undefined }));
+          hechos++;
+        } catch (e2) { seguro = false; }
+      }
+      if (seguro) { try { window.localStorage.setItem(CLAVE, 'hecho'); } catch (e3) { /* se repetirá */ } }
+    } catch (e4) { return -1; } finally { enMarcha = false; }
+    if (hechos && window.Conservacion) Conservacion.pintar();
+    return hechos;
+  }
+
+  if (window.Gestor && window.Gestor.alRefrescar) {
+    window.Gestor.alRefrescar.push(function () { if (App.E && App.E.gestor) pasar(); });
+  }
+
+  return { pasar: pasar, CLAVE: CLAVE };
+})();
+window.FinTramitePasada = FinTramitePasada;
+
+;
+/* ---- js/conservacion-eliminar.js ---- */
+/* ============================================================
+   conservacion-eliminar.js — «Eliminar con autorización…» (fila 845, docs/845-PLAZO-DESDE-EL-FIN-DEL-TRAMITE.md).
+
+   Un asunto cerrado que ha cumplido su plazo de conservación no se puede eliminar sin la autorización de la Comisión
+   Andaluza de Valoración de Documentos (Ley 7/2011, art. 18). Este botón de la tarjeta de Ajustes › Problemas pide el
+   día de esa autorización y su número o referencia (los dos obligatorios) y, al aceptar, manda los elegidos a la
+   papelera (como hacía el botón «Mandar a la papelera», que ya no existe) y apunta en cada ficha
+   `eliminacionAutorizada: { dia, ref, quien }`. En la papelera, el asunto dice «Eliminación autorizada el dd/mm/aaaa · <ref>».
+   ============================================================ */
+var ConservacionEliminar = (function () {
+
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+
+  async function eliminar(lista, despues) {
+    if (!lista || !lista.length) { U.aviso('Elige antes alguno de la lista.', 'ambar'); return; }
+    if (!window.Papelera || !Papelera.mandarArchivado) { U.aviso('La papelera no está disponible ahora mismo.', 'malo'); return; }
+    var n = lista.length;
+    var promesa = U.preguntar('Eliminar con autorización',
+      '<p>Se ' + (n === 1 ? 'elimina <strong>1 asunto</strong>' : 'eliminan <strong>' + n + ' asuntos</strong>') +
+      ' del ARCHIVO: van a la papelera, con su carpeta entera.</p>' +
+      '<label class="etiqueta" for="eliminar-dia">Día de la autorización</label>' +
+      '<input type="date" class="campo" id="eliminar-dia">' +
+      '<label class="etiqueta" for="eliminar-ref">Número o referencia de la autorización</label>' +
+      '<input type="text" class="campo" id="eliminar-ref" maxlength="80" placeholder="p. ej. CAVD 2026/123">' +
+      '<p class="nota">Hace falta la autorización de la Comisión Andaluza de Valoración de Documentos. Desde la papelera se pueden devolver a su sitio.</p>',
+      'Eliminar');
+    var aceptar = document.getElementById('cuadro-aceptar');
+    var dia = document.getElementById('eliminar-dia'), ref = document.getElementById('eliminar-ref');
+    function mirar() { if (aceptar) aceptar.disabled = !(FinTramite.iso(dia.value) && ref.value.trim()); }
+    if (aceptar && dia && ref) { aceptar.disabled = true; dia.oninput = ref.oninput = dia.onchange = mirar; }
+    var ok = await promesa;
+    if (aceptar) aceptar.disabled = false;   /* el botón es de todos los cuadros: se deja como estaba */
+    var autorizacion = { dia: FinTramite.iso(dia && dia.value), ref: ref ? ref.value.trim() : '', quien: (App.E && App.E.usuario) || '' };
+    if (!ok) return;
+    if (!autorizacion.dia || !autorizacion.ref) { U.aviso('Hace falta el día y el número de la autorización.', 'ambar'); return; }
+    var bien = 0, fallos = [];
+    for (var i = 0; i < n; i++) {
+      try { await Papelera.mandarArchivado(lista[i].entrada, autorizacion); bien++; }
+      catch (e) { fallos.push(lista[i].entrada.nombre + ': ' + U.mensajeDeError(e)); }
+    }
+    if (bien) U.aviso(bien + (bien === 1 ? ' asunto eliminado' : ' asuntos eliminados') + ' (a la papelera), con la autorización ' + esc(autorizacion.ref) + '.', 'bueno');
+    if (fallos.length) U.aviso('No he podido con ' + fallos.length + ': ' + fallos.join(' · '), 'malo');
+    if (despues) await despues();
+    if (typeof App.pintarPapelera === 'function') { try { await App.pintarPapelera(); } catch (e) { /* solo pintar */ } }
+  }
+
+  return { eliminar: eliminar };
+})();
+window.ConservacionEliminar = ConservacionEliminar;
 
 ;
 /* ---- js/indice-expediente.js ---- */
@@ -106563,9 +106846,15 @@ var Papelera = (function () {
      la carpeta entera va a la papelera, con su _ficha.json dentro, y se
      apunta de dónde venía (categoría, tercero, ruta) para poder
      devolverla a su sitio. `entrada` es la del índice del ARCHIVO. */
-  async function mandarArchivado(entrada) {
+  async function mandarArchivado(entrada, autorizacion) {
     var sitio = window.IndiceArchivo ? await IndiceArchivo.resolverHandle(entrada) : null;
     if (!sitio) throw new Error('No encuentro su carpeta en el ARCHIVO.');
+    /* Fila 845: la autorización de la Comisión de Valoración se apunta en su ficha (que viaja con la carpeta). */
+    if (autorizacion && window.FichaArchivo) {
+      var fichaCarpeta = (await FichaArchivo.leer(sitio.handle)) || {};
+      fichaCarpeta.eliminacionAutorizada = autorizacion;
+      await FichaArchivo.escribir(sitio.handle, fichaCarpeta);
+    }
     var pap = await carpetaPapelera();
     var nombreSub = marcaDeTiempo() + ' ' + entrada.nombre;
     var ficha = {
@@ -106575,6 +106864,7 @@ var Papelera = (function () {
       datos: { entrada: JSON.parse(JSON.stringify(entrada)) },
       quien: quienSoy(), cuando: U.ahora()
     };
+    if (autorizacion) ficha.eliminacionAutorizada = autorizacion;
     await cambiar(function (l) { l.unshift(ficha); return l; });
     try {
       await Carpetas.trasladar(sitio.padre, entrada.nombre, pap, nombreSub);
@@ -107052,7 +107342,11 @@ var Papelera = (function () {
     if (ficha.clase === 'suelto') return 'Documento suelto';
     if (ficha.clase === 'plantilla-word') return 'Word de una plantilla (antes de poner el membrete)';
     if (ficha.clase === 'asunto') return 'Asunto abierto';
-    if (ficha.clase === 'archivado') return 'Asunto del ARCHIVO (plazo de conservación cumplido)';
+    if (ficha.clase === 'archivado') {
+      var au = ficha.eliminacionAutorizada;   /* fila 845 */
+      return au ? 'Asunto del ARCHIVO · Eliminación autorizada el ' + String(au.dia || '').split('-').reverse().join('/') + ' · ' + (au.ref || '')
+        : 'Asunto del ARCHIVO (plazo de conservación cumplido)';
+    }
     if (ficha.clase === 'tipo') return 'Tipo de asunto';
     if (ficha.clase === 'estado') return 'Estado del asunto';
     if (ficha.clase === 'tipo-documento') return 'Tipo de documento';
@@ -136394,7 +136688,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
