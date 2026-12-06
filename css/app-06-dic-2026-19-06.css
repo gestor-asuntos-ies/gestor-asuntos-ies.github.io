@@ -606,7 +606,7 @@ body.solo-consulta.demo-activo { padding-top: calc(var(--franja-demo-alto, 0px) 
 #franja-perfil { background: #e8eef5; border-bottom-color: #9db3cc; }
 body.perfil-directivo .pestana[data-pantalla="nuevo"], body.perfil-directivo .pestana[data-pantalla="personas"], body.perfil-directivo .pestana[data-pantalla="formularios"],
 body.perfil-directivo .pestana[data-pantalla="cuentas"], body.perfil-directivo .pestana[data-pantalla="material"], body.perfil-directivo .pestana[data-pantalla="herramientas"], body.perfil-directivo .pestana[data-pantalla="ajustes"],
-body.perfil-directivo #btn-nuevo-asunto, body.perfil-directivo #inicio-tablon-hueco, body.perfil-directivo #tablon, body.perfil-directivo #inicio-fila-superior,
+body.perfil-directivo #btn-nuevo-asunto, body.perfil-directivo #inicio-llamada-hueco, body.perfil-directivo #zona-llamadas, body.perfil-directivo #inicio-tablon-hueco, body.perfil-directivo #tablon, body.perfil-directivo #inicio-fila-superior,
 body.perfil-directivo .accion-de-administracion, body.perfil-directivo .guion-soltar, body.perfil-directivo .guion-coger, body.perfil-directivo #comprobacion-marca, body.perfil-directivo .inicio-pestana:not([data-pestana="todos"]), body.perfil-directivo label.filtro:has(#filtro-organo) { display: none !important; }
 body.solo-consulta .lateral { top: var(--franja-consulta-alto); height: calc(100vh - var(--franja-consulta-alto)); }
 body.solo-consulta.demo-activo .lateral {
@@ -5410,6 +5410,19 @@ summary.ll-cuenta { cursor: pointer; }
 .ficha-generar-enviar .boton { padding: 6px 8px; font-size: 13px; white-space: nowrap; }
 .ficha-linea1 .ficha-volver-fila { flex: 0 1 auto; min-width: 0; }
 
+/* Fila 843: llamadas sin asunto — el botón de Inicio, la casilla de asunto y la lista de «Por clasificar». */
+.inicio-llamada-hueco { flex: 0 0 auto; display: flex; align-items: center; }
+.ll-asunto-caja { display: flex; gap: 6px; align-items: center; }
+.ll-asunto-caja .campo { flex: 1 1 auto; }
+.ll-asunto-op { display: block; width: 100%; text-align: left; padding: 6px 8px; }
+#zona-llamadas { margin: 0 0 14px; }
+.ll-pc-titulo { margin: 0 0 8px; font-size: 1em; }
+.ll-pc-linea { border: 1px solid var(--linea); border-radius: 6px; padding: 8px 10px; margin: 0 0 6px; background: var(--fondo-tarjeta, #fff); }
+.ll-pc-acciones { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ll-pc-acciones .registro-menu { margin-left: auto; position: relative; }
+.ll-cuadro.ll-ancha { width: min(900px, 94vw); max-width: none; }
+.ll-ancha .ll-cuerpo { max-height: 60vh; overflow: auto; }
+
 /* ---- css/tarea-hecha.css ---- */
 /* ============================================================
    tarea-hecha.css — las tareas «con ventana» (fila 671, docs/671-ACCIONES-QUE-HACEN-ALGO-1.md): lo apuntado en verde, «Falta: …»
@@ -6335,6 +6348,18 @@ a.formularios-chip:hover { text-decoration: underline; }
 #zona-clasificar.solo-encargos #btn-sueltos-visto,
 #zona-clasificar.solo-correos #zona-encargos,
 #zona-clasificar.solo-documentos #zona-encargos {
+  display: none;
+}
+
+/* Fila 843: la cuarta clase, las llamadas apuntadas sin asunto (js/llamadas-sin-asunto-pantalla.js). */
+#zona-clasificar.solo-llamadas #correos-sin-clasificar,
+#zona-clasificar.solo-llamadas #lista-sueltos,
+#zona-clasificar.solo-llamadas #nuevos-sueltos,
+#zona-clasificar.solo-llamadas #btn-sueltos-visto,
+#zona-clasificar.solo-llamadas #zona-encargos,
+#zona-clasificar.solo-correos #zona-llamadas,
+#zona-clasificar.solo-documentos #zona-llamadas,
+#zona-clasificar.solo-encargos #zona-llamadas {
   display: none;
 }
 

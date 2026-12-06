@@ -4235,7 +4235,7 @@ var Copias = (function () {
                    'tipos-documento.json', 'tablon.json', 'recurrentes.json', 'frescura.json',
                    'campos.json', 'papelera.json', 'no-duplicados.json', 'hitos.json', 'grupos.json',
                    'usuarios.json', 'borrados-listas.json', 'hitos-biblioteca.json', 'cargos.json',
-                   'formularios-campos.json', 'papelera-borrados.json', 'perfiles.json', 'encargos.json', 'correos-a-mano.json', 'actividades.json', 'centro-de-datos.json', 'datos-origen.json', 'tareas-comunes.json', 'hitos-comunes.json', 'sitios.json', 'datos-de-lista.json', 'material-catalogo.json', 'material-falta.json', 'material-precios.json', 'cambios-asuntos.json'];   /* cambios-asuntos.json: fila 824 */   /* material-*.json: fila 750 */   /* datos-de-lista.json: fila 722 */   /* fila 531: las listas comunes de tareas y de hitos */   /* perfiles.json: fila 287; encargos.json: fila 289; correos-a-mano.json: fila 299; centro-de-datos.json: fila 312; actividades.json: fila 306 */
+                   'formularios-campos.json', 'papelera-borrados.json', 'perfiles.json', 'encargos.json', 'correos-a-mano.json', 'actividades.json', 'centro-de-datos.json', 'datos-origen.json', 'tareas-comunes.json', 'hitos-comunes.json', 'sitios.json', 'datos-de-lista.json', 'material-catalogo.json', 'material-falta.json', 'material-precios.json', 'cambios-asuntos.json', 'llamadas.json'];   /* cambios-asuntos.json: fila 824 */   /* llamadas.json: fila 843 */   /* material-*.json: fila 750 */   /* datos-de-lista.json: fila 722 */   /* fila 531: las listas comunes de tareas y de hitos */   /* perfiles.json: fila 287; encargos.json: fila 289; correos-a-mano.json: fila 299; centro-de-datos.json: fila 312; actividades.json: fila 306 */
 
   /* Fila 178: el número de esquema de hoy. Cada migración futura que
      cambie el formato de alguno de estos ficheros lo sube. */
@@ -20307,7 +20307,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '06-dic-2026 · 09:58';
+App.VERSION = '06-dic-2026 · 19:06';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20460,6 +20460,7 @@ App.VERSION = '06-dic-2026 · 09:58';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '843', fecha: '2026-12-06', texto: 'Junto al tablón de Inicio hay un botón con un teléfono: «Apuntar llamada». Sirve para apuntar al momento una llamada recibida (o hecha) aunque no tengas el asunto abierto: eliges quién ha llamado entre todas las personas y empresas de la aplicación, con su teléfono, y, si quieres, de qué asunto es (con los asuntos de esa persona primero) y de qué tarea. Sin asunto, la llamada queda en «Por clasificar»: en «Ha llegado» sale «N llamadas por clasificar» y, dentro, cada una tiene «Llevar a un asunto» (también «Nuevo asunto»), «Dejarla suelta» y «Corregir». Las sueltas están en «Llamadas sueltas».' },
   { id: '845', fecha: '2026-12-06', texto: 'El plazo para conservar un asunto cerrado empieza ahora cuando termina el trámite, no el día en que se pulsa «Cerrar el asunto». En la ficha de un asunto cerrado, bajo la cabecera, sale «Cerrado el … · Fin del trámite: …» (el día más reciente en que se envió, se registró o se fechó uno de sus documentos), con un lápiz para corregirlo; los asuntos que ya estaban cerrados lo reciben solos. En los ajustes de cada tipo, «Conservar ___ años desde el fin del trámite» y «Tabla de valoración»: solo avisan los tipos con años y con tabla. En Ajustes › Problemas, «Mandar a la papelera» pasa a ser «Eliminar con autorización…»: pide el día y el número de la autorización de la Comisión Andaluza de Valoración de Documentos, y la papelera lo apunta.' },
   { id: '868', fecha: '2026-12-06', texto: 'Dar de alta a un solicitante es más seguro: «Curso de alta» ya no sale (lo pone la app) y hay dos casillas nuevas, «Plaza para el curso» (el curso actual, extraordinario, o el siguiente, ordinario) y «Curso solicitado» (una lista con los cursos del centro, sin escribir a mano). La fecha de nacimiento tiene calendario y debajo dice el curso que le toca por edad, con aviso si el curso solicitado es otro. Si el DNI o NIE tiene la letra mal, avisa y no deja guardar; y si el Nº de identificación escolar o el documento ya son de otra persona, lo dice y ofrece «Es esa persona: elegirla». Lo mismo vale al cambiar los datos de un solicitante; a los que ya tenían un curso escrito, se les pasa a «Curso solicitado».' },
   { id: '867', fecha: '2026-12-05', texto: 'Una nota que se ve siempre en el asunto: en el diario, «Fijar arriba» en una nota la deja en una franja amarilla «Importante» justo debajo de la cabecera, con su texto entero, quién la escribió y cuándo. «Quitar de arriba» la saca de la franja, pero la nota sigue en el diario. En la franja, «+ Añadir» escribe una nota nueva ya fijada; sin franja, está en el menú «⋯» › «Escribir algo importante…». La misma franja sale arriba en la ventana de enviar un correo o un mensaje de Séneca. En un asunto cerrado, y para los directivos, se ve sin botones.' },
@@ -21577,7 +21578,7 @@ App.irVista = function (cual, soloQue) {
   }
 
   if (esClasificar) {
-    App.E.soloQueClasificar = (soloQue === 'correos' || soloQue === 'documentos' || soloQue === 'encargos') ? soloQue : '';
+    App.E.soloQueClasificar = (soloQue === 'correos' || soloQue === 'documentos' || soloQue === 'encargos' || soloQue === 'llamadas') ? soloQue : '';
     App.pintarSoloQueClasificar();
     /* La bandeja de correos arranca siempre plegada al entrar aquí, se
        dejara como se dejara la última vez (fila 27, 17-sep-2026): sin
@@ -21602,12 +21603,14 @@ App.pintarSoloQueClasificar = function () {
   if (!zona || !enlace) return;
   var cual = App.E.soloQueClasificar || '';
   if (window.EncargosLlegada) EncargosLlegada.pintar();   /* fila 289 */
+  if (window.LlamadasSinAsuntoPantalla) LlamadasSinAsuntoPantalla.pintar();   /* fila 843 */
   zona.classList.toggle('solo-encargos', cual === 'encargos');
+  zona.classList.toggle('solo-llamadas', cual === 'llamadas');
   zona.classList.toggle('solo-correos', cual === 'correos');
   zona.classList.toggle('solo-documentos', cual === 'documentos');
   enlace.classList.toggle('oculto', !cual);
   if (!cual) return;
-  enlace.textContent = cual === 'correos' ? 'Ver también los documentos' : (cual === 'encargos' ? 'Ver también los correos y los documentos' : 'Ver también los correos');
+  enlace.textContent = cual === 'correos' ? 'Ver también los documentos' : (cual === 'encargos' || cual === 'llamadas' ? 'Ver también los correos y los documentos' : 'Ver también los correos');
   enlace.onclick = function () { App.irVista('clasificar'); };
 };
 
@@ -34137,7 +34140,7 @@ window.AdministracionesFicha = AdministracionesFicha;
     'plantillas.json': 'las plantillas', 'rutas.json': 'las rutas de las carpetas', 'margenes-pdf.json': 'los márgenes de los PDF',
     'no-duplicados.json': 'los duplicados descartados', 'papelera.json': 'la papelera', 'envios.json': 'los envíos de correo',
     'asuntos.json': 'la lista de asuntos', 'tablon.json': 'el tablón', 'hitos.json': 'los hitos',
-    'perfiles.json': 'los perfiles', 'encargos.json': 'los encargos', 'correos-a-mano.json': 'los correos escritos a mano', 'actividades.json': 'las actividades extraescolares', 'datos-origen.json': 'de dónde llegó el alumnado y el personal'
+    'perfiles.json': 'los perfiles', 'encargos.json': 'los encargos', 'llamadas.json': 'las llamadas por clasificar', 'correos-a-mano.json': 'los correos escritos a mano', 'actividades.json': 'las actividades extraescolares', 'datos-origen.json': 'de dónde llegó el alumnado y el personal'
   };
 
   function comoSeLlama(real) { return COMO_SE_LLAMA[real] || 'una lista de la aplicación'; }
@@ -34213,6 +34216,10 @@ window.AdministracionesFicha = AdministracionesFicha;
       }
       if (real === 'encargos.json' && window.Encargos) {   /* fila 289: por id */
         if (await Encargos.fusionarConflicto(g, nombre)) U.aviso('Se han unido los cambios de los dos ordenadores en ' + real + '.', '');
+        continue;
+      }
+      if (real === 'llamadas.json' && window.LlamadasSinAsunto) {   /* fila 843: por id */
+        if (await LlamadasSinAsunto.fusionarConflicto(g, nombre)) U.aviso('Se han unido los cambios de los dos ordenadores en ' + real + '.', '');
         continue;
       }
       if (real === 'correos-a-mano.json' && window.CorreosAMano) {   /* fila 299: por clave */
@@ -136688,7 +136695,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -136781,6 +136788,12 @@ window.PlantillaVaARevision = PlantillaVaARevision;
     return window.Encargos ? Encargos.sinAtender().filter(function (e) { return coincideTexto(texto, [e.texto, e.de]); }).length : 0;
   }
 
+  /* Fila 843: las llamadas apuntadas desde Inicio que aún no están en ningún asunto. */
+  function contarLlamadas(texto) {
+    if (!window.LlamadasSinAsunto || LlamadasSinAsunto.directivo()) return 0;
+    return LlamadasSinAsunto.porClasificar().filter(function (l) { return coincideTexto(texto, [l.llamada.con, l.llamada.comentario]); }).length;
+  }
+
   function trozoHaLlegado(n, singular, plural, soloQue, resaltar) {
     if (!n) return null;
     var b = document.createElement('button');
@@ -136798,10 +136811,11 @@ window.PlantillaVaARevision = PlantillaVaARevision;
     var nCorreos = contarCorreos(texto);
     var nSueltos = contarSueltos(texto);
     var nEncargos = contarEncargos(texto);
+    var nLlamadas = contarLlamadas(texto);
     var hayNuevos = Object.keys(App.E.reciales || {}).length > 0;
 
     caja.innerHTML = '';
-    if (!nCorreos && !nSueltos && !nEncargos) {
+    if (!nCorreos && !nSueltos && !nEncargos && !nLlamadas) {
       caja.innerHTML = '<span class="inicio-ha-llegado-vacio">No ha llegado nada.</span>';
       /* Si #zona-clasificar está a la vista con un filtro puesto (se ha
          llegado desde uno de los dos enlaces y, mientras tanto, ha
@@ -136818,7 +136832,8 @@ window.PlantillaVaARevision = PlantillaVaARevision;
     var trozos = [
       trozoHaLlegado(nCorreos, 'correo', 'correos', 'correos', false),
       trozoHaLlegado(nSueltos, 'documento por clasificar', 'documentos por clasificar', 'documentos', hayNuevos),
-      trozoHaLlegado(nEncargos, 'encargo', 'encargos', 'encargos', true)   /* fila 289: resaltado, solo cuenta los sin atender */
+      trozoHaLlegado(nEncargos, 'encargo', 'encargos', 'encargos', true),   /* fila 289: resaltado, solo cuenta los sin atender */
+      trozoHaLlegado(nLlamadas, 'llamada por clasificar', 'llamadas por clasificar', 'llamadas', false)   /* fila 843 */
     ].filter(Boolean);
 
     trozos.forEach(function (trozo, i) {
@@ -137502,7 +137517,7 @@ var Llamadas = (function () {
   }
 
   return { textoDe: textoDe, legible: legible, isoDe: isoDe, camposDe: camposDe, deTarea: deTarea, cuenta: cuenta, quien: quien,
-           apuntar: apuntar, marcarSiHablado: marcarSiHablado, avisoDe: avisoDe, buscar: buscar, corregir: corregir, repintar: repintar };
+           apuntar: apuntar, marcarSiHablado: marcarSiHablado, avisoDe: avisoDe, buscar: buscar, corregir: corregir, repintar: repintar, anadirLinea: anadirLinea };
 })();
 window.Llamadas = Llamadas;
 
@@ -137671,15 +137686,17 @@ window.LlamadasPersonas = LlamadasPersonas;
     return lista.filter(function (x) { return x.actual; }).concat(lista.filter(function (x) { return !x.actual; }));
   }
 
+  window.Llamadas.hitosParaElegir = hitosParaElegir;   /* fila 843: la ventana de Inicio las pone al elegir el asunto */
+
   function conDe(p) { return p.nombre + (p.papel ? ' (' + p.papel + ')' : '') + ' · ' + p.telefono; }
 
   window.Llamadas.abrir = async function (a, o) {
     o = o || {};
     var corr = o.corregir ? o.corregir.llamada : null;
-    var S = { sentido: corr ? corr.sentido : (o.cabecera ? 'recibida' : 'emitida'), persona: -1, res: corr && corr.sentido === 'emitida' ? corr.resultado : '',
+    var S = { sentido: corr ? corr.sentido : (o.cabecera || o.sinAsunto ? 'recibida' : 'emitida'), persona: -1, res: corr && corr.sentido === 'emitida' ? corr.resultado : '',
       sel: '', lista: false, hAb: '', tarea: o.tarea || null };
     var personas = [];
-    try { personas = await LlamadasPersonas.personasDe(a); } catch (e) { personas = []; }
+    if (!o.sinAsunto) { try { personas = await LlamadasPersonas.personasDe(a); } catch (e) { personas = []; } }   /* fila 843: desde Inicio no hay asunto: se busca entre todas las personas */
     var hitos = [];
     if (o.cabecera) { try { hitos = await hitosParaElegir(a); } catch (e2) { hitos = []; } }
     if (!corr && S.tarea && S.tarea.g && S.tarea.g.aQuien && LlamadasPersonas.proponerA) S.persona = LlamadasPersonas.proponerA(personas, S.tarea.g.aQuien);   /* fila 659: «A quién» de la tarea */
@@ -137771,21 +137788,29 @@ window.LlamadasPersonas = LlamadasPersonas;
       }
       pintar();
 
+      /* La tarea elegida en «¿Es de una tarea?» (desde la cabecera, o desde Inicio una vez elegido el asunto). */
+      function tareaElegida() {
+        var tarea = S.tarea;
+        if ((o.cabecera || o.sinAsunto) && S.sel) {
+          var v = S.sel.split('|'), x = hitos.filter(function (k) { return k.h.id === v[0]; })[0];
+          var g = x && x.tareas.filter(function (t) { return t.id === v[1]; })[0];
+          tarea = g ? { h: x.h, g: g, delActual: x.actual } : null;
+        }
+        return tarea;
+      }
+
       function apuntar() {
+        if (o.llevar && o.resultado && !o.resultado().asunto) { $('ll-falta').textContent = 'Elige el asunto al que va la llamada.'; $('ll-falta').hidden = false; return; }
+        if (o.llevar) { cerrar(Object.assign({ tarea: tareaElegida(), r: null }, o.resultado ? o.resultado() : {})); return; }   /* fila 843: «Llevar a un asunto» */
         var rec = S.sentido === 'recibida', otro = $('ll-otra').value.trim();
         var p = S.persona > -1 ? personas[S.persona] : null;
         var con = p ? conDe(p) : otro;
         var cuando = Llamadas.isoDe($('ll-dia').value, $('ll-hora').value);
         var falta = !cuando ? 'Pon el día y la hora de la llamada.' : !con ? (rec ? 'Di quién ha llamado.' : 'Di a quién has llamado.') : (!rec && !S.res ? 'Di si has hablado o no contesta.' : '');
         if (falta) { $('ll-falta').textContent = falta; $('ll-falta').hidden = false; return; }
-        var tarea = S.tarea;
-        if (o.cabecera && S.sel) {
-          var v = S.sel.split('|'), x = hitos.filter(function (k) { return k.h.id === v[0]; })[0];
-          var g = x && x.tareas.filter(function (t) { return t.id === v[1]; })[0];
-          tarea = g ? { h: x.h, g: g, delActual: x.actual } : null;
-        }
-        cerrar({ tarea: tarea, r: { sentido: S.sentido, con: con, persona: p ? p.nombre : '', telefono: p ? p.telefono : '', resultado: rec ? 'si' : S.res,
-          comentario: $('ll-com').value.trim(), cuando: cuando } });
+        var tarea = tareaElegida();
+        cerrar(Object.assign({ tarea: tarea, r: { sentido: S.sentido, con: con, persona: p ? p.nombre : '', telefono: p ? p.telefono : '', resultado: rec ? 'si' : S.res,
+          comentario: $('ll-com').value.trim(), cuando: cuando } }, o.resultado ? o.resultado() : {}));
       }
 
       capa.addEventListener('click', function (ev) {
@@ -137815,6 +137840,8 @@ window.LlamadasPersonas = LlamadasPersonas;
       capa.addEventListener('keydown', function (ev) {
         if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && ev.target.dataset.per !== undefined) { ev.preventDefault(); ev.target.click(); }
       });
+      /* Fila 843: desde Inicio (sin asunto) la ventana se completa por aquí: la casilla de personas, la del asunto y las tareas. */
+      if (o.montar) o.montar({ capa: capa, S: S, personas: personas, hitos: hitos, pintar: pintar, $: $, cerrar: cerrar, textoTarea: textoTarea });
       var primero = capa.querySelector('input[name="ll-sentido"]:checked') || $('ll-no');
       primero.focus();
     });
@@ -137840,6 +137867,7 @@ window.LlamadasPersonas = LlamadasPersonas;
 
   var ICONO = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:block">' +
     '<path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.37 2.3.57 3.6.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8z"/></svg>';
+  window.Llamadas.ICONO = ICONO;   /* fila 843: el botón de Inicio usa el mismo icono */
   var abiertas = {};   /* «idHito|idTarea» -> true: la lista de llamadas está desplegada (solo la vista) */
 
   function esc(t) { return U.escapar(t == null ? '' : String(t)); }
@@ -137935,6 +137963,727 @@ window.LlamadasPersonas = LlamadasPersonas;
     if (cab && a) { ev.preventDefault(); Llamadas.abrirDeCabecera(a); }
     else if (corregir && a) { ev.preventDefault(); corregirPorId(a, corregir.dataset.llamada); }
   });
+})();
+
+;
+/* ---- js/llamadas-sin-asunto.js ---- */
+/* ============================================================
+   llamadas-sin-asunto.js — las llamadas apuntadas desde Inicio, sin asunto (6-dic-2026, fila 843,
+   docs/843-LLAMADA-SIN-ASUNTO.md; tema 644). El dato y su guardado; la ventana, js/llamadas-sin-asunto-ventana.js;
+   la lista de «Por clasificar», js/llamadas-sin-asunto-pantalla.js; el botón de Inicio, js/llamadas-inicio.js.
+
+   `_GESTOR/llamadas.json`: { llamadas: [ { id, estado: 'clasificar' | 'suelta', cuando (ISO de la LLAMADA), quien (quien la
+   apuntó), tercero: { nombre, categoria } | null (la persona, si la app la conoce), llamada: { …como en js/llamadas.js… },
+   correcciones: [ { cuando, quien, antes } ] } ] }.
+   Una llamada no se borra nunca: solo sale de aquí cuando se lleva a un asunto (y antes se ha escrito allí). Escrito siempre por
+   `ColaGuardado` (`App.enFila`), releyendo dentro de la cola, con copia del día; dos ordenadores se funden por `id`.
+   ============================================================ */
+var LlamadasSinAsunto = (function () {
+
+  var FICHERO = 'llamadas.json';
+  var datos = { llamadas: [] };
+  var huella = '';
+  var alCambiar = [];
+  var ultimaLectura = 0;
+
+  function gestor() { return window.Gestor && Gestor.carpetaGestor(); }
+  function directivo() { return !!(window.Perfil && Perfil.esDirectivo()); }
+
+  /* ---------- lo que hay en el fichero ---------- */
+
+  function limpiaLlamada(l) {
+    l = l || {};
+    var salida = { id: String(l.id || ''), sentido: l.sentido === 'emitida' ? 'emitida' : 'recibida', con: String(l.con || ''),
+      persona: String(l.persona || ''), telefono: String(l.telefono || ''), resultado: l.resultado === 'no' ? 'no' : 'si', comentario: String(l.comentario || '') };
+    if (l.corregida && l.corregida.cuando) salida.corregida = { cuando: String(l.corregida.cuando), quien: String(l.corregida.quien || '') };
+    return salida;
+  }
+
+  function limpia(x) {
+    x = x || {};
+    var t = x.tercero && x.tercero.nombre ? { nombre: String(x.tercero.nombre), categoria: String(x.tercero.categoria || '') } : null;
+    return { id: String(x.id || ''), estado: x.estado === 'suelta' ? 'suelta' : 'clasificar', cuando: String(x.cuando || ''), quien: String(x.quien || ''),
+      tercero: t, llamada: limpiaLlamada(x.llamada),
+      correcciones: (Array.isArray(x.correcciones) ? x.correcciones : []).map(function (c) {
+        return { cuando: String((c && c.cuando) || ''), quien: String((c && c.quien) || ''), antes: String((c && c.antes) || '') };
+      }) };
+  }
+
+  /* PURA. */
+  function normalizar(leido) {
+    var salida = { llamadas: [] }, vistos = {};
+    ((leido && Array.isArray(leido.llamadas)) ? leido.llamadas : []).forEach(function (x) {
+      var l = limpia(x);
+      if (!l.id || vistos[l.id]) return;
+      vistos[l.id] = true;
+      salida.llamadas.push(l);
+    });
+    if (leido && Number(leido._esquema) > 0) salida._esquema = Number(leido._esquema);
+    return salida;
+  }
+
+  /* PURA: dos listas fundidas por `id`. Gana la que lleva más correcciones; a igualdad, la que está en un estado «suelta». */
+  function fundir(a, b) {
+    var porId = {}, orden = [];
+    (a.llamadas || []).concat(b.llamadas || []).forEach(function (l) {
+      var antes = porId[l.id];
+      if (!antes) { porId[l.id] = l; orden.push(l.id); return; }
+      if (l.correcciones.length > antes.correcciones.length || (l.correcciones.length === antes.correcciones.length && l.estado === 'suelta' && antes.estado !== 'suelta')) porId[l.id] = l;
+    });
+    return { llamadas: orden.map(function (id) { return porId[id]; }) };
+  }
+
+  /* ---------- leer ---------- */
+
+  function enMemoria(nuevo) {
+    var h = JSON.stringify(nuevo.llamadas);
+    var cambio = h !== huella;
+    huella = h;
+    datos = nuevo;
+    return cambio;
+  }
+
+  async function releer() {
+    var g = gestor();
+    if (!g || directivo()) return false;
+    var leido = null;
+    try { leido = await Carpetas.leerJson(g, FICHERO); } catch (e) { return false; }
+    ultimaLectura = Date.now();
+    return enMemoria(normalizar(leido));
+  }
+
+  function porMasReciente(x, y) { return String(y.cuando).localeCompare(String(x.cuando)); }
+  function lista() { return datos.llamadas.slice(); }
+  function porId(id) { return datos.llamadas.filter(function (l) { return l.id === id; })[0] || null; }
+  function deEstado(e) { return datos.llamadas.filter(function (l) { return l.estado === e; }).sort(porMasReciente); }
+  function porClasificar() { return deEstado('clasificar'); }
+  function sueltas() { return deEstado('suelta'); }
+
+  function avisarCambio() { alCambiar.forEach(function (f) { try { f(); } catch (e) { /* una pantalla rota no tumba lo demás */ } }); }
+
+  /* ---------- escribir ---------- */
+
+  /* Leer, cambiar y guardar, en la fila de este fichero. `hacer(actual)` muta `actual.llamadas`. */
+  function cambiar(hacer) {
+    var g = gestor();
+    return App.enFila(FICHERO, async function () {
+      var leido = null;
+      try { leido = await Carpetas.leerJson(g, FICHERO); } catch (e) { leido = null; }
+      var actual = normalizar(leido);
+      var r = await hacer(actual);
+      await Copias.guardar(g, FICHERO, actual);
+      enMemoria(actual);
+      return r;
+    }).then(function (r) { avisarCambio(); return r; });
+  }
+
+  /* La llamada nueva, sin asunto: queda «por clasificar». `r`: lo que devuelve la ventana ({ sentido, con, persona, telefono,
+     resultado, comentario, cuando }); `tercero`: { nombre, categoria } o null. */
+  async function apuntar(r, tercero) {
+    var entrada = limpia({ id: U.nuevoId('lls'), estado: 'clasificar', cuando: r.cuando, quien: Llamadas.quien(), tercero: tercero || null,
+      llamada: { id: U.nuevoId('ll'), sentido: r.sentido, con: r.con, persona: r.persona, telefono: r.telefono,
+        resultado: r.sentido === 'recibida' ? 'si' : r.resultado, comentario: r.comentario }, correcciones: [] });
+    await cambiar(function (d) { d.llamadas.push(entrada); });
+    return entrada;
+  }
+
+  async function dejarSuelta(id) {
+    var hecho = false;
+    await cambiar(function (d) { d.llamadas.forEach(function (l) { if (l.id === id && l.estado === 'clasificar') { l.estado = 'suelta'; hecho = true; } }); });
+    return hecho;
+  }
+
+  /* Corregir una por clasificar o suelta: cambia la propia llamada, la marca «corregida» y guarda lo de antes. `r`: como `apuntar`.
+     Devuelve true si algo ha cambiado. */
+  async function corregir(id, r, tercero) {
+    var cambio = false;
+    await cambiar(function (d) {
+      var l = d.llamadas.filter(function (x) { return x.id === id; })[0];
+      if (!l) return;
+      var antes = l.llamada;
+      var nueva = Object.assign({}, antes, { sentido: r.sentido, con: r.con, persona: r.persona || '', telefono: r.telefono || '',
+        resultado: r.sentido === 'recibida' ? 'si' : r.resultado, comentario: r.comentario || '' });
+      if (Llamadas.textoDe(nueva) === Llamadas.textoDe(antes) && r.cuando === l.cuando) return;
+      var cuando = U.ahora(), quien = Llamadas.quien();
+      l.correcciones.push({ cuando: cuando, quien: quien, antes: Llamadas.textoDe(antes) });
+      nueva.corregida = { cuando: cuando, quien: quien };
+      l.llamada = nueva; l.cuando = r.cuando; l.tercero = tercero || l.tercero;
+      cambio = true;
+    });
+    return cambio;
+  }
+
+  /* ---------- llevarla a un asunto ---------- */
+
+  /* Primero se escribe en el asunto (por el mismo camino que una llamada desde su cabecera, con su día, su hora y su autor de
+     entonces, y las líneas de corrección); solo cuando eso ha salido bien se quita de la lista. Si falla lo segundo, la llamada
+     sigue aquí y, al volver a llevarla, no se duplica en el asunto (se mira su `id`). `a`: { nombre, ficha }; `tarea`: { h, g } o null.
+     Devuelve { marcada }. */
+  async function llevar(a, id, tarea) {
+    var e = porId(id);
+    if (!e) throw new Error('Esa llamada ya no está en la lista.');
+    var ya = await Llamadas.buscar(a, e.llamada.id);
+    if (!ya) {
+      var llamada = Object.assign({}, e.llamada);
+      if (tarea) { llamada.hito = tarea.h.id; llamada.hitoTitulo = tarea.h.titulo || ''; llamada.tarea = tarea.g.id; llamada.tareaTexto = tarea.g.texto; }
+      await Llamadas.anadirLinea(a, { texto: Llamadas.textoDe(llamada), quien: e.quien, cuando: e.cuando, auto: true, llamada: llamada }, tarea ? tarea.h.id : '');
+      for (var i = 0; i < e.correcciones.length; i++) {
+        var c = e.correcciones[i];
+        await Llamadas.anadirLinea(a, { texto: 'Llamada del ' + Llamadas.legible(e.cuando) + ' corregida. Antes: ' + c.antes, quien: c.quien, cuando: c.cuando, auto: true }, tarea ? tarea.h.id : '');
+      }
+    }
+    var marcada = false;
+    try { marcada = await Llamadas.marcarSiHablado(a, tarea, e.llamada.resultado); }
+    catch (e1) { U.accesorio('Llamada llevada, pero no he podido marcar la tarea', e1); }
+    try { await cambiar(function (d) { d.llamadas = d.llamadas.filter(function (x) { return x.id !== id; }); }); }
+    catch (e2) { U.accesorio('La llamada está en el asunto, pero no he podido quitarla de «Por clasificar»', e2); }
+    return { marcada: marcada };
+  }
+
+  /* ---------- un conflicto de Dropbox en llamadas.json: se funde por id ---------- */
+
+  async function fusionarConflicto(g, nombreConflicto) {
+    var real, conflicto;
+    try {
+      real = await Carpetas.leerJson(g, FICHERO);
+      conflicto = JSON.parse(await Carpetas.leerTexto(g, nombreConflicto));
+    } catch (e) { return false; }
+    if (!conflicto || !Array.isArray(conflicto.llamadas)) return false;
+    var fusion = fundir(normalizar(real), normalizar(conflicto));
+    var I = window.Conflictos && Conflictos._interno;
+    if (I && I.conservarEsquemaMayor) I.conservarEsquemaMayor(fusion, real, conflicto);
+    await App.enFila(FICHERO, function () { return Copias.guardar(g, FICHERO, fusion); });
+    if (I && I.archivarConflicto) await I.archivarConflicto(g, nombreConflicto);
+    await releer();
+    return true;
+  }
+
+  /* El vistazo de siempre: se relee como mucho cada 15 s y, si ha cambiado, se repintan las pantallas. */
+  function alRefrescar() {
+    if (!gestor() || directivo() || Date.now() - ultimaLectura < 15000) return;
+    ultimaLectura = Date.now();
+    releer().then(function (cambio) { if (cambio) avisarCambio(); });
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alRefrescar);
+
+  return {
+    FICHERO: FICHERO, releer: releer, lista: lista, porId: porId, porClasificar: porClasificar, sueltas: sueltas,
+    apuntar: apuntar, dejarSuelta: dejarSuelta, corregir: corregir, llevar: llevar, cambiar: cambiar,
+    fusionarConflicto: fusionarConflicto, alCambiar: alCambiar, avisarCambio: avisarCambio, directivo: directivo,
+    _normalizar: normalizar, _fundir: fundir
+  };
+})();
+window.LlamadasSinAsunto = LlamadasSinAsunto;
+
+;
+/* ---- js/llamadas-sin-asunto-personas.js ---- */
+/* ============================================================
+   llamadas-sin-asunto-personas.js — las personas con teléfono de toda la app y los asuntos de cada una (6-dic-2026, fila 843,
+   docs/843-LLAMADA-SIN-ASUNTO.md), para «Quién ha llamado» y «¿De qué asunto es?» de la ventana de Inicio.
+
+   `cargar()` lee una sola vez, al abrir la ventana, las seis listas de personas de la app (alumnado, tutores legales, personal,
+   empresas, administraciones y otros) y deja una línea por cada teléfono: { nombre, papel, telefono, copia, categoria, nombreLista,
+   hijos, custodia: false }. `buscar(texto)` filtra esa lista (al menos dos letras). Solo salen los que tienen teléfono. Solo lee.
+   `asuntosDe(persona)`: los asuntos abiertos donde está (como tercero, como tutor legal del tercero, como quien lo pide o como
+   relacionado).
+   ============================================================ */
+var LlamadasSinAsuntoPersonas = (function () {
+
+  var CLASES = [['ALUMNADO', 'Alumnado'], ['TUTORES LEGALES', ''], ['PERSONAL', 'Personal'], ['EMPRESAS', 'Empresa'], ['ADMINISTRACIONES', 'Administración'], ['OTROS', 'Otros']];
+  var TOPE = 30;
+  var cache = null;
+
+  function norm(t) { return U.normalizar(String(t || '')); }
+  function soloElNombre(t) { return String(t || '').replace(/\s+\S*\d\S*\s*$/, '').trim(); }
+
+  /* Los hijos de un tutor legal: los de la lista, o los que dice su columna «Hijos». */
+  function hijosDe(p) {
+    if (Array.isArray(p.hijos) && p.hijos.length) return p.hijos.map(function (h) { return soloElNombre(h.nombre); }).filter(Boolean);
+    if (window.TutoresLegales && TutoresLegales.hijosDeTexto) return TutoresLegales.hijosDeTexto(p.campos && p.campos.Hijos).map(function (h) { return soloElNombre(h.nombre); }).filter(Boolean);
+    return [];
+  }
+
+  /* «madre de Ortega Lima, Rosa»: qué es un tutor legal (`relaciones`: lo que dice el alumnado de cada tutor, por nombre). */
+  function papelDeTutor(p, relaciones) {
+    var s = norm(p.campos && p.campos.Sexo);
+    var que = relaciones[norm(soloElNombre(p.nombre))] || relaciones[norm(p.nombre)] ||
+      (/^(m|mujer|f)/.test(s) ? 'madre' : (/^(h|hombre|v|varon)/.test(s) ? 'padre' : 'tutor/a legal'));
+    var hijos = hijosDe(p);
+    if (!hijos.length) return que;
+    return que + ' de ' + hijos[0] + (hijos.length > 1 ? ' y ' + (hijos.length - 1) + ' más' : '');
+  }
+
+  /* Los teléfonos de familia que el RegAlum trae sin tutor («Teléfono del tutor» a secas): salen como «tutores legales de <alumno>». */
+  function telefonosDeFamilia(p) {
+    var lista = [];
+    Object.keys(p.campos || {}).forEach(function (k) {
+      var n = norm(k), v = String(p.campos[k] || '').trim();
+      if (/tutor|padre|madre|responsable|familia/.test(n) && /telefono|movil/.test(n) && LlamadasPersonas.digitos(v)) lista.push(v);
+    });
+    return lista;
+  }
+
+  async function cargar() {
+    if (cache) return cache;
+    var lista = [], vistos = {}, delTutor = {}, fuentes = {}, relaciones = {};
+    for (var i = 0; i < CLASES.length; i++) {
+      try { fuentes[CLASES[i][0]] = (await Datos.cargar(App.E.datos, CLASES[i][0])).lista || []; } catch (e) { fuentes[CLASES[i][0]] = []; }
+    }
+    /* Un mismo tutor puede venir dos veces (del RegAlum y de sus datos guardados): se juntan sus teléfonos y sus hijos. */
+    var juntos = {}, ordenT = [];
+    fuentes['TUTORES LEGALES'].forEach(function (t) {
+      var k = norm(t.nombre), g = juntos[k];
+      if (!g) { g = juntos[k] = { nombre: t.nombre, campos: {}, hijos: [] }; ordenT.push(k); }
+      Object.keys(t.campos || {}).forEach(function (c) { if (c !== 'Hijos') g.campos[c] = t.campos[c]; });
+      hijosDe(t).forEach(function (h) { if (!g.hijos.some(function (x) { return x.nombre === h; })) g.hijos.push({ nombre: h }); });
+    });
+    fuentes['TUTORES LEGALES'] = ordenT.map(function (k) { return juntos[k]; });
+    /* Lo que el alumnado dice de cada tutor («madre», «padre»…). */
+    fuentes.ALUMNADO.forEach(function (al) {
+      try { (Datos.tutoresDe(al) || []).forEach(function (t) { if (t.nombre && t.relacion) relaciones[norm(soloElNombre(t.nombre))] = String(t.relacion).toLowerCase(); }); } catch (e1) { /* sin relación */ }
+    });
+    function poner(p, cat, nombre, papel, t) {
+      var copia = LlamadasPersonas.digitos(t), k = cat + '|' + norm(p.nombre) + '|' + nombre + '|' + copia;
+      if (!copia || vistos[k]) return;
+      vistos[k] = true;
+      lista.push({ nombre: nombre, nombreLista: p.nombre, categoria: cat, papel: papel, telefono: t, copia: copia, custodia: false,
+        hijos: hijosDe(p), busca: norm(nombre + ' ' + papel + ' ' + copia + ' ' + t) });
+    }
+    /* Los tutores legales primero: su teléfono ya no sale otra vez como «familia» del alumno. */
+    [1, 0, 2, 3, 4, 5].forEach(function (k) {
+      var cat = CLASES[k][0];
+      fuentes[cat].forEach(function (p) {
+        var tels = [];
+        try { tels = LlamadasPersonas.telefonosDe(p, cat); } catch (e2) { tels = []; }
+        var nombre = soloElNombre(p.nombre);
+        var papel = cat === 'TUTORES LEGALES' ? papelDeTutor(p, relaciones) : CLASES[k][1];
+        tels.forEach(function (t) { poner(p, cat, nombre, papel, t); if (cat === 'TUTORES LEGALES') delTutor[LlamadasPersonas.digitos(t)] = true; });
+        if (cat === 'ALUMNADO') {
+          telefonosDeFamilia(p).forEach(function (t) {
+            if (!delTutor[LlamadasPersonas.digitos(t)]) poner(p, cat, 'La familia de ' + nombre, 'tutores legales', t);
+          });
+        }
+      });
+    });
+    cache = lista;
+    return cache;
+  }
+
+  /* Hay que volver a leer si cambian las listas (la ventana se abre de nuevo y las lee otra vez). */
+  function olvidar() { cache = null; }
+
+  /* La línea de la lista que corresponde a una persona ya guardada ({ nombre de la lista, categoría }), para ordenar sus asuntos. */
+  function registroDe(tercero) {
+    if (!tercero || !cache) return null;
+    return cache.filter(function (r) { return r.categoria === tercero.categoria && r.nombreLista === tercero.nombre; })[0] || null;
+  }
+
+  function buscar(texto) {
+    var q = norm(texto);
+    if (q.length < 2 || !cache) return [];
+    var trozos = q.split(' ').filter(Boolean), salida = [];
+    for (var i = 0; i < cache.length && salida.length < TOPE; i++) {
+      if (trozos.every(function (t) { return cache[i].busca.indexOf(t) !== -1; })) salida.push(cache[i]);
+    }
+    return salida;
+  }
+
+  /* ---------- los asuntos de una persona ---------- */
+
+  function abiertos() {
+    return ElegirAsunto.todos().filter(function (x) { return !ElegirAsunto.estaArchivado(x.ficha); });
+  }
+
+  /* Los asuntos abiertos donde está esa persona, con los suyos primero; `persona` es una de las líneas de `buscar`. */
+  function asuntosDe(persona) {
+    if (!persona) return [];
+    var nombres = [norm(persona.nombreLista || persona.nombre)];
+    if (persona.categoria === 'TUTORES LEGALES') nombres = (persona.hijos || []).map(norm);   /* el tercero de sus asuntos es su hijo */
+    var soloNombre = norm(persona.nombre);
+    return abiertos().filter(function (x) {
+      var f = x.ficha || {};
+      if (nombres.some(function (n) { return n && ElegirAsunto.terceroDentroDe(f, n); })) return true;
+      var pide = norm(f.loPide && f.loPide.nombre);
+      if (pide && soloNombre && (pide.indexOf(soloNombre) !== -1 || soloNombre.indexOf(pide) !== -1)) return true;
+      return (f.relacionados || []).some(function (r) { var n = norm(r && r.nombre); return n && soloNombre && (n.indexOf(soloNombre) !== -1 || soloNombre.indexOf(n) !== -1); });
+    });
+  }
+
+  /* Los asuntos abiertos que salen al escribir: número, tipo y tercero están en el nombre de la carpeta. */
+  function buscarAsuntos(texto, persona) {
+    var q = norm(texto), propios = asuntosDe(persona), claves = {};
+    propios.forEach(function (x) { claves[x.nombre] = true; });
+    if (!q) return propios.slice(0, 40);
+    var trozos = q.split(' ').filter(Boolean);
+    var vale = function (x) { var n = norm(x.nombre + ' ' + ((x.ficha && x.ficha.numero) || '') + ' ' + ((x.ficha && x.ficha.tercero) || '')); return trozos.every(function (t) { return n.indexOf(t) !== -1; }); };
+    return propios.filter(vale).concat(abiertos().filter(function (x) { return !claves[x.nombre] && vale(x); })).slice(0, 40);
+  }
+
+  return { cargar: cargar, registroDe: registroDe, buscar: buscar, olvidar: olvidar, asuntosDe: asuntosDe, buscarAsuntos: buscarAsuntos, TOPE: TOPE };
+})();
+window.LlamadasSinAsuntoPersonas = LlamadasSinAsuntoPersonas;
+
+;
+/* ---- js/llamadas-sin-asunto-ventana.js ---- */
+/* ============================================================
+   llamadas-sin-asunto-ventana.js — la ventana de la fila 639 vista desde Inicio, sin asunto (6-dic-2026, fila 843,
+   docs/843-LLAMADA-SIN-ASUNTO.md). No es otra ventana: es `Llamadas.abrir` (js/llamadas-ventana.js) con el punto `montar`, que
+   aquí la completa:
+     - «Apuntar llamada» (desde Inicio): «Me han llamado» elegido; «Quién ha llamado» / «A quién» es una casilla que se busca
+       escribiendo entre todas las personas y empresas de la app (js/llamadas-sin-asunto-personas.js); «¿De qué asunto es?»
+       (se puede dejar vacío: «Ninguno todavía»), con los asuntos abiertos de la persona elegida primero; con un asunto con
+       tareas sale «¿Es de una tarea?».
+     - «Corregir llamada» de una por clasificar o suelta: lo mismo, relleno y sin «¿De qué asunto es?».
+     - «Llevar a un asunto»: solo «¿De qué asunto es?», «¿Es de una tarea?» y «Llevar», más «Nuevo asunto».
+   `abrir(modo, o)` → Promise de { r, tarea, asunto: { nombre, ficha } | null, persona (la línea elegida) | null, nuevo? } o null.
+   ============================================================ */
+var LlamadasSinAsuntoVentana = (function () {
+
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+
+  function montar(modo, o, estado, ctx) {
+    var $ = ctx.$, S = ctx.S, personas = ctx.personas, hitos = ctx.hitos;
+    var llevar = modo === 'llevar', corregir = modo === 'corregir';
+
+    /* ---- «Quién ha llamado»: la casilla de búsqueda ---- */
+    if (!llevar) {
+      var buscador = document.createElement('input');
+      buscador.type = 'text'; buscador.className = 'campo'; buscador.id = 'll-buscar'; buscador.autocomplete = 'off';
+      buscador.placeholder = 'Escribe un nombre o un teléfono'; buscador.setAttribute('aria-label', 'Quién ha llamado');
+      $('ll-rot-quien').insertAdjacentElement('afterend', buscador);
+      buscador.addEventListener('input', function () {
+        personas.splice.apply(personas, [0, personas.length].concat(LlamadasSinAsuntoPersonas.buscar(buscador.value)));
+        S.persona = -1; estado.persona = null;
+        ctx.pintar();
+        if (estado.alCambiarPersona) estado.alCambiarPersona();
+      });
+    } else {
+      ['ll-sentido', 'll-rot-quien', 'll-personas', 'll-otra', 'll-bloque-res'].forEach(function (id) { $(id).hidden = true; });
+      Array.prototype.forEach.call(ctx.capa.querySelectorAll('.ll-rotulo, #ll-com, .ll-cuando'), function (e) { if (e.closest('#ll-bloque-tarea') || e.closest('#ll-bloque-asunto')) return; e.hidden = true; });
+      $('ll-titulo').textContent = 'Llevar a un asunto';
+      $('ll-ok').textContent = 'Llevar';
+      var nuevo = document.createElement('button');
+      nuevo.type = 'button'; nuevo.className = 'boton'; nuevo.id = 'll-nuevo'; nuevo.textContent = 'Nuevo asunto';
+      $('ll-no').insertAdjacentElement('beforebegin', nuevo);
+      nuevo.addEventListener('click', function () { ctx.cerrar({ nuevo: true, r: null, tarea: null, asunto: null, persona: estado.persona }); });
+    }
+
+    /* ---- «¿De qué asunto es?» ---- */
+    if (!corregir) {
+      var bloque = document.createElement('div');
+      bloque.id = 'll-bloque-asunto';
+      bloque.innerHTML = '<div class="ll-rotulo">¿De qué asunto es?</div>' +
+        '<div class="ll-asunto-caja"><input type="text" class="campo" id="ll-asunto-q" autocomplete="off" placeholder="Ninguno todavía" aria-label="¿De qué asunto es?">' +
+        '<button type="button" class="boton ll-asunto-x" id="ll-asunto-x" aria-label="Quitar el asunto" hidden>✕</button></div>' +
+        '<div id="ll-asunto-lista" class="ll-tarea-lista" hidden></div>';
+      $('ll-bloque-tarea').insertAdjacentElement('beforebegin', bloque);
+      var q = $('ll-asunto-q'), lista = $('ll-asunto-lista');
+
+      var pintarLista = function () {
+        var salen = LlamadasSinAsuntoPersonas.buscarAsuntos(estado.asunto ? '' : q.value, estado.persona);
+        lista.innerHTML = salen.length ? salen.map(function (x) {
+          return '<button type="button" class="ll-asunto-op" data-nombre="' + esc(x.nombre) + '">' + esc(x.nombre) + '</button>';
+        }).join('') : '<span class="ll-sin-tareas">No hay ningún asunto abierto así.</span>';
+        lista.hidden = false;
+      };
+      var quitar = function () {
+        estado.asunto = null; q.value = ''; $('ll-asunto-x').hidden = true;
+        hitos.length = 0; S.sel = ''; S.hAb = ''; S.lista = false;
+        $('ll-bloque-tarea').hidden = true; ctx.pintar();
+      };
+      var elegir = async function (nombre) {
+        var ficha = ((App.E.registro && App.E.registro.asuntos) || {})[nombre] || {};
+        estado.asunto = { nombre: nombre, ficha: ficha };
+        q.value = nombre; lista.hidden = true; $('ll-asunto-x').hidden = false;
+        var cuales = [];
+        try { cuales = await Llamadas.hitosParaElegir(estado.asunto); } catch (e) { cuales = []; }
+        if (!estado.asunto || estado.asunto.nombre !== nombre) return;   /* mientras tanto se ha cambiado */
+        hitos.splice.apply(hitos, [0, hitos.length].concat(cuales));
+        S.sel = ''; S.hAb = ''; S.lista = false;
+        $('ll-bloque-tarea').hidden = !hitos.length; ctx.pintar();
+      };
+      q.addEventListener('focus', pintarLista);
+      q.addEventListener('click', pintarLista);
+      q.addEventListener('input', function () { if (estado.asunto) { var v = q.value; quitar(); q.value = v; } pintarLista(); });
+      $('ll-asunto-x').addEventListener('click', function () { quitar(); q.focus(); });
+      lista.addEventListener('click', function (ev) { var b = ev.target.closest('.ll-asunto-op'); if (b) elegir(b.dataset.nombre); });
+      /* La lista se cierra al pulsar fuera. Al pulsar (no al soltar), porque al abrirse mueve lo de debajo; pero un botón (Llevar, Apuntar…)
+         se espera a que se suelte, para que no se mueva de debajo del ratón. */
+      var fuera = function (ev) { return !ev.target.closest('.ll-asunto-caja') && !ev.target.closest('#ll-asunto-lista'); };
+      ctx.capa.addEventListener('mousedown', function (ev) { if (fuera(ev) && !ev.target.closest('button')) lista.hidden = true; });
+      ctx.capa.addEventListener('click', function (ev) { if (fuera(ev) && ev.target.closest('button')) lista.hidden = true; });
+      estado.alCambiarPersona = function () { if (!lista.hidden) pintarLista(); };
+      if (llevar) q.focus();
+    }
+
+    /* La línea elegida (si la hay), para guardar a quién se llamó y para ordenar los asuntos. */
+    ctx.capa.addEventListener('click', function (ev) {
+      if (!ev.target.closest('[data-per]')) return;
+      estado.persona = S.persona > -1 ? personas[S.persona] || null : null;
+      if (estado.alCambiarPersona) estado.alCambiarPersona();
+    });
+  }
+
+  /* modo: 'apuntar' | 'corregir' | 'llevar'. `o`: { corregir: { llamada, cuando } } o { persona } (para «Llevar»). */
+  async function abrir(modo, o) {
+    o = o || {};
+    try { await LlamadasSinAsuntoPersonas.cargar(); } catch (e) { /* sin lista, queda «Otra persona o número» */ }
+    var estado = { persona: modo === 'llevar' ? (o.persona || null) : null, asunto: null, alCambiarPersona: null };
+    var opciones = { sinAsunto: true, llevar: modo === 'llevar', corregir: o.corregir || null, montar: function (ctx) { montar(modo, o, estado, ctx); },
+      resultado: function () { return { asunto: estado.asunto, persona: estado.persona }; } };
+    return Llamadas.abrir(null, opciones);
+  }
+
+  return { abrir: abrir };
+})();
+window.LlamadasSinAsuntoVentana = LlamadasSinAsuntoVentana;
+
+;
+/* ---- js/llamadas-sin-asunto-pantalla.js ---- */
+/* ============================================================
+   llamadas-sin-asunto-pantalla.js — «Llamadas por clasificar» dentro de «Por clasificar» y la ventana «Llamadas sueltas»
+   (6-dic-2026, fila 843, docs/843-LLAMADA-SIN-ASUNTO.md).
+
+   «Ha llegado: … · N llamadas por clasificar» (js/inicio.js) abre «Por clasificar» solo con las llamadas; con «Ver todo» entero
+   salen también. El bloque es plegable como el de los correos; cada llamada es una línea (la más reciente arriba) con «Llevar a
+   un asunto», «Dejarla suelta» y «⋮» › «Corregir». Al final, «Llamadas sueltas (N)» abre una ventana ancha con todas las sueltas
+   y un buscador (persona, teléfono y comentario). Una llamada no se borra nunca. Los directivos no ven nada de esto.
+   ============================================================ */
+var LlamadasSinAsuntoPantalla = (function () {
+
+  var L = window.LlamadasSinAsunto;
+  var plegado = false;        /* el bloque «Llamadas por clasificar» está plegado */
+  var ventanaSueltas = null;  /* { capa, buscar, repintar } mientras «Llamadas sueltas» está abierta */
+
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+  function consulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+
+  /* ---------- una línea ---------- */
+
+  function lineaHTML(e, conSuelta) {
+    var l = e.llamada, rec = l.sentido === 'recibida', dis = consulta() ? ' disabled data-motivo-clave="consulta"' : '';
+    return '<div class="ll-pc-linea" data-id="' + esc(e.id) + '">' +
+      '<div class="ll-pc-texto"><small>' + esc(Llamadas.legible(e.cuando)) + '</small> · ' + (rec ? 'Llamada recibida de ' : 'Llamada a ') + '<strong>' + esc(l.con) + '</strong> · ' +
+        (l.resultado === 'si' ? '<span class="ll-si">Hablado</span>' : '<span class="ll-no">No contesta</span>') +
+        (l.comentario ? ' · <span class="ll-comentario">' + esc(l.comentario) + '</span>' : '') + ' · <small>' + esc(e.quien) + '</small>' +
+        (l.corregida ? ' <span class="ll-corregida" title="Corregida el ' + esc(Llamadas.legible(l.corregida.cuando)) + ' por ' + esc(l.corregida.quien) + '">corregida</span>' : '') + '</div>' +
+      '<div class="acciones ll-pc-acciones">' +
+        '<button type="button" class="boton boton-principal ll-pc-llevar"' + dis + '>Llevar a un asunto</button>' +
+        (conSuelta ? '<button type="button" class="boton ll-pc-suelta"' + dis + '>Dejarla suelta</button>' : '') +
+        '<span class="registro-menu"><button type="button" class="registro-mas" aria-label="Más acciones de la llamada"' + dis + '>⋮</button>' +
+        '<span class="registro-acciones oculto"><button type="button" class="boton ll-pc-corregir">Corregir</button></span></span>' +
+      '</div></div>';
+  }
+
+  /* ---------- el bloque de «Por clasificar» ---------- */
+
+  function pintar() {
+    var zona = $('zona-llamadas');
+    if (!zona) return;
+    var lista = L.directivo() ? [] : L.porClasificar(), sueltas = L.directivo() ? [] : L.sueltas();
+    var q = U.normalizar(($('buscar-abiertos') || {}).value || '');
+    if (q) lista = lista.filter(function (e) { return U.normalizar(e.llamada.con + ' ' + e.llamada.comentario).indexOf(q) !== -1; });
+    zona.classList.toggle('oculto', !lista.length && !sueltas.length);
+    U.conservandoLoEscrito(zona, function () {
+      zona.innerHTML = '';
+      if (!lista.length && !sueltas.length) return;
+      var cab = document.createElement('h3');
+      cab.className = 'll-pc-titulo';
+      cab.innerHTML = '<button type="button" class="boton" id="ll-pc-plegar" aria-expanded="' + (!plegado) + '">Llamadas por clasificar (' + lista.length + ')</button>';
+      zona.appendChild(cab);
+      var cuerpo = document.createElement('div');
+      cuerpo.id = 'll-pc-cuerpo'; cuerpo.className = 'll-pc-cuerpo';
+      cuerpo.hidden = plegado;
+      cuerpo.innerHTML = (lista.length ? lista.map(function (e) { return lineaHTML(e, true); }).join('') : '<p class="suave">No hay llamadas por clasificar.</p>') +
+        '<button type="button" class="enlace" id="ll-pc-sueltas">Llamadas sueltas (' + sueltas.length + ')</button>';
+      zona.appendChild(cuerpo);
+    });
+    if (ventanaSueltas) ventanaSueltas.repintar();
+  }
+
+  /* ---------- «Llamadas sueltas» ---------- */
+
+  function abrirSueltas() {
+    if (ventanaSueltas) return;
+    var capa = document.createElement('div');
+    capa.className = 'capa ll-capa';
+    capa.innerHTML = '<div class="cuadro ll-cuadro ll-ancha" role="dialog" aria-modal="true" aria-labelledby="ll-sueltas-titulo">' +
+      '<h3 id="ll-sueltas-titulo">Llamadas sueltas</h3>' +
+      '<input type="text" class="campo" id="ll-sueltas-buscar" placeholder="Buscar por persona, teléfono o comentario" aria-label="Buscar en las llamadas sueltas" autocomplete="off">' +
+      '<div class="ll-cuerpo" id="ll-sueltas-lista"></div>' +
+      '<div class="cuadro-botones"><button type="button" class="boton" id="ll-sueltas-cerrar">Cerrar</button></div></div>';
+    document.body.appendChild(capa);
+    var previo = document.activeElement;
+    var caja = capa.querySelector('#ll-sueltas-lista'), buscar = capa.querySelector('#ll-sueltas-buscar');
+    function repintar() {
+      var q = U.normalizar(buscar.value), lista = L.sueltas().filter(function (e) {
+        return !q || U.normalizar(e.llamada.con + ' ' + e.llamada.persona + ' ' + e.llamada.telefono + ' ' + e.llamada.comentario).indexOf(q) !== -1;
+      });
+      caja.innerHTML = lista.length ? lista.map(function (e) { return lineaHTML(e, false); }).join('') : '<p class="suave">' + (buscar.value ? 'No hay ninguna llamada suelta así.' : 'No hay llamadas sueltas.') + '</p>';
+    }
+    function cerrar() {
+      document.removeEventListener('keydown', alTeclear, true);
+      if (capa.parentNode) capa.parentNode.removeChild(capa);
+      ventanaSueltas = null;
+      try { if (previo && previo.focus && document.contains(previo)) previo.focus(); } catch (e) { /* sin foco que devolver */ }
+    }
+    function alTeclear(ev) {
+      if (ev.key !== 'Escape' || document.querySelector('.ll-capa ~ .ll-capa')) return;
+      ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+      cerrar();
+    }
+    document.addEventListener('keydown', alTeclear, true);
+    buscar.addEventListener('input', repintar);
+    capa.addEventListener('click', function (ev) {
+      if (ev.target === capa || ev.target.id === 'll-sueltas-cerrar') cerrar();
+    });
+    ventanaSueltas = { capa: capa, repintar: repintar };
+    repintar();
+    buscar.focus();
+  }
+
+  /* ---------- lo que se hace con una llamada ---------- */
+
+  async function llevar(id) {
+    var e = L.porId(id);
+    if (!e) { U.aviso('Esa llamada ya no está.', 'ambar'); return; }
+    try { await LlamadasSinAsuntoPersonas.cargar(); } catch (e0) { /* sin lista, sin asuntos por delante */ }
+    var res = await LlamadasSinAsuntoVentana.abrir('llevar', { persona: LlamadasSinAsuntoPersonas.registroDe(e.tercero) });
+    if (!res) return;
+    if (res.nuevo) { await nuevoAsunto(e); return; }
+    try {
+      var r = await L.llevar(res.asunto, id, res.tarea);
+      var f = res.asunto.ficha || {};
+      U.aviso('Llamada llevada al asunto ' + (f.numero || res.asunto.nombre) + (r.marcada ? '. La tarea «' + res.tarea.g.texto + '» queda hecha.' : '.'), 'bueno');
+    } catch (err) { U.fallo('No he podido llevar la llamada al asunto', err); }
+    Llamadas.repintar(res.asunto);
+  }
+
+  /* «Nuevo asunto» con esa persona ya puesta como tercero (si la app la conoce); al crearlo, la llamada entra sola. */
+  async function nuevoAsunto(e) {
+    var tercero = null;
+    if (e.tercero) {
+      try {
+        var fuente = await Datos.cargar(App.E.datos, e.tercero.categoria);
+        tercero = fuente.lista.filter(function (p) { return p.nombre === e.tercero.nombre; })[0] || null;
+      } catch (err) { tercero = null; }
+    }
+    App.nuevoAsuntoCon(tercero ? { tercero: tercero } : {});
+    App.E.nuevo.llamadaSinAsunto = e.id;
+  }
+
+  if (window.Gestor && Gestor.alCrearAsunto) {
+    Gestor.alCrearAsunto.push(async function (nombre) {
+      var id = App.E.nuevo && App.E.nuevo.llamadaSinAsunto;
+      if (!id || !L.porId(id)) return;
+      try { await L.llevar({ nombre: nombre, ficha: ((App.E.registro && App.E.registro.asuntos) || {})[nombre] || {} }, id, null); }
+      catch (err) { U.accesorio('Asunto creado, pero no he podido llevar la llamada', err); }
+    });
+  }
+
+  async function dejarSuelta(id) {
+    try {
+      if (await L.dejarSuelta(id)) U.aviso('Llamada dejada suelta. Está en «Llamadas sueltas».', 'bueno');
+    } catch (err) { U.fallo('No he podido dejar la llamada suelta', err); }
+  }
+
+  async function corregir(id) {
+    var e = L.porId(id);
+    if (!e) { U.aviso('Esa llamada ya no está.', 'ambar'); return; }
+    var res = await LlamadasSinAsuntoVentana.abrir('corregir', { corregir: { llamada: e.llamada, cuando: e.cuando } });
+    if (!res) return;
+    try {
+      var tercero = res.persona ? { nombre: res.persona.nombreLista, categoria: res.persona.categoria } : null;
+      if (await L.corregir(id, res.r, tercero)) U.aviso('Llamada corregida: lo que había antes queda guardado.', 'bueno');
+      else U.aviso('No has cambiado nada.', 'ambar');
+    } catch (err) { U.fallo('No he podido corregir la llamada', err); }
+  }
+
+  /* Un solo oyente atiende los botones de las dos listas (se repintan con innerHTML). */
+  document.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target : null;
+    if (!t) return;
+    if (t.closest('#ll-pc-plegar')) { plegado = !plegado; pintar(); return; }
+    if (t.closest('#ll-pc-sueltas')) { abrirSueltas(); return; }
+    var linea = t.closest('.ll-pc-linea');
+    if (!linea || t.closest('[disabled]')) return;
+    var id = linea.dataset.id;
+    if (t.closest('.ll-pc-llevar')) { ev.preventDefault(); llevar(id); }
+    else if (t.closest('.ll-pc-suelta')) { ev.preventDefault(); dejarSuelta(id); }
+    else if (t.closest('.ll-pc-corregir')) { ev.preventDefault(); corregir(id); }
+  });
+
+  L.alCambiar.push(function () {
+    pintar();
+    if (window.Inicio && Inicio.repintar) Inicio.repintar();
+  });
+
+  return { pintar: pintar };
+})();
+window.LlamadasSinAsuntoPantalla = LlamadasSinAsuntoPantalla;
+
+;
+/* ---- js/llamadas-inicio.js ---- */
+/* ============================================================
+   llamadas-inicio.js — el botón «Apuntar llamada» de la cabecera de Inicio (6-dic-2026, fila 843,
+   docs/843-LLAMADA-SIN-ASUNTO.md).
+
+   Junto al tablón, con el mismo icono del teléfono de la fila 639, sin texto («Apuntar llamada» al pasar el ratón). Abre la
+   ventana de js/llamadas-ventana.js con «Me han llamado» elegido (js/llamadas-sin-asunto-ventana.js). Con asunto, la llamada
+   queda como si se hubiera apuntado desde su cabecera; sin asunto, queda «por clasificar». Los directivos no lo ven
+   (css/estilos.css) y en «solo consulta» no apunta nada.
+   ============================================================ */
+(function () {
+  if (typeof window.Llamadas === 'undefined' || typeof window.LlamadasSinAsunto === 'undefined') return;
+
+  function consulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+
+  async function apuntar() {
+    if (consulta() || LlamadasSinAsunto.directivo()) return;
+    var res = await LlamadasSinAsuntoVentana.abrir('apuntar');
+    if (!res) return;
+    try {
+      if (res.asunto) {
+        var tarea = res.tarea;
+        await Llamadas.apuntar(res.asunto, res.r, tarea);
+        var marcada = false;
+        try { marcada = await Llamadas.marcarSiHablado(res.asunto, tarea, res.r.resultado); }
+        catch (e1) { U.accesorio('Llamada apuntada, pero no he podido marcar la tarea', e1); }
+        U.aviso(Llamadas.avisoDe(tarea, marcada, !tarea || tarea.delActual), 'bueno');
+        Llamadas.repintar(res.asunto);
+      } else {
+        var p = res.persona;
+        await LlamadasSinAsunto.apuntar(res.r, p ? { nombre: p.nombreLista, categoria: p.categoria } : null);
+        U.aviso('Llamada apuntada. Está en Por clasificar.', 'bueno');
+      }
+    } catch (e) { U.fallo('No he podido apuntar la llamada', e); }
+  }
+
+  function poner() {
+    var hueco = document.getElementById('inicio-llamada-hueco');
+    if (!hueco || hueco.querySelector('#btn-llamada-inicio')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'btn-llamada-inicio'; b.className = 'boton ll-boton ll-boton-inicio';
+    b.title = 'Apuntar llamada'; b.setAttribute('aria-label', 'Apuntar llamada');
+    b.innerHTML = Llamadas.ICONO;
+    b.addEventListener('click', function () { apuntar(); });
+    hueco.appendChild(b);
+  }
+
+  /* En «solo consulta» el botón se ve y no apunta nada (como el de la cabecera del asunto). */
+  function alRefrescar() {
+    var b = document.getElementById('btn-llamada-inicio');
+    if (!b) { poner(); b = document.getElementById('btn-llamada-inicio'); }
+    if (!b) return;
+    var c = consulta();
+    b.disabled = c;
+    if (c) b.setAttribute('data-motivo-clave', 'consulta'); else b.removeAttribute('data-motivo-clave');
+  }
+
+  poner();
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alRefrescar);
+  window.LlamadasInicio = { apuntar: apuntar };
 })();
 
 ;
