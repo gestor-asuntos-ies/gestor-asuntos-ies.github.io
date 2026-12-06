@@ -1641,10 +1641,10 @@ window.SoloConsulta = (function () {
      1. controles concretos; 2. todas las cajas y desplegables de pantallas donde solo se
      cambia (Nuevo asunto, Ajustes, Herramientas, tablón); 3. cualquier botón cuyo
      texto sea una acción que cambia algo. */
-  var CONCRETOS = ['.pestana[data-pantalla="nuevo"]', '#btn-nuevo-asunto', '#tablon-texto', '#tablon-para'].join(',');
-  var CAJAS = ['#pantalla-nuevo', '#pantalla-ajustes', '#pantalla-tipo-asunto', '#pantalla-herramientas', '#tablon']
+  var CONCRETOS = ['.pestana[data-pantalla="nuevo"]', '#btn-nuevo-asunto', '#tablon-texto', '#tablon-para', '#tablon-mas'].join(',');
+  var CAJAS = ['#pantalla-nuevo', '#pantalla-ajustes', '#pantalla-tipo-asunto', '#pantalla-herramientas', '#tablon', '#tablon-mas-panel', '#tablon-nota-fondo']
     .map(function (x) { return x + ' input, ' + x + ' select, ' + x + ' textarea'; }).join(',');
-  var ACCION = /^(\+ ?)?(Archivar|Pasar a Por liquidar|Liquidar|Guardar|Guardar aquí|Guardar en un asunto|Guardar PDF|Crear|Crear asunto con él|Crear el asunto|Borrar|Quitar|Cambiar el nombre|Reabrir|Enviar|Enviar estado|Añadir|Anotar|Marcar|Publicar|Restaurar|Traer|Importar|Subir|Vaciar|Duplicar|Renombrar|Probar|Arreglarlo|Actualizar|Nuevo asunto|Nuevo asunto para esta persona|Tomar el mando|Hecha$|A asunto$|Separar|Unir$|Sacar páginas|Ajustar tamaño|Repartir entre terceros|Repartir ficheros entre terceros|Cambiar$|Cambiar los datos|Dar de alta|Devolver|Nueva plantilla|Unir con otro tipo|Unir con él|Convertir en plantilla|Cambiar la guía|No son el mismo)/i;
+  var ACCION = /^(\+ ?)?(Archivar|Pasar a Por liquidar|Liquidar|Guardar|Guardar aquí|Guardar en un asunto|Guardar PDF|Crear|Crear asunto con él|Crear el asunto|Borrar|Quitar|Cambiar el nombre|Reabrir|Enviar|Enviar estado|Añadir|Anotar|Marcar|Publicar|Restaurar|Traer|Importar|Subir|Vaciar|Duplicar|Renombrar|Probar|Arreglarlo|Actualizar|Nuevo asunto|Nuevo asunto para esta persona|Tomar el mando|Hecha$|Pegar la nota$|A asunto$|Separar|Unir$|Sacar páginas|Ajustar tamaño|Repartir entre terceros|Repartir ficheros entre terceros|Cambiar$|Cambiar los datos|Dar de alta|Devolver|Nueva plantilla|Unir con otro tipo|Unir con él|Convertir en plantilla|Cambiar la guía|No son el mismo)/i;
   /* Lo que se queda encendido aunque caiga en algo de arriba. */
   var DEJAR = ['#ajustes-solo-consulta', '#franja-solo-consulta-quitar', '#cuadro-cancelar', '#cuadro-aceptar',
     '[data-solo-lectura]', '.ficha-menu-boton', '#ficha-volver', '.boton-volver',
@@ -20307,7 +20307,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '06-dic-2026 · 19:06';
+App.VERSION = '06-dic-2026 · 21:41';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20460,6 +20460,7 @@ App.VERSION = '06-dic-2026 · 19:06';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '815', fecha: '2026-12-06', texto: 'El tablón de Inicio es más cómodo. Escribir una nota ya no empuja la lista de asuntos: se escribe en la línea de siempre, Intro la pega y Mayús+Intro hace un salto de línea; el botón «Más» abre un cuadro con «Día», «Hora», «Avisar», «Solo para mí» y «Color». Cada nota enseña hasta tres renglones y debajo quién la escribió y cuándo, y delante tiene una casilla para marcarla como hecha. Al pulsar una nota se abre entera, con «Hecha», «Cambiar», «A asunto» y «Borrar» a la vista (ya no hay menú ⋮). Las notas con hora, además de la ventana de la app, avisan con un aviso de Windows; el navegador pide el permiso una sola vez, al pegar la primera nota con hora.' },
   { id: '843', fecha: '2026-12-06', texto: 'Junto al tablón de Inicio hay un botón con un teléfono: «Apuntar llamada». Sirve para apuntar al momento una llamada recibida (o hecha) aunque no tengas el asunto abierto: eliges quién ha llamado entre todas las personas y empresas de la aplicación, con su teléfono, y, si quieres, de qué asunto es (con los asuntos de esa persona primero) y de qué tarea. Sin asunto, la llamada queda en «Por clasificar»: en «Ha llegado» sale «N llamadas por clasificar» y, dentro, cada una tiene «Llevar a un asunto» (también «Nuevo asunto»), «Dejarla suelta» y «Corregir». Las sueltas están en «Llamadas sueltas».' },
   { id: '845', fecha: '2026-12-06', texto: 'El plazo para conservar un asunto cerrado empieza ahora cuando termina el trámite, no el día en que se pulsa «Cerrar el asunto». En la ficha de un asunto cerrado, bajo la cabecera, sale «Cerrado el … · Fin del trámite: …» (el día más reciente en que se envió, se registró o se fechó uno de sus documentos), con un lápiz para corregirlo; los asuntos que ya estaban cerrados lo reciben solos. En los ajustes de cada tipo, «Conservar ___ años desde el fin del trámite» y «Tabla de valoración»: solo avisan los tipos con años y con tabla. En Ajustes › Problemas, «Mandar a la papelera» pasa a ser «Eliminar con autorización…»: pide el día y el número de la autorización de la Comisión Andaluza de Valoración de Documentos, y la papelera lo apunta.' },
   { id: '868', fecha: '2026-12-06', texto: 'Dar de alta a un solicitante es más seguro: «Curso de alta» ya no sale (lo pone la app) y hay dos casillas nuevas, «Plaza para el curso» (el curso actual, extraordinario, o el siguiente, ordinario) y «Curso solicitado» (una lista con los cursos del centro, sin escribir a mano). La fecha de nacimiento tiene calendario y debajo dice el curso que le toca por edad, con aviso si el curso solicitado es otro. Si el DNI o NIE tiene la letra mal, avisa y no deja guardar; y si el Nº de identificación escolar o el documento ya son de otra persona, lo dice y ofrece «Es esa persona: elegirla». Lo mismo vale al cambiar los datos de un solicitante; a los que ya tenían un curso escrito, se les pasa a «Curso solicitado».' },
@@ -65206,6 +65207,8 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
   I.S.editando = '';        /* el id de la nota que se está cambiando */
   I.S.colorElegido = 'amarillo';
   I.S.soloParaMi = false;   /* cómo nacerá la próxima nota */
+  I.S.masAbierto = false;   /* fila 815: el cuadro «Más» de la nota nueva */
+  I.S.verNota = '';         /* fila 815: el id de la nota abierta entera en su cuadro */
 
   /* Lo que se lleva escrito en la nota nueva, guardado aquí (no solo
      en el DOM) para que sobreviva aunque algo de fuera destruya la
@@ -65269,10 +65272,26 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
     return p[2] + '/' + p[1] + '/' + p[0];
   }
 
+  /* Fila 815: «hoy 9:12», «ayer», «27/11» (con año si no es el actual). */
+  function cuandoCorto(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return '';
+    var hoy = new Date();
+    var mismo = function (a, b) {
+      return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    };
+    if (mismo(d, hoy)) return 'hoy ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (mismo(d, new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1))) return 'ayer';
+    return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') +
+           (d.getFullYear() === hoy.getFullYear() ? '' : '/' + d.getFullYear());
+  }
+
+  /* Quién la escribió y cuándo: «Diego · hoy 9:12». Sin autor, solo la fecha; sin ninguno, nada. */
   function cuandoTexto(n) {
     var trozos = [];
     if (n.autor) trozos.push(n.autor);
-    if (n.creado) trozos.push(legible(n.creado));
+    var c = cuandoCorto(n.creado);
+    if (c) trozos.push(c);
     return trozos.join(' · ');
   }
 
@@ -65357,13 +65376,6 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
      nada hacia abajo. */
   var TOPE_COMPACTO = 3;
 
-  /* Si el campo de la nota nueva está abierto de verdad (con foco, o
-     con algo ya escrito o con fecha puesta), o si se ha pulsado para
-     abrirlo (`I.S.notaAbierta`): entonces se ven también el resto de
-     opciones (colores, fecha, "Solo para mí", "Pegar la nota"). Cerrado,
-     es solo el campo de una línea con su placeholder. */
-  I.S.notaAbierta = false;
-
   /* La lista entera, por encima de la página. */
   I.S.verTodas = false;
   I.S.cerrarOverlaySiFuera = null, I.S.cerrarOverlayConEscape = null;
@@ -65386,9 +65398,14 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
   }
   I.S.cerrarOverlaySiFuera = function (e) {
     var ov = document.querySelector('.tablon-overlay');
-    if (ov && !ov.contains(e.target)) alternarTodas();
+    if (!ov || ov.contains(e.target)) return;
+    /* Fila 815: el cuadro de una nota abierta (y el de «Borrar») se pulsan sin cerrar la lista de detrás. */
+    if (e.target.closest && e.target.closest('.tablon-nota-fondo, .capa')) return;
+    alternarTodas();
   };
-  I.S.cerrarOverlayConEscape = function (e) { if (e.key === 'Escape') alternarTodas(); };
+  I.S.cerrarOverlayConEscape = function (e) {
+    if (e.key === 'Escape' && !I.S.verNota) alternarTodas();
+  };
 
   /* Lo consulta js/tablon.js antes de releer el fichero en cada vuelta
      de window.Gestor.alRefrescar: mientras se escribe o se edita, el
@@ -65397,7 +65414,7 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
   function ocupado() {
     var campo = $('tablon-texto');
     if (campo && campo === document.activeElement) return true;
-    return !!I.S.editando;
+    return !!I.S.editando || !!I.S.masAbierto;
   }
 
   function pintar() {
@@ -65409,11 +65426,7 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
        se rellena del I.S.borrador guardado en estas variables. */
     var campoTexto = $('tablon-texto');
     var escrito = campoTexto ? campoTexto.value : I.S.borrador;
-    var campoFecha = $('tablon-para');
-    var fechaPuesta = campoFecha ? campoFecha.value : I.S.borradorFecha;
-    var campoHora = $('tablon-hora'), campoAntes = $('tablon-antes');
-    var horaPuesta = campoHora ? campoHora.value : I.S.borradorHora;
-    var antesPuesto = campoAntes ? Number(campoAntes.value) : I.S.borradorAntes;
+    var fechaPuesta = I.S.borradorFecha;
 
     /* Tampoco se pierde el foco ni el cursor: ni del campo de la nota
        nueva, ni del de una nota que se esté cambiando ahora mismo. */
@@ -65431,21 +65444,21 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
     var pendientes = ordenar(mias.filter(function (n) { return !n.hecha; }));
     var hechas = mias.filter(function (n) { return n.hecha; });
 
-    var abierta = I.S.notaAbierta || enNueva || !!escrito || !!fechaPuesta;
-
     /* Plegado: una sola línea. Con algo escrito o una nota en edición no
        se pliega a la fuerza (se perdería el sitio del cursor). */
     if (estaPlegado() && !enNueva && !enEdicion && !escrito && !fechaPuesta && !I.S.editando && !I.S.verTodas) {
       c.className = 'tablon-compacto tablon-cerrado';
       c.innerHTML = '';
       c.appendChild(lineaPlegada(pendientes));
+      I.reanclarMas();
+      I.pintarNotaAbierta();
       return;
     }
 
     c.className = 'tablon-compacto';
     c.innerHTML = '';
     c.appendChild(cabecera(pendientes.length));
-    c.appendChild(formulario(escrito, fechaPuesta, abierta, horaPuesta, antesPuesto));
+    c.appendChild(formulario(escrito));
 
     var fallo = Tablon.fallo();
     if (fallo) {
@@ -65472,6 +65485,8 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
     }
 
     if (I.S.verTodas) c.appendChild(overlayTodas(pendientes, hechas));
+    I.reanclarMas();
+    I.pintarNotaAbierta();
 
     /* Se devuelve el foco y el cursor a donde estaban. */
     if (enNueva) {
@@ -65512,61 +65527,81 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
   function alternarTodas() { return I.alternarTodas.apply(this, arguments); }
   function pintar() { return I.pintar.apply(this, arguments); }
   function marcarHecha() { return I.marcarHecha.apply(this, arguments); }
-  function borrarNota() { return I.borrarNota.apply(this, arguments); }
-  function papel() { return I.papel.apply(this, arguments); }
-  function boton() { return I.boton.apply(this, arguments); }
-  function pasarAAsunto() { return I.pasarAAsunto.apply(this, arguments); }
 
   /* ---------- cada fila compacta ----------
 
-     Una línea: color a la izquierda, texto cortado con «…»
-     (css/tablon.css), y el menú de siempre (⋮) con las mismas cuatro
-     acciones que llevaba cada "papel" entero. Pulsar la fila, fuera del
-     menú, abre el mismo menú (no hay sitio para tenerlas siempre a la
-     vista, como pide el encargo). */
+     Fila 815 (docs/815-TABLON-MAS-COMODO.md): delante, una casilla («Hecha»,
+     con un clic); el texto, hasta tres renglones (css/tablon.css) y, debajo,
+     en pequeño, quién la escribió y cuándo. Pulsar la nota la abre entera
+     en su cuadro (js/tablon-nota-abierta.js), con «Hecha», «Cambiar»,
+     «A asunto» y «Borrar» a la vista: ya no hay menú ⋮. */
   function filaCompacta(n) {
     var fila = document.createElement('div');
-    fila.className = 'tablon-fila-compacta color-' + n.color;
+    fila.className = 'tablon-fila-compacta color-' + n.color + (n.hecha ? ' tablon-fila-hecha' : '');
     fila.dataset.nota = n.id;
+    fila.tabIndex = 0;
+    fila.setAttribute('role', 'button');
+    fila.setAttribute('aria-label', 'Abrir la nota: ' + String(n.texto).replace(/\s+/g, ' ').slice(0, 60));
 
-    if (n.para) {
-      var u = urgencia(n);
-      var marca = document.createElement('span');
-      marca.className = 'tablon-fila-compacta-fecha' + (u === 0 ? ' papel-atrasada' : (u === 1 ? ' papel-hoy' : ''));
-      marca.textContent = u === 0 ? 'Atrasada' : (u === 1 ? 'Hoy' : legible(n.para));
-      /* Fila 372: con hora, relojito y hora; pasada, en gris y sin «Atrasada». */
-      if (n.hora) {
-        marca.textContent = TablonHora.marca(n);
-        marca.className = 'tablon-fila-compacta-fecha' + (TablonHora.pasada(n) ? ' tablon-pasada' : (u === 1 ? ' papel-hoy' : ''));
+    var casilla = document.createElement('input');
+    casilla.type = 'checkbox';
+    casilla.className = 'tablon-fila-compacta-casilla';
+    casilla.checked = !!n.hecha;
+    casilla.title = n.hecha ? 'Hecha: pulsa para devolverla al tablón' : 'Hecha';
+    casilla.setAttribute('aria-label', n.hecha ? 'Hecha (devolverla al tablón)' : 'Hecha');
+    casilla.onchange = function () { if (casilla.checked) marcarHecha(n); else I.devolverNota(n); };
+    fila.appendChild(casilla);
+
+    var cuerpo = document.createElement('div');
+    cuerpo.className = 'tablon-fila-compacta-cuerpo';
+
+    if (n.para || n.privada) {
+      var cab = document.createElement('div');
+      cab.className = 'tablon-fila-compacta-cab';
+      if (n.para) {
+        var u = urgencia(n);
+        var marca = document.createElement('span');
+        marca.className = 'tablon-fila-compacta-fecha' + (u === 0 ? ' papel-atrasada' : (u === 1 ? ' papel-hoy' : ''));
+        marca.textContent = u === 0 ? 'Atrasada' : (u === 1 ? 'Hoy' : legible(n.para));
+        /* Fila 372: con hora, relojito y hora; pasada, en gris y sin «Atrasada». */
+        if (n.hora) {
+          marca.textContent = TablonHora.marca(n);
+          marca.className = 'tablon-fila-compacta-fecha' + (TablonHora.pasada(n) ? ' tablon-pasada' : (u === 1 ? ' papel-hoy' : ''));
+        }
+        cab.appendChild(marca);
       }
-      fila.appendChild(marca);
-    }
-    if (n.privada) {
-      var candado = document.createElement('span');
-      candado.className = 'tablon-fila-compacta-privada';
-      candado.setAttribute('data-ayuda-clave', 'solo-para-mi');
-      candado.textContent = '🔒';
-      fila.appendChild(candado);
+      if (n.privada) {
+        var candado = document.createElement('span');
+        candado.className = 'tablon-fila-compacta-privada';
+        candado.setAttribute('data-ayuda-clave', 'solo-para-mi');
+        candado.textContent = '🔒';
+        cab.appendChild(candado);
+      }
+      cuerpo.appendChild(cab);
     }
 
-    var texto = document.createElement('span');
+    var texto = document.createElement('div');
     texto.className = 'tablon-fila-compacta-texto';
     texto.textContent = n.texto;
-    texto.title = n.texto;
-    fila.appendChild(texto);
+    cuerpo.appendChild(texto);
 
-    var menu = U.menuDeAcciones([
-      boton('Hecha', function () { marcarHecha(n); }, true),
-      boton('Cambiar', function () { I.S.editando = n.id; alternarTodas(); }),
-      boton('A asunto', function () { pasarAAsunto(n); }),
-      boton('Borrar', function () { borrarNota(n); })
-    ]);
-    fila.appendChild(menu);
+    var quien = I.cuandoTexto(n);
+    if (quien) {
+      var pie = document.createElement('div');
+      pie.className = 'tablon-fila-compacta-quien';
+      pie.textContent = quien;
+      cuerpo.appendChild(pie);
+    }
+    fila.appendChild(cuerpo);
 
     fila.onclick = function (ev) {
-      if (ev.target.closest('button, .fila-menu-envoltorio')) return;
-      var btn = menu.querySelector('.fila-menu-btn');
-      if (btn) btn.click();
+      if (ev.target.closest('input, button, label')) return;
+      I.abrirNota(n.id);
+    };
+    fila.onkeydown = function (ev) {
+      if (ev.target !== fila || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+      ev.preventDefault();
+      I.abrirNota(n.id);
     };
     return fila;
   }
@@ -65599,7 +65634,7 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
       vacio.textContent = 'Sin notas pendientes.';
       ov.appendChild(vacio);
     } else {
-      pendientes.forEach(function (n) { ov.appendChild(papel(n)); });
+      pendientes.forEach(function (n) { ov.appendChild(filaCompacta(n)); });
     }
 
     if (hechas.length) {
@@ -65612,7 +65647,7 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
       ver.onclick = function () { I.S.verHechas = !I.S.verHechas; pintar(); };
       ov.appendChild(ver);
       if (I.S.verHechas) {
-        hechas.slice().reverse().forEach(function (n) { ov.appendChild(papel(n)); });
+        hechas.slice().reverse().forEach(function (n) { ov.appendChild(filaCompacta(n)); });
       }
     }
     return ov;
@@ -65702,120 +65737,90 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
 
   var I = TablonCompactoNucleo;
   I.S = I.S || {};
-  var COLORES = I.COLORES;
   function $() { return I.$.apply(this, arguments); }
   function cambiar() { return I.cambiar.apply(this, arguments); }
   function pintar() { return I.pintar.apply(this, arguments); }
-  function casillaSoloParaMi() { return I.casillaSoloParaMi.apply(this, arguments); }
-  function boton() { return I.boton.apply(this, arguments); }
 
-  /* `abierta`: con el campo cerrado, se ve solo la línea de "Escribir
-     una nota…". Al pulsarlo (onfocus, más abajo) o si ya hay algo
-     escrito o una fecha puesta, se abre y aparece el resto (colores,
-     fecha, "Solo para mí", "Pegar la nota"), sin perder el propio
-     campo (mismo id, mismo elemento lógico:
-     pruebas/tablon-no-se-borra.mjs escribe directamente en
-     #tablon-texto sin tener que abrir nada antes). */
-  function formulario(escrito, fechaPuesta, abierta, horaPuesta, antesPuesto) {
+  /* Fila 815 (docs/815-TABLON-MAS-COMODO.md): la nota nueva es siempre una
+     línea, «Escribir una nota…», con el botón «Más» al final. Escribir ya
+     no despliega nada debajo: colores, día, hora, aviso, «Solo para mí» y
+     «Pegar la nota» están en el cuadro flotante de js/tablon-mas.js.
+     Intro la pega; Mayús+Intro hace un salto de línea; Esc la deja a
+     medias, sin pegar. El campo sigue siendo #tablon-texto
+     (pruebas/tablon-no-se-borra.mjs escribe directamente en él). */
+  function formulario(escrito) {
     var caja = document.createElement('div');
-    caja.className = 'tablon-nueva' + (abierta ? ' tablon-nueva-abierta' : '');
+    caja.className = 'tablon-nueva';
 
     /* Lo que haya ahora mismo pasa a ser el borrador: así, si algo de
        fuera destruye la columna sin avisar, el próximo pintado parte
-       de aquí y no de un campo vacío (fila 33, 17-sep-2026). */
+       de aquí y no de un campo vacío (fila 33, 17-sep-2026). El día, la
+       hora y el aviso viven en I.S.borrador* y los cambia el cuadro «Más». */
     I.S.borrador = escrito;
-    I.S.borradorFecha = fechaPuesta;
-    I.S.borradorHora = fechaPuesta ? (horaPuesta || '') : '';
-    I.S.borradorAntes = typeof antesPuesto === 'number' ? antesPuesto : null;
+
+    var linea = document.createElement('div');
+    linea.className = 'tablon-linea';
 
     var texto = document.createElement('textarea');
     texto.id = 'tablon-texto';
     texto.className = 'campo';
-    texto.rows = abierta ? 2 : 1;
     texto.placeholder = 'Escribir una nota…';
     texto.value = escrito;
-    texto.oninput = function () { I.S.borrador = texto.value; };
-    texto.onfocus = function () {
-      if (I.S.notaAbierta) return;
-      I.S.notaAbierta = true;
-      pintar();
-    };
-    caja.appendChild(texto);
-
-    if (!abierta) return caja;
-
-    var fila = document.createElement('div');
-    fila.className = 'tablon-fila';
-
-    var colores = document.createElement('div');
-    colores.className = 'tablon-colores';
-    COLORES.forEach(function (col) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'tablon-color color-' + col + (col === I.S.colorElegido ? ' elegido' : '');
-      b.title = 'Nota de color ' + col;
-      b.onclick = function () { I.S.colorElegido = col; pintar(); };
-      colores.appendChild(b);
-    });
-    fila.appendChild(colores);
-
-    var para = document.createElement('input');
-    para.type = 'date';
-    para.id = 'tablon-para';
-    para.className = 'campo tablon-fecha';
-    para.setAttribute('data-ayuda-clave', 'para-que-dia-es-si-tiene');
-    para.value = fechaPuesta;
-    fila.appendChild(para);
-
-    caja.appendChild(fila);
-
-    /* Fila 372: hora y «Avisar», junto al día; sin día no hay hora. */
-    var horaCtl = TablonHora.controles('tablon-hora', 'tablon-antes', I.S.borradorHora, I.S.borradorAntes, function (h, a) {
-      I.S.borradorHora = h; I.S.borradorAntes = a;
-    });
-    horaCtl.fijarFecha(fechaPuesta);
-    para.onchange = function () { I.S.borradorFecha = para.value; horaCtl.fijarFecha(para.value); };
-    caja.appendChild(horaCtl);
-
-    caja.appendChild(casillaSoloParaMi('tablon-solo-mia', I.S.soloParaMi, function (valor) {
-      I.S.soloParaMi = valor;
-    }));
-
-    var pegar = document.createElement('button');
-    pegar.type = 'button';
-    pegar.className = 'boton boton-principal tablon-pegar';
-    pegar.textContent = 'Pegar la nota';
-    pegar.onclick = function () { pegarNota(); };
-    caja.appendChild(pegar);
-
+    ajustarFilas(texto);
+    texto.oninput = function () { I.S.borrador = texto.value; ajustarFilas(texto); };
     texto.onkeydown = function (ev) {
-      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); pegarNota(); }
+      if (ev.isComposing) return;
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); pegarNota(); }
+      else if (ev.key === 'Escape') texto.blur();   /* queda a medias, en el borrador */
     };
+    linea.appendChild(texto);
+
+    var mas = document.createElement('button');
+    mas.type = 'button';
+    mas.id = 'tablon-mas';
+    mas.className = 'boton tablon-mas';
+    mas.textContent = 'Más';
+    mas.setAttribute('aria-haspopup', 'dialog');
+    mas.setAttribute('aria-expanded', 'false');
+    mas.onclick = function () { I.alternarMas(); };
+    linea.appendChild(mas);
+
+    caja.appendChild(linea);
     return caja;
+  }
+
+  /* Una línea de alto; crece solo con los saltos de línea (hasta cinco), no con el texto largo
+     (que se desplaza dentro), para que la lista de abajo no se mueva al escribir. */
+  function ajustarFilas(texto) {
+    var filas = Math.min(5, (texto.value.match(/\n/g) || []).length + 1);
+    if (texto.rows === filas) return;
+    texto.rows = filas;
+    if (window.InicioPlegados) InicioPlegados.remedir();
   }
 
   function pegarNota() {
     var campo = $('tablon-texto');
     var texto = (campo.value || '').trim();
     if (!texto) { campo.focus(); return; }
-    var campoFecha = $('tablon-para');
-    var para = campoFecha ? (campoFecha.value || '') : '';
-    var campoHora = $('tablon-hora'), campoAntes = $('tablon-antes');
-    var hora = para && campoHora ? (campoHora.value || '') : '';
-    var antes = hora && campoAntes ? Number(campoAntes.value) : (hora ? Tablon.ANTES_DE_FABRICA : 0);
+    var para = I.S.borradorFecha || '';
+    var hora = para ? (I.S.borradorHora || '') : '';
+    var antes = hora ? (typeof I.S.borradorAntes === 'number' ? I.S.borradorAntes : Tablon.ANTES_DE_FABRICA) : 0;
     var quien = Tablon.quienSoy();
     var privada = I.S.soloParaMi;
+    var color = I.S.colorElegido;
+    /* El permiso de los avisos de Windows se pide aquí, en el gesto de pegar la primera nota con hora. */
+    if (hora && window.TablonAvisos && TablonAvisos.pedirPermiso) TablonAvisos.pedirPermiso();
     campo.value = '';
-    if (campoFecha) campoFecha.value = '';
     I.S.borrador = '';
     I.S.borradorFecha = '';
     I.S.borradorHora = '';
     I.S.borradorAntes = null;
-    I.S.notaAbierta = false;
+    ajustarFilas(campo);
+    I.cerrarMas();
     cambiar(function (lista) {
       var nota = {
         id: 'n' + Date.now() + Math.floor(Math.random() * 1000),
-        texto: texto, color: I.S.colorElegido, autor: quien,
+        texto: texto, color: color, autor: quien,
         creado: new Date().toISOString(), para: para, privada: privada,
         hora: hora, antes: antes, atendido: [],
         hecha: false, hechaPor: '', hechaEl: ''
@@ -65867,10 +65872,399 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
 
   /* ---------- cada papel (dentro del overlay) ---------- */
 
+  /* Una nota hecha vuelve a estar pendiente («Devolver», o desmarcar su casilla). */
+  function devolverNota(n) {
+    cambiar(function (lista) {
+      lista.forEach(function (x) {
+        if (x.id !== n.id) return;
+        x.hecha = false; x.hechaPor = ''; x.hechaEl = '';
+      });
+      return lista;
+    });
+  }
+
   I.formulario = formulario;
+  I.pegarNota = pegarNota;
+  I.devolverNota = devolverNota;
   I.darPorAtendidoSiPasado = darPorAtendidoSiPasado;
   I.marcarHecha = marcarHecha;
   I.borrarNota = borrarNota;
+})();
+
+;
+/* ---- js/tablon-mas.js ---- */
+/* ============================================================
+   tablon-mas.js — el cuadro «Más» de la nota nueva y las casillas con
+   nombre que comparte con «Cambiar» (fila 815,
+   docs/815-TABLON-MAS-COMODO.md).
+
+   Escribir una nota ya no despliega nada debajo de la línea: al final
+   de ella hay un botón «Más» que abre un cuadro que flota por encima de
+   la página (como el de los avisos de Inicio), con «Día», «Hora»,
+   «Avisar», «Solo para mí», «Color» y «Pegar la nota». El cuadro cuelga
+   de <body>, no de #tablon ni de #pantalla-abiertos: no lo destruyen los
+   repintados de Inicio (docs/TABLON-NO-SE-BORRA.md). Lo elegido en él
+   se guarda en el borrador (`I.S.borrador*`), que es lo que lee
+   `pegarNota`. Se cierra al pegar la nota, con Esc, al pulsar fuera y al
+   encogerse la cabecera fija.
+
+   `camposMas` dibuja las mismas casillas, con su nombre, para la nota
+   que se está cambiando (js/tablon-nota-abierta.js, js/tablon-compacto.js).
+   Se carga junto a los demás trozos del tablón.
+   ============================================================ */
+var TablonCompactoNucleo = TablonCompactoNucleo || {};
+(function () {
+
+  var I = TablonCompactoNucleo;
+  I.S = I.S || {};
+  var COLORES = I.COLORES;
+  function $() { return I.$.apply(this, arguments); }
+  function casillaSoloParaMi() { return I.casillaSoloParaMi.apply(this, arguments); }
+  function pegarNota() { return I.pegarNota.apply(this, arguments); }
+
+  var panel = null;
+  var vigilante = null;
+
+  function avisosDeWindowsApagados() {
+    return typeof Notification !== 'undefined' && Notification.permission === 'denied';
+  }
+
+  /* ---------- las casillas con su nombre ----------
+
+     `pre`: 'tablon' (la nota nueva) o 'papel' (la que se cambia): los ids
+     son `<pre>-para`, `<pre>-hora`, `<pre>-antes` y `<pre>-solo-mia`.
+     `v`: {dia, hora, antes, privada, color}. `alCambiar(valores)` se llama
+     con cada cambio. `.valores()` devuelve lo que hay puesto. */
+  function camposMas(pre, v, alCambiar) {
+    var caja = document.createElement('div');
+    caja.className = 'tablon-mas-campos';
+    var est = {
+      dia: v.dia || '', privada: !!v.privada,
+      color: COLORES.indexOf(v.color) === -1 ? 'amarillo' : v.color
+    };
+    var horaCtl = null;
+
+    function valores() {
+      var h = horaCtl ? horaCtl.valores() : { hora: '', antes: 0 };
+      return {
+        dia: est.dia, hora: est.dia ? h.hora : '', antes: h.antes,
+        privada: est.privada, color: est.color
+      };
+    }
+    var aviso = null;   /* «Los avisos de Windows están desactivados…» */
+    function avisar() {
+      if (aviso) aviso.hidden = !avisosDeWindowsApagados() || !valores().hora;
+      if (alCambiar) alCambiar(valores());
+    }
+
+    var dia = document.createElement('label');
+    dia.className = 'tablon-mas-campo';
+    var rotuloDia = document.createElement('span');
+    rotuloDia.textContent = 'Día';
+    dia.appendChild(rotuloDia);
+    var para = document.createElement('input');
+    para.type = 'date';
+    para.id = pre + '-para';
+    para.className = 'campo tablon-fecha';
+    para.setAttribute('data-ayuda-clave', 'para-que-dia-es-si-tiene');
+    para.value = est.dia;
+    dia.appendChild(para);
+    caja.appendChild(dia);
+
+    horaCtl = TablonHora.controles(pre + '-hora', pre + '-antes', v.hora || '', typeof v.antes === 'number' && v.hora ? v.antes : null, function () {
+      avisar();
+    });
+    horaCtl.fijarFecha(est.dia);
+    caja.appendChild(horaCtl);
+
+    para.onchange = para.oninput = function () {
+      est.dia = para.value;
+      horaCtl.fijarFecha(para.value);
+      avisar();
+    };
+
+    aviso = document.createElement('div');
+    aviso.className = 'tablon-mas-windows';
+    aviso.textContent = 'Los avisos de Windows están desactivados en este ordenador';
+    aviso.hidden = !avisosDeWindowsApagados() || !valores().hora;
+    caja.appendChild(aviso);
+
+    caja.appendChild(casillaSoloParaMi(pre + '-solo-mia', est.privada, function (valor) {
+      est.privada = valor;
+      avisar();
+    }));
+
+    var color = document.createElement('div');
+    color.className = 'tablon-mas-campo';
+    var rotuloColor = document.createElement('span');
+    rotuloColor.textContent = 'Color';
+    color.appendChild(rotuloColor);
+    var colores = document.createElement('div');
+    colores.className = 'tablon-colores';
+    colores.setAttribute('role', 'group');
+    colores.setAttribute('aria-label', 'Color');
+    COLORES.forEach(function (col) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tablon-color color-' + col + (col === est.color ? ' elegido' : '');
+      b.title = 'Color ' + col;
+      b.setAttribute('aria-label', 'Color ' + col);
+      b.setAttribute('aria-pressed', col === est.color ? 'true' : 'false');
+      b.onclick = function () {
+        est.color = col;
+        Array.prototype.forEach.call(colores.children, function (x) {
+          var es = x === b;
+          x.classList.toggle('elegido', es);
+          x.setAttribute('aria-pressed', es ? 'true' : 'false');
+        });
+        avisar();
+      };
+      colores.appendChild(b);
+    });
+    color.appendChild(colores);
+    caja.appendChild(color);
+
+    caja.valores = valores;
+    return caja;
+  }
+
+  /* ---------- el cuadro flotante ---------- */
+
+  function boton() { return $('tablon-mas'); }
+
+  function estaAbierto() { return !!panel; }
+
+  /* Debajo del botón «Más», alineado a su derecha, sin salirse de la ventana. */
+  function colocar() {
+    var b = boton();
+    if (!panel || !b) return;
+    var r = b.getBoundingClientRect();
+    panel.style.maxHeight = '';
+    var arriba = Math.round(r.bottom + 6);
+    panel.style.top = arriba + 'px';
+    panel.style.maxHeight = Math.max(160, Math.floor(window.innerHeight - arriba - 12)) + 'px';
+    var ancho = panel.offsetWidth;
+    var izq = Math.min(Math.max(8, Math.round(r.right - ancho)), Math.max(8, window.innerWidth - ancho - 8));
+    panel.style.left = izq + 'px';
+  }
+
+  function marcarBoton() {
+    var b = boton();
+    if (!b) return;
+    b.setAttribute('aria-expanded', panel ? 'true' : 'false');
+    b.classList.toggle('con-datos', !!(I.S.borradorFecha || I.S.soloParaMi));
+  }
+
+  function abrir() {
+    if (panel) return;
+    panel = document.createElement('div');
+    panel.id = 'tablon-mas-panel';
+    panel.className = 'tablon-mas-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'Más opciones de la nota');
+
+    var campos = camposMas('tablon', {
+      dia: I.S.borradorFecha, hora: I.S.borradorHora, antes: I.S.borradorAntes,
+      privada: I.S.soloParaMi, color: I.S.colorElegido
+    }, function (v) {
+      I.S.borradorFecha = v.dia;
+      I.S.borradorHora = v.hora;
+      I.S.borradorAntes = v.antes;
+      I.S.soloParaMi = v.privada;
+      I.S.colorElegido = v.color;
+      marcarBoton();
+    });
+    panel.appendChild(campos);
+
+    var pegar = document.createElement('button');
+    pegar.type = 'button';
+    pegar.id = 'tablon-pegar';
+    pegar.className = 'boton boton-principal tablon-pegar';
+    pegar.textContent = 'Pegar la nota';
+    pegar.onclick = function () { pegarNota(); };
+    panel.appendChild(pegar);
+
+    document.body.appendChild(panel);
+    I.S.masAbierto = true;
+    colocar();
+    marcarBoton();
+    document.addEventListener('mousedown', fuera, true);
+    document.addEventListener('keydown', escape, true);
+    window.addEventListener('resize', colocar);
+    var cab = document.querySelector('#pantalla-abiertos > header.cabecera');
+    if (cab && window.MutationObserver) {
+      vigilante = new MutationObserver(function () { if (cab.classList.contains('encogida')) cerrar(); });
+      vigilante.observe(cab, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
+  function cerrar() {
+    if (!panel) return;
+    if (panel.parentNode) panel.parentNode.removeChild(panel);
+    panel = null;
+    I.S.masAbierto = false;
+    document.removeEventListener('mousedown', fuera, true);
+    document.removeEventListener('keydown', escape, true);
+    window.removeEventListener('resize', colocar);
+    if (vigilante) { vigilante.disconnect(); vigilante = null; }
+    marcarBoton();
+  }
+
+  function alternar() { if (panel) cerrar(); else abrir(); }
+
+  function fuera(ev) {
+    if (!panel || panel.contains(ev.target)) return;
+    if (ev.target.closest && ev.target.closest('#tablon-mas')) return;   /* el propio botón lo alterna */
+    cerrar();
+  }
+
+  function escape(ev) {
+    if (ev.key !== 'Escape' || !panel) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    cerrar();
+  }
+
+  /* Tras cada repintado del tablón el botón es otro: se vuelve a colocar el cuadro. Si ya no hay botón
+     (el tablón se plegó, se salió de Inicio), el cuadro se cierra. */
+  function reanclar() {
+    if (!panel) { marcarBoton(); return; }
+    if (!boton()) { cerrar(); return; }
+    colocar();
+    marcarBoton();
+  }
+
+  I.camposMas = camposMas;
+  I.abrirMas = abrir;
+  I.cerrarMas = cerrar;
+  I.alternarMas = alternar;
+  I.masEstaAbierto = estaAbierto;
+  I.reanclarMas = reanclar;
+  I.marcarMas = marcarBoton;
+})();
+
+;
+/* ---- js/tablon-nota-abierta.js ---- */
+/* ============================================================
+   tablon-nota-abierta.js — una nota abierta entera, en su cuadro (fila
+   815, docs/815-TABLON-MAS-COMODO.md).
+
+   Pulsar una nota del tablón la abre aquí: todo su texto, quién y
+   cuándo, el día y la hora si los tiene, y sus botones a la vista
+   («Hecha», «Cambiar», «A asunto» y «Borrar»; «Devolver» y «Borrar» si
+   ya está hecha). «Cambiar» abre la nota para escribir en este mismo
+   cuadro, con las casillas del «Más». Se cierra con ✕, Esc o pulsando
+   fuera.
+
+   Cuelga de <body>, no de #tablon ni de #pantalla-abiertos: no lo
+   destruyen los repintados de Inicio (docs/TABLON-NO-SE-BORRA.md). Se
+   rehace cuando cambia la nota, salvo mientras se está cambiando: ahí no
+   se toca, para no perder lo escrito. El papel de dentro es `I.papel`
+   (js/tablon-compacto.js).
+   ============================================================ */
+var TablonCompactoNucleo = TablonCompactoNucleo || {};
+(function () {
+
+  var I = TablonCompactoNucleo;
+  I.S = I.S || {};
+  function pintar() { return I.pintar.apply(this, arguments); }
+  function papel() { return I.papel.apply(this, arguments); }
+
+  var fondo = null;
+
+  function laNota() {
+    var id = I.S.verNota;
+    if (!id) return null;
+    var hallada = null;
+    Tablon.notas().forEach(function (n) { if (n.id === id && Tablon.laVeo(n)) hallada = n; });
+    return hallada;
+  }
+
+  function quitar() {
+    if (fondo && fondo.parentNode) fondo.parentNode.removeChild(fondo);
+    fondo = null;
+    document.removeEventListener('mousedown', fuera, true);
+    document.removeEventListener('keydown', escape, true);
+  }
+
+  function cerrar() {
+    var habia = !!I.S.verNota;
+    I.S.verNota = '';
+    I.S.editando = '';
+    quitar();
+    if (habia) pintar();
+  }
+
+  function abrir(id) {
+    I.S.verNota = id;
+    I.S.editando = '';
+    pintarNotaAbierta();
+  }
+
+  function fuera(ev) {
+    if (!fondo) return;
+    if (ev.target.closest && ev.target.closest('.tablon-nota-caja, .capa')) return;   /* «Borrar» pregunta en su propio cuadro */
+    cerrar();
+  }
+
+  function escape(ev) {
+    if (ev.key !== 'Escape' || !fondo) return;
+    if (document.querySelector('.capa:not(.oculto)')) return;   /* Esc cierra primero la pregunta de «Borrar» */
+    ev.preventDefault();
+    ev.stopPropagation();
+    cerrar();
+  }
+
+  /* Se llama desde cada repintado del tablón y al abrir una nota. */
+  function pintarNotaAbierta() {
+    var n = laNota();
+    if (!n) {
+      if (I.S.verNota || fondo) { I.S.verNota = ''; I.S.editando = ''; quitar(); }
+      return;
+    }
+    var modo = I.S.editando === n.id ? 'edicion' : 'ver';
+    if (fondo && modo === 'edicion' && fondo.dataset.modo === 'edicion') return;   /* no se pisa lo que se escribe */
+
+    var nuevo = !fondo;
+    if (nuevo) {
+      fondo = document.createElement('div');
+      fondo.id = 'tablon-nota-fondo';
+      fondo.className = 'tablon-nota-fondo';
+      document.body.appendChild(fondo);
+      document.addEventListener('mousedown', fuera, true);
+      document.addEventListener('keydown', escape, true);
+    }
+    fondo.dataset.modo = modo;
+    fondo.innerHTML = '';
+
+    var caja = document.createElement('div');
+    caja.className = 'tablon-nota-caja';
+    caja.setAttribute('role', 'dialog');
+    caja.setAttribute('aria-modal', 'true');
+    caja.setAttribute('aria-label', 'Nota del tablón');
+
+    var cerrarBtn = document.createElement('button');
+    cerrarBtn.type = 'button';
+    cerrarBtn.id = 'tablon-nota-cerrar';
+    cerrarBtn.className = 'tablon-overlay-cerrar tablon-nota-cerrar';
+    cerrarBtn.setAttribute('data-ayuda-clave', 'cerrar');
+    cerrarBtn.setAttribute('aria-label', 'Cerrar');
+    cerrarBtn.textContent = '✕';
+    cerrarBtn.onclick = cerrar;
+    caja.appendChild(cerrarBtn);
+
+    caja.appendChild(papel(n));
+    fondo.appendChild(caja);
+
+    var campo = caja.querySelector('textarea.campo');
+    if (modo === 'edicion' && campo) campo.focus();
+    else if (nuevo) cerrarBtn.focus();
+  }
+
+  I.abrirNota = abrir;
+  I.cerrarNota = cerrar;
+  I.pintarNotaAbierta = pintarNotaAbierta;
+  I.notaAbiertaVisible = function () { return !!fondo; };
 })();
 
 ;
@@ -65881,8 +66275,7 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
    (columna a la derecha de los asuntos abiertos, siempre desplegada);
    aquí queda todo lo que es DIBUJAR: la columna compacta que cuelga
    ahora de la cabecera de Inicio (js/tablon.js, `columna()`), cada
-   fila y el papel entero, dentro del overlay que se abre con "y N
-   más"/"Ver las hechas". Leer, guardar y quién ve cada nota se queda
+   fila y el papel entero, dentro del cuadro de la nota abierta (fila 815). Leer, guardar y quién ve cada nota se queda
    en js/tablon.js (window.Tablon), que este fichero solo usa.
 
    Se carga justo detrás de js/tablon.js.
@@ -65897,7 +66290,6 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
   function urgencia() { return I.urgencia.apply(this, arguments); }
   function ocupado() { return I.ocupado.apply(this, arguments); }
   function pintar() { return I.pintar.apply(this, arguments); }
-  function casillaSoloParaMi() { return I.casillaSoloParaMi.apply(this, arguments); }
   function darPorAtendidoSiPasado() { return I.darPorAtendidoSiPasado.apply(this, arguments); }
   function marcarHecha() { return I.marcarHecha.apply(this, arguments); }
   function borrarNota() { return I.borrarNota.apply(this, arguments); }
@@ -65913,37 +66305,29 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
       campo.value = n.texto;
       d.appendChild(campo);
 
-      var casilla = casillaSoloParaMi('papel-solo-mia', n.privada);
-      d.appendChild(casilla);
-
-      /* Fila 372: «Cambiar» también gana el día, la hora y la antelación. */
-      var cambiaDia = document.createElement('input');
-      cambiaDia.type = 'date';
-      cambiaDia.id = 'papel-para';
-      cambiaDia.className = 'campo tablon-fecha';
-      cambiaDia.setAttribute('data-ayuda-clave', 'para-que-dia-es-si-tiene');
-      cambiaDia.value = n.para;
-      d.appendChild(cambiaDia);
-      var cambiaHora = TablonHora.controles('papel-hora', 'papel-antes', n.hora, n.hora ? n.antes : null);
-      cambiaHora.fijarFecha(n.para);
-      cambiaDia.onchange = function () { cambiaHora.fijarFecha(cambiaDia.value); };
-      d.appendChild(cambiaHora);
+      /* Fila 815: las mismas casillas, con su nombre, que el «Más» de la nota nueva (y el color). */
+      var campos = I.camposMas('papel', {
+        dia: n.para, hora: n.hora, antes: n.hora ? n.antes : null, privada: n.privada, color: n.color
+      });
+      d.appendChild(campos);
 
       var botones = document.createElement('div');
       botones.className = 'papel-botones';
       botones.appendChild(boton('Guardar', function () {
         var nuevo = (campo.value || '').trim();
-        var privadaAhora = !!casilla.querySelector('input').checked;
+        var v = campos.valores();
+        var privadaAhora = v.privada;
         I.S.editando = '';
         if (!nuevo) { pintar(); return; }
+        if (v.dia && v.hora && window.TablonAvisos && TablonAvisos.pedirPermiso) TablonAvisos.pedirPermiso();
         cambiar(function (lista) {
           lista.forEach(function (x) {
             if (x.id !== n.id) return;
             x.texto = nuevo;
             x.privada = privadaAhora;
+            x.color = v.color;
             var antiguaClave = Tablon.claveAviso(x);
-            x.para = cambiaDia.value || '';
-            var v = cambiaHora.valores();
+            x.para = v.dia || '';
             x.hora = x.para ? v.hora : '';
             x.antes = x.hora ? v.antes : 0;
             /* Cambiar el día, la hora o la antelación vuelve a armar el aviso. */
@@ -66002,20 +66386,13 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
     var botones = document.createElement('div');
     botones.className = 'papel-botones';
 
+    /* Fila 815: este papel vive en el cuadro de la nota abierta (js/tablon-nota-abierta.js). */
     if (!n.hecha) {
-      botones.appendChild(boton('Hecha', function () { marcarHecha(n); }, true));
+      botones.appendChild(boton('Hecha', function () { I.cerrarNota(); marcarHecha(n); }, true));
       botones.appendChild(boton('Cambiar', function () { I.S.editando = n.id; pintar(); }));
-      botones.appendChild(boton('A asunto', function () { pasarAAsunto(n); }));
+      botones.appendChild(boton('A asunto', function () { I.cerrarNota(); pasarAAsunto(n); }));
     } else {
-      botones.appendChild(boton('Devolver', function () {
-        cambiar(function (lista) {
-          lista.forEach(function (x) {
-            if (x.id !== n.id) return;
-            x.hecha = false; x.hechaPor = ''; x.hechaEl = '';
-          });
-          return lista;
-        });
-      }));
+      botones.appendChild(boton('Devolver', function () { I.cerrarNota(); I.devolverNota(n); }));
     }
 
     botones.appendChild(boton('Borrar', function () { borrarNota(n); }));
@@ -66121,7 +66498,14 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
     h.className = 'campo tablon-hora';
     h.setAttribute('data-ayuda-clave', 'a-que-hora-es-si-tiene');
     h.value = hora || '';
-    caja.appendChild(h);
+    /* Fila 815: cada casilla con su nombre. */
+    var etiquetaHora = document.createElement('label');
+    etiquetaHora.className = 'tablon-avisar';
+    var rotuloHora = document.createElement('span');
+    rotuloHora.textContent = 'Hora';
+    etiquetaHora.appendChild(rotuloHora);
+    etiquetaHora.appendChild(h);
+    caja.appendChild(etiquetaHora);
 
     var envoltura = document.createElement('label');
     envoltura.className = 'tablon-avisar';
@@ -66183,6 +66567,11 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
      (`atendido`, con el momento al que respondía) y, siempre, en este
      ordenador. Sin nombre o en solo consulta, solo en este ordenador.
    - «Recordar» se guarda en este ordenador (localStorage).
+   - Fila 815: a la vez que la ventana sale un aviso de Windows (la API
+     `Notification` del navegador), para verlo aunque se esté en otra
+     pestaña u otro programa. El permiso se pide una sola vez, al pegar
+     o guardar la primera nota con hora (`pedirPermiso`). Pulsarlo lleva
+     a la pestaña de la app; «Entendido» o «Recordar» lo cierran.
    Se carga detrás de js/tablon-hora.js.
    ============================================================ */
 (function () {
@@ -66198,6 +66587,7 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
   var tituloAntes = null;
   var comprobando = false;
   var contexto = null;         /* el audio, solo si ya se ha pulsado algo en la página */
+  var notificacion = null;     /* el aviso de Windows de la ventana que hay abierta */
 
   function ahora() { return reloj ? reloj() : new Date(); }
 
@@ -66324,10 +66714,49 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
     if (tituloAntes === null) tituloAntes = document.title;
     if (document.title.indexOf('🔔 ') !== 0) document.title = '🔔 ' + document.title;
     sonar();
+    notificar(n);
     entendido.focus();
   }
 
+  /* ---------- el aviso de Windows (fila 815) ---------- */
+
+  function hayNotificaciones() { return typeof Notification !== 'undefined'; }
+
+  /* Se llama en el gesto de pegar (o guardar) una nota con hora; solo si el navegador aún no ha respondido. */
+  function pedirPermiso() {
+    try {
+      if (!hayNotificaciones() || Notification.permission !== 'default') return;
+      var r = Notification.requestPermission();
+      if (r && r.then) r.then(function () {}, function () {});
+    } catch (e) { /* sin permiso, solo la ventana de dentro de la app */ }
+  }
+
+  function notificar(n) {
+    quitarNotificacion();
+    try {
+      if (!hayNotificaciones() || Notification.permission !== 'granted') return;
+      var aviso = new Notification('Aviso del tablón', {
+        body: n.texto,
+        /* Mismo `tag` en dos pestañas: el segundo aviso sustituye al primero, no se repite. */
+        tag: 'tablon-' + n.id + '-' + Tablon.claveAviso(n),
+        requireInteraction: true
+      });
+      aviso.onclick = function () {
+        try { window.focus(); } catch (e) { /* ya está delante */ }
+        try { aviso.close(); } catch (e) { /* ya cerrado */ }
+      };
+      notificacion = aviso;
+    } catch (e) { notificacion = null; }
+  }
+
+  function quitarNotificacion() {
+    if (!notificacion) return;
+    try { notificacion.close(); } catch (e) { /* ya cerrado */ }
+    notificacion = null;
+  }
+
   function cerrar() {
+    quitarNotificacion();
     if (ventana && ventana.parentNode) ventana.parentNode.removeChild(ventana);
     ventana = null;
     if (document.title.indexOf('🔔 ') === 0) document.title = document.title.slice(3);
@@ -66409,6 +66838,7 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
 
   window.TablonAvisos = {
     revisar: revisar,
+    pedirPermiso: pedirPermiso,
     ahora: ahora,
     abierto: function () { return !!ventana; },
     _interno: { ponerReloj: function (f) { reloj = f; }, tocan: tocan }
