@@ -12667,7 +12667,7 @@ var Datos = (function () {
     ALUMNADO: { fichero: 'solicitantes.csv',
                 cabecera: ['Nombre', 'Documento de identidad', 'Nº Id. Escolar',
                            'Fecha de nacimiento', 'Teléfono de contacto', 'Correo de contacto',
-                           'Curso de alta'] },
+                           'Curso de alta', 'Plaza para el curso', 'Curso solicitado'] },
     PERSONAL: { fichero: 'personal.csv',
                 cabecera: ['Nombre', 'Documento', 'Puesto', 'Teléfono', 'Correo'] },
     /* El nombre comercial es el rótulo del negocio, que muchas veces no
@@ -13084,6 +13084,7 @@ var Datos = (function () {
 
   async function anadirSolicitantes(dirDatos, lista, porId) {
     var manual = await I.cargarLista(dirDatos, 'ALUMNADO', 'ALUMNADO_MANUAL');
+    if (I.pasarCursoSolicitado) await I.pasarCursoSolicitado(dirDatos, manual);   /* fila 868: lo escrito en «Curso de alta» */
     var cuantos = 0;
     for (var i = 0; i < manual.lista.length; i++) {
       var p = manual.lista[i];
@@ -20303,7 +20304,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '05-dic-2026 · 22:18';
+App.VERSION = '06-dic-2026 · 06:11';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20456,6 +20457,7 @@ App.VERSION = '05-dic-2026 · 22:18';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '868', fecha: '2026-12-06', texto: 'Dar de alta a un solicitante es más seguro: «Curso de alta» ya no sale (lo pone la app) y hay dos casillas nuevas, «Plaza para el curso» (el curso actual, extraordinario, o el siguiente, ordinario) y «Curso solicitado» (una lista con los cursos del centro, sin escribir a mano). La fecha de nacimiento tiene calendario y debajo dice el curso que le toca por edad, con aviso si el curso solicitado es otro. Si el DNI o NIE tiene la letra mal, avisa y no deja guardar; y si el Nº de identificación escolar o el documento ya son de otra persona, lo dice y ofrece «Es esa persona: elegirla». Lo mismo vale al cambiar los datos de un solicitante; a los que ya tenían un curso escrito, se les pasa a «Curso solicitado».' },
   { id: '867', fecha: '2026-12-05', texto: 'Una nota que se ve siempre en el asunto: en el diario, «Fijar arriba» en una nota la deja en una franja amarilla «Importante» justo debajo de la cabecera, con su texto entero, quién la escribió y cuándo. «Quitar de arriba» la saca de la franja, pero la nota sigue en el diario. En la franja, «+ Añadir» escribe una nota nueva ya fijada; sin franja, está en el menú «⋯» › «Escribir algo importante…». La misma franja sale arriba en la ventana de enviar un correo o un mensaje de Séneca. En un asunto cerrado, y para los directivos, se ve sin botones.' },
   { id: '858', fecha: '2026-12-05', texto: 'Claude ya puede dejar preparada la guía de un tipo de asunto. Si hay una, en Ajustes › Tipos de asunto la tarjeta del tipo dice «Guía propuesta por Claude» y, al abrir la guía del tipo, sale una franja arriba con «Verla». Se ve como una guía (la lista de tareas a la izquierda y la tarea elegida a la derecha) y no se puede cambiar; abajo, «Ponerla» (la guía del tipo pasa a ser esa, con una copia de la de antes, y se abre para retocarla) o «Descartarla». Los asuntos que ya están abiertos no cambian.' },
   { id: '809', fecha: '2026-12-05', texto: 'El expediente de cambio de centro como medida disciplinaria ya está en la app, con su guía de tareas en tres bloques (Inicio, Instrucción y Resolución) y los plazos de la norma: el acuerdo de iniciación, las alegaciones, la comunicación a la Inspección, la medida provisional, la vista del expediente, la resolución y grabar la medida en Séneca. Hay cinco plantillas de Word nuevas (la comunicación a la Inspección del inicio, la medida provisional, la vista del expediente, la resolución y la comunicación a la Inspección de la resolución) y se ha cambiado el acuerdo de iniciación, que ahora dice las conductas imputadas y el instructor. Al generar los papeles te pide cinco datos nuevos: conductas imputadas, instructor del expediente, hechos probados, atenuantes y agravantes, y fecha de efectos. Los asuntos de cambio de centro que ya estaban abiertos no cambian.' },
@@ -27111,7 +27113,12 @@ App.altaTercero = async function (categoria, sugerencia, alDarDeAlta) {
     : 'Dar de alta en ' + categoria;
   var deEntrada = {};
   deEntrada[def.cabecera[0]] = sugerencia || '';
-  var valores = await App.cuadroDeTercero(categoria, deEntrada, titulo);
+  /* Fila 868: «Es esa persona: elegirla» (un Nº de identificación o un documento repetido) la deja elegida, como pulsarla en el buscador. */
+  var elegirExistente = function (p) {
+    if (alDarDeAlta) { alDarDeAlta(p); return; }
+    if (App.E.nuevo.categoria === categoria) { App.fijarTercero(p); App.irAlSiguienteHueco(); }
+  };
+  var valores = await App.cuadroDeTercero(categoria, deEntrada, titulo, null, { alElegirExistente: elegirExistente, propio: '' });
   if (!valores) return;
   var fuente = await Datos.anadirALista(App.E.datos, categoria, valores);
   U.aviso('Dado de alta.', 'bueno');
@@ -27400,6 +27407,9 @@ App.unirNombre = function (apellidos, nombre) {
    `opciones.avisarSinComa` (al cambiar los datos de alguien ya guardado):
    si su nombre no tiene coma, avisa dentro del cuadro.
    Devuelve lo escrito, o null si se cancela. */
+/* Fila 868: una categoría puede enganchar su propia ventana (`preparar`, `html`, `abrir`; js/alta-solicitante-cuadro.js). */
+App.GANCHOS_TERCERO = App.GANCHOS_TERCERO || {};
+
 App.cuadroDeTercero = async function (categoria, valores, titulo, botonar, opciones) {
   var def = Datos.LISTAS[categoria];
   if (!def) return null;
@@ -27410,7 +27420,11 @@ App.cuadroDeTercero = async function (categoria, valores, titulo, botonar, opcio
   var guardado = clavePartida ? (valores[clavePartida] || '') : '';
   var inicial = App.partirNombre(guardado);
 
+  var gancho = App.GANCHOS_TERCERO[categoria] || null;
+  var prep = gancho && gancho.preparar ? await gancho.preparar(valores, opciones) : null;
   var campos = def.cabecera.map(function (c) {
+    var propio = gancho ? gancho.html(c, valores, opciones, prep) : null;
+    if (propio !== null) return propio;
     if (c === clavePartida) {
       return '<div class="alta-partido" style="display:grid;grid-template-columns:3fr 2fr;gap:12px">' +
         '<div><label class="etiqueta" for="alta-apellidos">Apellidos</label>' +
@@ -27435,14 +27449,23 @@ App.cuadroDeTercero = async function (categoria, valores, titulo, botonar, opcio
   var quitarAvisoDeCaptura = null;
   var promesa = U.preguntar(titulo, aclara + campos, botonar || 'Guardar');
   if (clavePartida) quitarAvisoDeCaptura = enganchar();
+  var enganchado = gancho && gancho.abrir ? gancho.abrir(valores, opciones, prep) : null;
   var ok;
-  try { ok = await promesa; } finally { if (quitarAvisoDeCaptura) quitarAvisoDeCaptura(); }
-  if (!ok) return null;
+  try { ok = await promesa; } finally {
+    if (quitarAvisoDeCaptura) quitarAvisoDeCaptura();
+    if (enganchado) enganchado.cerrar();
+  }
+  if (!ok) {
+    /* «Es esa persona: elegirla» (fila 868): se cierra sin guardar y quien llamó la deja elegida. */
+    if (enganchado && enganchado.elegida && opciones.alElegirExistente) opciones.alElegirExistente(enganchado.elegida);
+    return null;
+  }
 
   var puestos = {};
   Array.prototype.forEach.call(document.querySelectorAll('.alta-campo'), function (i) {
     puestos[i.dataset.campo] = i.value.trim();
   });
+  if (enganchado) enganchado.leer(puestos);
   if (clavePartida) {
     var ap = document.getElementById('alta-apellidos').value;
     var no = document.getElementById('alta-nombre-pila').value;
@@ -27492,6 +27515,334 @@ App.cuadroDeTercero = async function (categoria, valores, titulo, botonar, opcio
     return function () { aceptar.removeEventListener('click', frenar, true); };
   }
 };
+
+;
+/* ---- js/alta-solicitante-reglas.js ---- */
+/* ============================================================
+   alta-solicitante-reglas.js — las comprobaciones del alta de un solicitante (fila 868,
+   docs/868-ALTA-SOLICITANTE-SEGURA.md). Solo cuentas: no toca ninguna pantalla.
+
+   Las usa js/alta-solicitante-cuadro.js (la ventana) y js/solicitantes-curso-pasar.js (lo viejo).
+   Los cursos académicos se guardan como en toda la app, `26-27` (U.cursoActual); al usuario se le
+   enseñan con los años enteros, `2026-2027`.
+   ============================================================ */
+window.AltaSolicitante = (function () {
+  var LETRAS = 'TRWAGMYFPDXBNJZSQVHLCKE';
+
+  function limpiarDocumento(t) { return String(t || '').toUpperCase().replace(/[\s.\-]/g, ''); }
+
+  /* 'vacio' | 'ok' | 'letra' (tiene forma de DNI/NIE y la letra no sale) | 'forma' (no parece ni DNI ni NIE). */
+  function comprobarDocumento(texto) {
+    var t = limpiarDocumento(texto);
+    if (!t) return 'vacio';
+    var m = t.match(/^(\d{7,8})([A-Z])$/) || t.match(/^([XYZ]\d{7})([A-Z])$/);
+    if (!m) return 'forma';
+    var cifras = m[1].replace(/^X/, '0').replace(/^Y/, '1').replace(/^Z/, '2');
+    return LETRAS.charAt(parseInt(cifras, 10) % 23) === m[2] ? 'ok' : 'letra';
+  }
+
+  /* La fecha como la guarda el CSV (dd/mm/aaaa o aaaa-mm-dd) a aaaa-mm-dd; '' si no se entiende. */
+  function aIso(t) {
+    t = String(t || '').trim();
+    var e = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/), i = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    var a, m, d;
+    if (e) { d = +e[1]; m = +e[2]; a = +e[3]; } else if (i) { a = +i[1]; m = +i[2]; d = +i[3]; } else return '';
+    function dos(n) { return String(n).padStart(2, '0'); }
+    var iso = a + '-' + dos(m) + '-' + dos(d);
+    var f = new Date(iso + 'T12:00:00');
+    return isNaN(f.getTime()) || f.toISOString().slice(0, 10) !== iso ? '' : iso;
+  }
+
+  /* '26-27' -> 2026 (el año en que empieza); 0 si no es un curso. */
+  function anoDeCurso(c) {
+    var m = String(c || '').match(/^(\d{2})-(\d{2})$/);
+    return m ? 2000 + parseInt(m[1], 10) : 0;
+  }
+  function cursoDeAno(a) {
+    return String(a % 100).padStart(2, '0') + '-' + String((a + 1) % 100).padStart(2, '0');
+  }
+  function textoDeCurso(c) { var a = anoDeCurso(c); return a ? a + '-' + (a + 1) : String(c || ''); }
+
+  /* Las dos plazas posibles: el curso de hoy (extraordinario) y el siguiente (ordinario).
+     `marcada`: de septiembre a febrero el de hoy; de marzo a agosto, ninguna. */
+  function plazas(hoyIso) {
+    var iso = hoyIso || U.hoyIso();
+    var actual = U.cursoDeFecha(iso), siguiente = cursoDeAno(anoDeCurso(actual) + 1);
+    var mes = parseInt(String(iso).split('-')[1], 10);
+    return {
+      opciones: [{ valor: actual, texto: textoDeCurso(actual) + ' (extraordinario)' },
+                 { valor: siguiente, texto: textoDeCurso(siguiente) + ' (ordinario)' }],
+      marcada: (mes >= 9 || mes <= 2) ? actual : ''
+    };
+  }
+
+  /* Lo que toca por edad: nacido en N, en un curso que empieza en Y, 1º de E.S.O. = Y-12 … 2º de Bachillerato = Y-17.
+     { texto, ensenanza ('ESO'|'BACH'|''), numero } o null si falta algún dato. */
+  function cursoPorEdad(fechaIso, curso) {
+    var nac = parseInt(String(fechaIso || '').slice(0, 4), 10), y = anoDeCurso(curso);
+    if (!nac || !y) return null;
+    var d = y - nac, nombres = { 12: ['ESO', 1], 13: ['ESO', 2], 14: ['ESO', 3], 15: ['ESO', 4], 16: ['BACH', 1], 17: ['BACH', 2] };
+    var base = 'Nacido en ' + nac + ': en ' + textoDeCurso(curso) + ' ';
+    if (d < 12) return { texto: base + 'aún le toca Primaria.', ensenanza: '', numero: 0 };
+    if (d > 17) return { texto: base + 'por edad ya habría terminado 2º de Bachillerato.', ensenanza: '', numero: 0 };
+    var n = nombres[d];
+    return { texto: base + 'le toca ' + n[1] + 'º de ' + (n[0] === 'ESO' ? 'E.S.O.' : 'Bachillerato.'), ensenanza: n[0], numero: n[1] };
+  }
+
+  /* Del nombre de un curso de Séneca («2º de E.S.O.», «1º de Bachillerato de Ciencias»): enseñanza y número. */
+  function partirCurso(texto) {
+    var t = U.normalizar(texto), n = t.match(/(\d)\s*º?/);
+    var ens = /bachiller/.test(t) ? 'BACH' : (/e\.?s\.?o/.test(t) ? 'ESO' : '');
+    return { ensenanza: ens, numero: n ? parseInt(n[1], 10) : 0 };
+  }
+
+  var DE_FABRICA = ['1º de E.S.O.', '2º de E.S.O.', '3º de E.S.O.', '4º de E.S.O.', '1º de Bachillerato', '2º de Bachillerato'];
+
+  /* Los cursos del alumnado matriculado, escritos como en Séneca y ordenados; los de fábrica si no hay ninguno. */
+  function listaDeCursos(alumnado) {
+    var vistos = {}, lista = [];
+    (alumnado || []).forEach(function (p) {
+      var c = String(p.matriculado && p.curso || '').trim();
+      if (c && !vistos[c]) { vistos[c] = true; lista.push(c); }
+    });
+    if (!lista.length) return DE_FABRICA.slice();
+    var orden = { ESO: 0, BACH: 1, '': 2 };
+    return lista.sort(function (a, b) {
+      var x = partirCurso(a), y = partirCurso(b);
+      return orden[x.ensenanza] - orden[y.ensenanza] || x.numero - y.numero || (a < b ? -1 : 1);
+    });
+  }
+
+  /* ¿El curso solicitado es el que toca por edad? (solo número y enseñanza, sin la modalidad) */
+  function coincideConLaEdad(cursoSolicitado, porEdad) {
+    if (!porEdad || !porEdad.ensenanza) return false;
+    var p = partirCurso(cursoSolicitado);
+    return p.ensenanza === porEdad.ensenanza && p.numero === porEdad.numero;
+  }
+
+  /* El otro (matriculado, antiguo o solicitante) que ya tiene ese Nº de identificación escolar o ese documento.
+     `propio`: el nombre de quien se está cambiando, que no cuenta. { persona, por: 'id'|'documento' } o null. */
+  function buscarRepetido(lista, id, documento, propio) {
+    var i = String(id || '').trim(), d = limpiarDocumento(documento), yo = U.normalizar(propio || '');
+    for (var k = 0; k < (lista || []).length; k++) {
+      var p = lista[k];
+      if (yo && U.normalizar(p.nombre) === yo) continue;
+      if (i && String(p.id || '').trim() === i) return { persona: p, por: 'id' };
+      var pd = limpiarDocumento((window.Dni && Dni.de ? Dni.de(p) : '') || p.documento || (p.campos && p.campos['Documento de identidad']) || '');
+      if (d && pd && pd === d) return { persona: p, por: 'documento' };
+    }
+    return null;
+  }
+
+  function dePersona(p) {
+    return p.matriculado ? (p.curso || 'matriculado') : (p.solicitante ? 'solicitante' : (p.cursoUltima || 'alumnado de años anteriores'));
+  }
+
+  return { comprobarDocumento: comprobarDocumento, aIso: aIso, anoDeCurso: anoDeCurso, cursoDeAno: cursoDeAno,
+           textoDeCurso: textoDeCurso, plazas: plazas, cursoPorEdad: cursoPorEdad, partirCurso: partirCurso,
+           listaDeCursos: listaDeCursos, coincideConLaEdad: coincideConLaEdad, buscarRepetido: buscarRepetido,
+           dePersona: dePersona };
+})();
+
+;
+/* ---- js/alta-solicitante-cuadro.js ---- */
+/* ============================================================
+   alta-solicitante-cuadro.js — lo que lleva de más la ventana de un solicitante (fila 868,
+   docs/868-ALTA-SOLICITANTE-SEGURA.md): «Plaza para el curso», «Curso solicitado» (una lista), la fecha con
+   calendario y el curso que toca por edad, el DNI o NIE con su letra, y el aviso de Nº de identificación escolar
+   o documento que ya tiene otra persona.
+
+   Se engancha a `App.cuadroDeTercero` (js/tercero-cuadro.js) por `App.GANCHOS_TERCERO.ALUMNADO`: lo usan tanto
+   «Dar de alta un solicitante» como «Cambiar los datos». «Curso de alta» ya no se pinta: lo pone la app.
+   ============================================================ */
+(function () {
+  var R = window.AltaSolicitante;
+  var CAMPO = { doc: 'Documento de identidad', id: 'Nº Id. Escolar', nac: 'Fecha de nacimiento',
+                plaza: 'Plaza para el curso', curso: 'Curso solicitado', alta: 'Curso de alta' };
+
+  function esp(iso) { var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function entrada(c, valores, tipo) {
+    return '<label class="etiqueta">' + U.escapar(c) + '</label><input class="campo alta-campo" ' + (tipo ? 'type="' + tipo + '" ' : '') +
+      'data-campo="' + U.escapar(c) + '" value="' + U.escapar(tipo === 'date' ? R.aIso(valores[c]) : (valores[c] || '')) + '">';
+  }
+
+  App.GANCHOS_TERCERO = App.GANCHOS_TERCERO || {};
+  App.GANCHOS_TERCERO.ALUMNADO = {
+    /* Antes de pintar: el alumnado (para los repetidos y la lista de cursos). Si no se puede leer, las listas de fábrica. */
+    preparar: async function () {
+      var lista = [];
+      try { lista = (await Datos.cargar(App.E.datos, 'ALUMNADO')).lista || []; } catch (e) { lista = []; }
+      return { lista: lista, cursos: R.listaDeCursos(lista), plazas: R.plazas() };
+    },
+
+    /* El código de una casilla, o null para que se pinte la de siempre. */
+    html: function (c, valores, opciones, prep) {
+      if (c === CAMPO.alta) return '';
+      if (c === CAMPO.doc) return entrada(c, valores) + '<div id="alta-aviso-doc"></div><div id="alta-repe-doc"></div>';
+      if (c === CAMPO.id) return entrada(c, valores) + '<div id="alta-repe-id"></div>';
+      if (c === CAMPO.nac) return entrada(c, valores, 'date') + '<div id="alta-aviso-edad"></div>';
+      if (c === CAMPO.plaza) {
+        var marcada = valores[c] || prep.plazas.marcada;
+        return '<label class="etiqueta">Plaza para el curso</label><div id="alta-plaza">' + prep.plazas.opciones.map(function (o, i) {
+          return '<label style="margin-right:16px"><input type="radio" name="alta-plaza" id="alta-plaza-' + i + '" value="' + U.escapar(o.valor) + '"' +
+            (o.valor === marcada ? ' checked' : '') + '> ' + U.escapar(o.texto) + '</label>';
+        }).join('') + '</div>';
+      }
+      if (c === CAMPO.curso) {
+        var actual = String(valores[c] || '').trim();
+        var cursos = prep.cursos.slice();
+        var raro = actual && cursos.indexOf(actual) === -1;
+        return '<label class="etiqueta" for="alta-curso-solicitado">Curso solicitado</label><select class="campo" id="alta-curso-solicitado">' +
+          '<option value="">(sin elegir)</option>' +
+          cursos.map(function (x) { return '<option value="' + U.escapar(x) + '"' + (x === actual ? ' selected' : '') + '>' + U.escapar(x) + '</option>'; }).join('') +
+          (raro ? '<option value="' + U.escapar(actual) + '" selected>' + U.escapar(actual) + ' (escrito a mano)</option>' : '') + '</select>';
+      }
+      return null;
+    },
+
+    /* Con la ventana ya abierta: los avisos y el freno de «Guardar». Devuelve { cerrar, leer, elegida }. */
+    abrir: function (valores, opciones, prep) {
+      var g = { elegida: null };
+      var aceptar = document.getElementById('cuadro-aceptar');
+      var campo = function (c) { return document.querySelector('.alta-campo[data-campo="' + c + '"]'); };
+      var docE = campo(CAMPO.doc), idE = campo(CAMPO.id), nacE = campo(CAMPO.nac), cursoE = document.getElementById('alta-curso-solicitado');
+      var plazaE = document.getElementById('alta-plaza');
+      var bloqueos = [];
+
+      function plazaElegida() { var r = plazaE.querySelector('input:checked'); return r ? r.value : ''; }
+
+      function aviso(id, clase, texto) {
+        var e = document.getElementById(id);
+        if (!e) return;
+        e.className = texto ? (clase === 'gris' ? 'suave' : 'aviso aviso-' + clase) : '';
+        e.style.cssText = clase === 'gris' ? 'margin:-4px 0 8px' : '';
+        e.textContent = texto || '';
+      }
+
+      function repetido(sitio, hallado) {
+        var e = document.getElementById(sitio);
+        var clave = hallado ? hallado.por + '|' + hallado.persona.nombre : '';
+        if (e.dataset.clave === clave) { if (clave) bloqueos.push(e.firstChild.textContent.trim().replace(/\.$/, '')); return; }   /* sin cambios, no se repinta */
+        e.dataset.clave = clave;
+        e.innerHTML = '';
+        e.className = '';
+        if (!hallado) return;
+        var p = hallado.persona;
+        e.className = 'aviso aviso-rojo';
+        e.appendChild(document.createTextNode((hallado.por === 'id' ? 'Ese Nº de identificación escolar' : 'Ese documento') + ' ya es de ' +
+          p.nombre + ' (' + R.dePersona(p) + '). '));
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'boton boton-esa-persona'; b.textContent = 'Es esa persona: elegirla';
+        b.onclick = function () { g.elegida = p; document.getElementById('cuadro-cancelar').click(); };
+        e.appendChild(b);
+        bloqueos.push(e.firstChild.textContent.trim().replace(/\.$/, ''));
+      }
+
+      function revisar() {
+        bloqueos = [];
+        var d = R.comprobarDocumento(docE.value);
+        aviso('alta-aviso-doc', d === 'letra' ? 'rojo' : 'ambar',
+          d === 'letra' ? 'La letra no corresponde a este número.' :
+          d === 'forma' ? 'No parece un DNI ni un NIE; si es un pasaporte u otro documento, puedes guardarlo.' : '');
+        if (d === 'letra') bloqueos.push('La letra del documento no corresponde a este número');
+        var propio = (opciones && opciones.propio) || '';   /* quien se está cambiando no cuenta como repetido */
+        var repId = R.buscarRepetido(prep.lista, idE.value, '', propio);
+        var repDoc = R.buscarRepetido(prep.lista, '', docE.value, propio);
+        repetido('alta-repe-id', repId);
+        repetido('alta-repe-doc', repDoc);
+
+        var plaza = plazaElegida(), iso = nacE.value;
+        var porEdad = iso && plaza ? R.cursoPorEdad(iso, plaza) : null;
+        if (!porEdad) aviso('alta-aviso-edad', 'gris', '');
+        else if (cursoE.value && !R.coincideConLaEdad(cursoE.value, porEdad)) {
+          aviso('alta-aviso-edad', 'ambar', porEdad.texto + ' No es el que le toca por edad: puede ser que repita o que adelante.');
+        } else aviso('alta-aviso-edad', 'gris', porEdad.texto);
+
+        if (!plaza) bloqueos.push('Elige para qué curso pide plaza');
+      }
+
+      function frenar(ev) {
+        revisar();
+        if (!bloqueos.length) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        U.aviso(bloqueos[0].replace(/\.$/, ''), 'malo');
+      }
+
+      /* Solo «input»: un «change» al salir de la casilla (al pulsar el botón del aviso) repintaría el aviso y se llevaría el botón antes del clic. */
+      [docE, idE, nacE].forEach(function (e) { e.addEventListener('input', revisar); });
+      cursoE.addEventListener('change', revisar);
+      plazaE.addEventListener('change', revisar);
+      aceptar.addEventListener('click', frenar, true);
+      revisar();
+
+      g.cerrar = function () { aceptar.removeEventListener('click', frenar, true); };
+      /* Lo que se guarda de más: la plaza, el curso solicitado, la fecha (como la escribe Séneca, dd/mm/aaaa) y el «Curso de alta» que ya tenía. */
+      g.leer = function (puestos) {
+        puestos[CAMPO.plaza] = plazaElegida();
+        puestos[CAMPO.curso] = cursoE.value;
+        puestos[CAMPO.alta] = String(valores[CAMPO.alta] || '').trim();
+        var original = String(valores[CAMPO.nac] || '').trim();
+        puestos[CAMPO.nac] = nacE.value && nacE.value !== R.aIso(original) ? esp(nacE.value) : (nacE.value ? original : '');
+      };
+      return g;
+    }
+  };
+})();
+
+;
+/* ---- js/solicitantes-curso-pasar.js ---- */
+/* ============================================================
+   solicitantes-curso-pasar.js — lo que ya estaba escrito en «Curso de alta» (fila 868,
+   docs/868-ALTA-SOLICITANTE-SEGURA.md).
+
+   «Curso de alta» es el año académico (`26-27`), y sirve para apartar a los solicitantes de años pasados.
+   Hasta la fila 868 la ventana lo dejaba escribir a mano, y algunos solicitantes tienen ahí otra cosa
+   («1º ESO»): ese texto pasa tal cual a «Curso solicitado» y «Curso de alta» pasa a ser el año de hoy, para
+   que no se aparten como si fueran de otro año. Una sola vez, sin preguntar.
+
+   Lo llama `anadirSolicitantes` (js/datos-alumnado.js) con la lista de solicitantes ya leída: se arregla en
+   memoria al momento y, si no está en solo consulta (`SoloConsulta.activo()`, fila 260), se escribe el CSV.
+   ============================================================ */
+(function () {
+  if (typeof Datos === 'undefined' || !Datos._interno) return;
+  var I = Datos._interno;
+  var ES_CURSO = /^\d{2}-\d{2}$/;
+  var escribiendo = false;
+
+  function porPasar(campos) {
+    var c = String((campos && campos['Curso de alta']) || '').trim();
+    return c !== '' && !ES_CURSO.test(c);
+  }
+  function pasar(campos) {
+    var viejo = String(campos['Curso de alta']).trim();
+    if (!campos['Curso solicitado']) campos['Curso solicitado'] = viejo;
+    campos['Curso de alta'] = U.cursoActual();
+  }
+
+  I.pasarCursoSolicitado = async function (dirDatos, manual) {
+    if (!manual.lista.some(function (p) { return porPasar(p.campos); })) return;
+    manual.lista.forEach(function (p) { if (porPasar(p.campos)) pasar(p.campos); });
+    if (escribiendo || (window.SoloConsulta && SoloConsulta.activo())) return;
+    escribiendo = true;
+    try {
+      var def = Datos.LISTAS.ALUMNADO;
+      var enFila = function (fn) { return window.ColaGuardado ? ColaGuardado.poner(def.fichero, fn) : fn(); };
+      await enFila(async function () {
+        var actual = await I.cargarLista(dirDatos, 'ALUMNADO', 'ALUMNADO_MANUAL_RELEIDA');
+        delete I.CACHE.ALUMNADO_MANUAL_RELEIDA;
+        var cambio = false;
+        actual.lista.forEach(function (p) { if (porPasar(p.campos)) { pasar(p.campos); cambio = true; } });
+        if (!cambio) return;
+        var filas = actual.lista.map(function (p) { return def.cabecera.map(function (c) { return p.campos[c] || ''; }); });
+        await Carpetas.escribirTexto(dirDatos, def.fichero, Datos.aCsv(def.cabecera, filas));
+        Datos.olvidar('ALUMNADO');
+      });
+    } catch (e) {
+      U.accesorio('No he podido poner al día el curso de los solicitantes', e);
+    } finally { escribiendo = false; }
+  };
+})();
 
 ;
 /* ---- js/nuevo-siguiente-hueco.js ---- */
@@ -28645,7 +28996,7 @@ App.cambiarDatosDelTercero = async function (p, boton) {
   valores[def.cabecera[0]] = nombreAntes;
 
   var puestos = await App.cuadroDeTercero(
-    p.categoria, valores, 'Cambiar los datos de ' + nombreAntes, 'Guardar los cambios', { avisarSinComa: true });
+    p.categoria, valores, 'Cambiar los datos de ' + nombreAntes, 'Guardar los cambios', { avisarSinComa: true, propio: nombreAntes });
   if (!puestos) return null;
 
   var info = {
