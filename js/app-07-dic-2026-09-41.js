@@ -20458,7 +20458,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 09:34';
+App.VERSION = '07-dic-2026 · 09:41';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20611,6 +20611,7 @@ App.VERSION = '07-dic-2026 · 09:34';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '895', fecha: '2026-12-07', texto: 'Los documentos de anulación de matrícula (la solicitud, la petición de motivos de la ausencia y la resolución de oficio) ya no repiten «de Bachillerato» detrás del curso: dicen «en 1º de Bachillerato», una sola vez. Las copias que el centro tenga sin retocar se ponen al día solas; una copia retocada se queda como está.' },
   { id: '814', fecha: '2026-12-07', texto: 'Al entrar, el nombre se elige de la lista: ya no hay «Otro…» ni casilla para escribirlo, así que nadie queda apuntado como «francisco» o «Francisco M.». Si una misma persona quedó con dos nombres, en Ajustes › El centro › «Quién usa la aplicación» el «⋮» de cada nombre tiene «Es la misma persona que…» para unirlos (el repetido deja de salir y la app lo reconoce en sus encargos, notas privadas del tablón, «Entendido» y columnas de Inicio) y «Separar» para deshacerlo. Una persona nueva la da de alta Administración con «+ Añadir persona».' },
   { id: '815', fecha: '2026-12-06', texto: 'El tablón de Inicio es más cómodo. Escribir una nota ya no empuja la lista de asuntos: se escribe en la línea de siempre, Intro la pega y Mayús+Intro hace un salto de línea; el botón «Más» abre un cuadro con «Día», «Hora», «Avisar», «Solo para mí» y «Color». Cada nota enseña hasta tres renglones y debajo quién la escribió y cuándo, y delante tiene una casilla para marcarla como hecha. Al pulsar una nota se abre entera, con «Hecha», «Cambiar», «A asunto» y «Borrar» a la vista (ya no hay menú ⋮). Las notas con hora, además de la ventana de la app, avisan con un aviso de Windows; el navegador pide el permiso una sola vez, al pegar la primera nota con hora.' },
   { id: '843', fecha: '2026-12-06', texto: 'Junto al tablón de Inicio hay un botón con un teléfono: «Apuntar llamada». Sirve para apuntar al momento una llamada recibida (o hecha) aunque no tengas el asunto abierto: eliges quién ha llamado entre todas las personas y empresas de la aplicación, con su teléfono, y, si quieres, de qué asunto es (con los asuntos de esa persona primero) y de qué tarea. Sin asunto, la llamada queda en «Por clasificar»: en «Ha llegado» sale «N llamadas por clasificar» y, dentro, cada una tiene «Llevar a un asunto» (también «Nuevo asunto»), «Dejarla suelta» y «Corregir». Las sueltas están en «Llamadas sueltas».' },
@@ -123248,7 +123249,7 @@ var PaqueteDeTipo = (function () {
       if (que === 'poner') { await Carpetas.escribirBytes(carpeta, doc.fichero, nuevo); r.hecho.push('Plantilla «' + e.nombre + '» puesta al día'); continue; }
       var lado = e.alLado || {};
       if (!lado.nombre || !lado.fichero || (a.documentos || []).some(function (p) { return p.fichero === lado.fichero || n(p.nombre) === n(lado.nombre); })) {
-        r.saltado.push('Plantilla «' + e.nombre + '»: la has cambiado tú, no se toca (la nueva ya está al lado)'); continue;
+        r.saltado.push('Plantilla «' + e.nombre + '»: la has cambiado tú, no se toca' + (lado.nombre ? ' (la nueva ya está al lado)' : '')); continue;   /* sin `alLado` (fila 895): ni se añade nada ni se avisa */
       }
       await Carpetas.escribirBytes(carpeta, lado.fichero, nuevo);
       await Plantillas.guardar(App.E.gestor, function (x) {
@@ -136803,13 +136804,16 @@ window.BajaAPeticion = BajaAPeticion;
       fuera «Certificado de devolución de libros».
    2. `traslado-autorizacion` (tipo TRAS. MATR. VIVA; espera al botón de la fila 787, `molde-nuevo.json`): la tarea «Recibir la
       autorización del traslado», solo si la enseñanza del alumno es Bachillerato, delante de «Confirmar el traslado en Séneca…».
+   3. `anulacion-matricula-curso` (fila 895; tipo ANULACIÓN MATRÍCULA; espera a la pasada 1): pone al día, solo si nadie los retocó, los tres Word
+      que escribían el curso seguido de «de Bachillerato» (el dato Curso ya lo lleva). Sin aviso en pantalla.
    La puede lanzar a mano quien la necesite: `AnulacionTraslado.pasada({ forzar: true })`.
    ============================================================ */
 var AnulacionTraslado = (function () {
 
   var PAQUETES = [
     { id: 'anulacion-matricula', tipo: 'ANULACIÓN MATRÍCULA' },
-    { id: 'traslado-autorizacion', tipo: 'TRAS. MATR. VIVA' }
+    { id: 'traslado-autorizacion', tipo: 'TRAS. MATR. VIVA' },
+    { id: 'anulacion-matricula-curso', tipo: 'ANULACIÓN MATRÍCULA' }   /* fila 895: quita el «de Bachillerato» repetido de los tres Word; sin aviso */
   ];
 
   /* Devuelve { <id del paquete>: lo que devuelve `PaqueteDeTipo.aplicar` } (o null si no se puede en este momento). */
