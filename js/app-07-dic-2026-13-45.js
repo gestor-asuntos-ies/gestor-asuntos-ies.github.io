@@ -20465,7 +20465,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 13:14';
+App.VERSION = '07-dic-2026 · 13:45';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20618,6 +20618,7 @@ App.VERSION = '07-dic-2026 · 13:14';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '870', fecha: '2026-12-07', texto: 'En Etiquetas, pestaña «Tutores legales», el buscador encuentra también a un padre, madre o tutor por su nombre («tutora de Marina y Pablo Aguilar Ponce») y saca su etiqueta solo a su nombre, como la de los padres elegidos al Consejo Escolar. Elegir a un alumno sigue dando la etiqueta de la familia con los dos tutores.' },
   { id: '903', fecha: '2026-12-07', texto: 'Nueva extensión de Chrome «Robot de Séneca»: con ella instalada y Séneca abierto, «Registrar» de una tarea de papel rellena el asiento del libro que toca (clase, destino o procedencia, extracto, modo de envío); tú lo repasas y pulsas «Guardar» en Séneca, y entonces la extensión adjunta el PDF y trae el sellado a la tarea. En el recorrido de cada tipo de documento hay un desplegable nuevo, «Clase en Séneca». Sin la extensión, «Registrar» funciona como siempre.' },
   { id: '902', fecha: '2026-12-07', texto: 'Al poner a la firma o registrar un PDF, si el texto ocupa el sitio donde Séneca pone el sello (arriba a la derecha en el registro de entrada, arriba a la izquierda en el de salida), la app hace el hueco sola y avisa. Ya no hace falta pulsar «Ajustar tamaño». El original queda en versiones previas.' },
   { id: '901', fecha: '2026-12-07', texto: 'En Ajustes, sobre la lista de tipos, sale «Preparado por Claude»: las guías y los cambios de ajustes que Claude te deja listos (unir dos tipos, cambiar lo que adjunta un correo, desactivar un tipo, corregir un dato de un asunto). Los abres, ves todo lo que cambia y pulsas «Hacerlo» o «Descartarlo».' },
@@ -132686,6 +132687,13 @@ window.EtiquetasDisenos = EtiquetasDisenos;
      Los tutores salen una sola vez aunque los compartan los hermanos (clave: documento y, si no hay, nombre), sean
      o no quienes tienen la custodia (fila 578).
    - valeCampo(campo, para) → si un dato de EtiquetasDatos.CAMPOS sirve a un diseño de esa clase.
+   Fila 870 (docs/870-ETIQUETAS-UN-SOLO-TUTOR.md): un tutor elegido solo, con su propia etiqueta.
+   - indice(alumnado) → { clave: { clave, nombre, sexo, hijos } } con todos los tutores (clave `t:<documento compactado>`
+     o `t:n:<nombre normalizado>`).
+   - buscar(indice, palabras) → los tutores cuyo nombre lleva todas las palabras (ya normalizadas).
+   - deQuien(t) → «tutora de Marina y Pablo Aguilar Ponce» («tutor de …» si es hombre o no se sabe).
+   - comoPersona(t) → una persona de mentira (la del primer hijo, con la clave del tutor) para ordenar con las demás.
+   - valoresDeTutor(t, ctx) → los valores de su etiqueta: solo su nombre y «Tutor de …».
    ============================================================ */
 var EtiquetasTutores = (function () {
 
@@ -132723,11 +132731,54 @@ var EtiquetasTutores = (function () {
     return v;
   }
 
+  function claveDeTutor(t) {
+    var doc = compacto(t.documento);
+    return doc ? 't:' + doc : 't:n:' + U.normalizar(String(t.nombre || '').replace(/\s+/g, ' ').trim());
+  }
+
+  function indice(alumnado) {
+    var idx = {};
+    (alumnado || []).forEach(function (p) {
+      var lista = [];
+      try { lista = Datos.tutoresDe(p) || []; } catch (e) { lista = []; }
+      lista.forEach(function (t) {
+        var nombre = String(t.nombre || '').replace(/\s+/g, ' ').trim();
+        if (!nombre) return;
+        var k = claveDeTutor(t), e = idx[k];
+        if (!e) e = idx[k] = { clave: k, nombre: nombre, sexo: '', hijos: [] };
+        if (!e.sexo && t.sexo) e.sexo = t.sexo;
+        if (e.hijos.indexOf(p) === -1) e.hijos.push(p);
+      });
+    });
+    return idx;
+  }
+
+  function buscar(idx, palabras) {
+    return Object.keys(idx || {}).map(function (k) { return idx[k]; }).filter(function (t) {
+      var pajar = U.normalizar(t.nombre);
+      return palabras.every(function (w) { return pajar.indexOf(w) !== -1; });
+    });
+  }
+
+  function deQuien(t) {
+    return (t.sexo === 'M' ? 'tutora de ' : 'tutor de ') + EtiquetasDatos.textoFamilia(t.hijos).replace(/^Familia de /, '');
+  }
+
+  function comoPersona(t) { return { nombre: t.hijos[0].nombre, unidad: t.hijos[0].unidad, id: t.clave, _tutor: t }; }
+
+  function valoresDeTutor(t, ctx) {
+    var g = t.hijos, v = g.length > 1 ? EtiquetasDatos.valoresDeFamilia(g, 'alumnado', ctx) : EtiquetasDatos.valores(g[0], 'alumnado', ctx);
+    v.tutoresNombres = t.nombre;
+    v.tutoresDe = 'Tutor de ' + EtiquetasDatos.textoFamilia(g).replace(/^Familia de /, '');
+    v._sinTutores = false;
+    return v;
+  }
+
   function valeCampo(c, para) {
     return para === 'ambos' || c.para === 'ambos' || c.para === para || (para === 'tutores' && !!c.tutores);
   }
 
-  return { valores: valores, valeCampo: valeCampo, tutoresDe: tutoresDe };
+  return { valores: valores, valeCampo: valeCampo, tutoresDe: tutoresDe, indice: indice, buscar: buscar, deQuien: deQuien, comoPersona: comoPersona, valoresDeTutor: valoresDeTutor };
 })();
 window.EtiquetasTutores = EtiquetasTutores;
 
@@ -132785,12 +132836,24 @@ var EtiquetasHoja = (function () {
     var ordenadas = personas.slice().sort(comparador(clase, op.orden, op.rango));
     var grupos;
     var paraTutores = diseno.para === 'tutores';   /* fila 721: una etiqueta por familia, con los tutores */
-    if ((diseno.unaPorFamilia || paraTutores) && clase === 'alumnado' && op.indice) grupos = EtiquetasDatos.familias(ordenadas, op.indice);
-    else grupos = ordenadas.map(function (p) { return [p]; });
+    /* Fila 870: un tutor elegido solo llega como una persona de mentira (`_tutor`) y sale con su propia etiqueta, en el sitio de su primer hijo. */
+    var reales = ordenadas.filter(function (p) { return !p._tutor; });
+    if ((diseno.unaPorFamilia || paraTutores) && clase === 'alumnado' && op.indice) grupos = EtiquetasDatos.familias(reales, op.indice);
+    else grupos = reales.map(function (p) { return [p]; });
+    var puesto = new Map();
+    ordenadas.forEach(function (p, i) { puesto.set(p, i); });
+    var entradas = grupos.map(function (g) { return { g: g, pos: puesto.get(g[0]) }; });
+    ordenadas.forEach(function (p) { if (p._tutor && paraTutores) entradas.push({ tutor: p._tutor, pos: puesto.get(p) }); });
+    entradas.sort(function (x, y) { return x.pos - y.pos; });
+    function sinDir(v, d) { return !!v._sinDireccion && d.renglones.some(function (x) { return /domicilio|direccion|cpLocalidad/.test(x.dato); }); }
     var items = [];
-    grupos.forEach(function (g) {
-      var v = paraTutores ? EtiquetasTutores.valores(g, op.ctx) : (g.length > 1 ? EtiquetasDatos.valoresDeFamilia(g, clase, op.ctx) : EtiquetasDatos.valores(g[0], clase, op.ctx));
-      var it = { sinTutores: paraTutores && !!v._sinTutores, valores: v, sinDireccion: !!v._sinDireccion && diseno.renglones.some(function (x) { return /domicilio|direccion|cpLocalidad/.test(x.dato); }), personas: g };
+    entradas.forEach(function (en) {
+      var it;
+      if (en.tutor) { var vt = EtiquetasTutores.valoresDeTutor(en.tutor, op.ctx); it = { sinTutores: false, valores: vt, sinDireccion: sinDir(vt, diseno), personas: en.tutor.hijos }; }
+      else {
+        var g = en.g, v = paraTutores ? EtiquetasTutores.valores(g, op.ctx) : (g.length > 1 ? EtiquetasDatos.valoresDeFamilia(g, clase, op.ctx) : EtiquetasDatos.valores(g[0], clase, op.ctx));
+        it = { sinTutores: paraTutores && !!v._sinTutores, valores: v, sinDireccion: sinDir(v, diseno), personas: g };
+      }
       for (var k = 0; k < copias; k++) items.push(it);
     });
     return items;
@@ -133352,7 +133415,7 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   function entrar() { return I.entrar.apply(this, arguments); }
 
   var E = { abierta: false, listo: false, turno: 0, clase: 'alumnado', tutores: false, copias: 1, gastadas: {}, quitadas: {}, anadidas: {}, entrada: [], vistas: {}, pegado: null,
-            personal: { clase: '', depto: '', todo: false }, pest: null, orden: 'grupo', tarjeta: '',
+            personal: { clase: '', depto: '', todo: false }, pest: null, tutoresSolos: {}, tutoresIdx: {}, orden: 'grupo', tarjeta: '',
             guardado: { modelos: [], disenos: [] }, editor: null, base: null, volverA: null, listaAbierta: false, medir: null };
   var CLASES = ['alumnado', 'personal'];
 
@@ -133474,8 +133537,19 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
     return { b: 0, n: n || null };
   }
 
+  /* Fila 870: los tutores elegidos solos (solo de la pestaña «Tutores legales»), marcados, como personas de mentira para ordenar. */
+  function tutoresMarcados() {
+    return !E.tutores ? [] : Object.keys(E.tutoresSolos).filter(function (k) { return !E.quitadas[k]; }).map(function (k) { return EtiquetasTutores.comoPersona(E.tutoresSolos[k]); });
+  }
+  function itemsTutores() {
+    return !E.tutores ? [] : Object.keys(E.tutoresSolos).map(function (k) {
+      var t = E.tutoresSolos[k];
+      return { clave: k, texto: t.nombre + ' · ' + EtiquetasTutores.deQuien(t), anadida: true };
+    });
+  }
+
   function calcular() {
-    var personas = personasElegidas(), diseno = disenoActual(), modelo = modeloActual();
+    var personas = personasElegidas().concat(tutoresMarcados()), diseno = disenoActual(), modelo = modeloActual();
     E.personasN = personas.length;
     E.items = EtiquetasHoja.construir(personas, E.clase, diseno, { copias: E.copias, indice: E.indice, ctx: ctx(), orden: E.orden, rango: rango });
     E.pag = EtiquetasHoja.paginar(E.items, modelo, E.gastadas);
@@ -133504,6 +133578,9 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
     var alumnado = E.clase === 'alumnado';
     var pool = alumnado ? (E.matriculados || []) : (E.personal.lista || []);
     var salida = [];
+    if (E.tutores) EtiquetasTutores.buscar(E.tutoresIdx, palabras).forEach(function (t) {
+      salida.push({ valor: t.clave, texto: t.nombre, detalle: EtiquetasTutores.deQuien(t), tutor: t });
+    });
     pool.forEach(function (p) {
       var v = alumnado ? null : EtiquetasDatos.valores(p, 'personal', {});
       var documento = v ? String(v.dni || '') : '';
@@ -133519,15 +133596,15 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   function elegirPersona(o) {
     var aviso = $('et-buscar-aviso'), k = o.valor;
     function decir(t) { if (aviso) aviso.textContent = t; }
-    var yaEsta = candidatas().some(function (p) { return clave(p) === k; });
+    var yaEsta = o.tutor ? !!E.tutoresSolos[k] : candidatas().some(function (p) { return clave(p) === k; });
     if (E.anadidas[k] || yaEsta) {
       if (E.quitadas[k]) { delete E.quitadas[k]; entrar(k); decir('Estaba desmarcada en la lista: la he vuelto a marcar.'); pintarVista(); }
       else decir('Ya está en la lista.');
       return;
     }
-    E.anadidas[k] = o.persona;
+    if (o.tutor) E.tutoresSolos[k] = o.tutor; else E.anadidas[k] = o.persona;
     entrar(k);
-    decir('Añadida: ' + o.texto + '.');
+    decir((o.tutor ? 'Añadido: ' : 'Añadida: ') + o.texto + '.');
     pintarVista();
   }
 
@@ -133580,6 +133657,7 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   I.nor = nor;
   I.porPegado = porPegado;
   I.candidatas = candidatas;
+  I.itemsTutores = itemsTutores;
   I.listaDePersonal = listaDePersonal;
   I.exportarPersonal = exportarPersonal;
   I.calcular = calcular;
@@ -133615,6 +133693,7 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   function nor() { return I.nor.apply(this, arguments); }
   function porPegado() { return I.porPegado.apply(this, arguments); }
   function candidatas() { return I.candidatas.apply(this, arguments); }
+  function itemsTutores() { return I.itemsTutores.apply(this, arguments); }
   function listaDePersonal() { return I.listaDePersonal.apply(this, arguments); }
   function exportarPersonal() { return I.exportarPersonal.apply(this, arguments); }
   function calcular() { return I.calcular.apply(this, arguments); }
@@ -133685,7 +133764,7 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   function itemsLista() {
     return candidatas().map(function (p) {
       return { clave: clave(p), texto: p.nombre + (p.unidad ? ' · ' + p.unidad : ''), anadida: !!E.anadidas[clave(p)] };
-    });
+    }).concat(itemsTutores());   /* fila 870: los tutores elegidos solos, una línea más */
   }
 
   function htmlLista() {
@@ -133698,7 +133777,7 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
     if (!cont) return;
     ListaConCasillas.enganchar(cont, itemsLista(), E.quitadas, {
       alCambiar: function () { notarMarcadas(); if (E.filtro) E.filtro.cacheMarcadas = null; pintarVista(); },
-      alQuitar: function (k) { delete E.anadidas[k]; delete E.quitadas[k]; delete E.vistas[k]; salir(k); pintarVista(); }
+      alQuitar: function (k) { delete E.anadidas[k]; delete E.tutoresSolos[k]; delete E.quitadas[k]; delete E.vistas[k]; salir(k); pintarVista(); }
     });
   }
 
@@ -133996,7 +134075,7 @@ var EtiquetasPantalla = (function () {
   }
 
   function empezarDeCero() {
-    vaciar(E.anadidas); vaciar(E.quitadas); vaciar(E.gastadas); vaciar(E.vistas); E.entrada.length = 0;
+    vaciar(E.anadidas); vaciar(E.tutoresSolos); vaciar(E.quitadas); vaciar(E.gastadas); vaciar(E.vistas); E.entrada.length = 0;
     E.pegado = null; E.copias = 1;
     if (E.clase === 'alumnado') {
       E.base = null;
@@ -134015,6 +134094,7 @@ var EtiquetasPantalla = (function () {
       var P = E.pest[c];
       t[c] = { anadidas: claves(P.anadidas), quitadas: claves(P.quitadas), entrada: P.entrada.slice(), gastadas: claves(P.gastadas), pegado: P.pegado ? P.pegado.texto : null };
     });
+    t.tutoresSolos = claves(E.tutoresSolos);   /* fila 870 */
     t.alumnado.conds = E.filtro ? E.filtro.conds : [];
     t.alumnado.antiguos = !!(E.filtro && E.filtro.antiguos);
     t.alumnado.base = E.base ? E.base.map(clave) : null;
@@ -134036,6 +134116,7 @@ var EtiquetasPantalla = (function () {
       (Array.isArray(s.gastadas) ? s.gastadas : []).forEach(function (k) { P.gastadas[k] = true; });
       if (typeof s.pegado === 'string') P.pegado = hacerPegado(s.pegado, lista);
     });
+    (Array.isArray(t.tutoresSolos) ? t.tutoresSolos : []).forEach(function (k) { if (E.tutoresIdx[k]) E.tutoresSolos[k] = E.tutoresIdx[k]; });
     var a = t.alumnado || {};
     if (E.filtro && Array.isArray(a.conds)) {
       E.filtro.conds = a.conds.filter(function (c) { return c && typeof c.tipo === 'string' && typeof c.valor === 'string'; });
@@ -134098,6 +134179,7 @@ var EtiquetasPantalla = (function () {
     var fuenteAl = await Datos.cargar(App.E.datos, 'ALUMNADO');
     E.matriculados = (fuenteAl.lista || []).filter(function (p) { return p.matriculado; });
     E.indice = PersonasFamilias.indice(E.matriculados);
+    E.tutoresIdx = EtiquetasTutores.indice(E.matriculados);   /* fila 870 */
     E.filtro = null;
     try { E.filtro = await RepartirFiltro.crear({ lista: E.matriculados }, [], { sinLista: true }); } catch (e) { E.filtro = null; }
     if (E.filtro) { E.filtro.clave = clave; E.filtro.desmarcadas = E.quitadas; }   /* fila 350: lo desmarcado en la lista vale también para exportar */
@@ -134120,7 +134202,7 @@ var EtiquetasPantalla = (function () {
     if (!vista) return;
     E.abierta = true; E.volverA = op.asunto ? { asunto: op.asunto, modo: op.modo || 'abierto' } : null;
     E.listo = false; E.editor = null; E.tutores = false; E.copias = 1; E.tarjeta = ''; E.personal = { clase: '', depto: '', todo: false, lista: [] };
-    nuevoTrabajo(); cargarPestana('alumnado');
+    E.tutoresSolos = {}; nuevoTrabajo(); cargarPestana('alumnado');
     var ult = EtiquetasGuardado.ultimo();
     E.modeloId = ult.modelo || null; E.disenoId = ult.diseno || null;
     E.orden = EtiquetasTarjetas.ORDENES.some(function (o) { return o.id === ult.orden; }) ? ult.orden : 'grupo';
