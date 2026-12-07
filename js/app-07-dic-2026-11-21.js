@@ -20458,7 +20458,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 11:12';
+App.VERSION = '07-dic-2026 · 11:21';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -141530,7 +141530,8 @@ window.CambiosAsuntosRepaso = CambiosAsuntosRepaso;
    la app: `{ version: 1, propuestas: [ { id, tipo, fecha, guia: [tareas], campos, valores, tiposDocumento } ] }`. La forma de una
    propuesta es la de un paquete de tipo (docs/contexto/PAQUETES-DE-TIPO.md): `guia` son sus tareas (como `lista` del paquete),
    `campos`, `valores` y `tiposDocumento` como allí. También vale la forma de `molde-nuevo.json` (`tiposDocumentoNuevos` + `recorridos`).
-   Si hay varias del mismo tipo, vale la de fecha más reciente. En la copia de pruebas se lee `guias-propuestas-demo.json`.
+   Si hay varias del mismo tipo, vale la de fecha más reciente. En la copia de pruebas se lee `guias-propuestas-demo.json` y también `guias-propuestas.json`
+   (fila 900: las reales, para que Claude y el revisor las vean en pantalla antes de avisar a Francisco; un `clase` opcional dice la clase de tercero del tipo si la demostración lo crea).
 
    Lo decidido (puesta o descartada, quién y cuándo) va a `_GESTOR/guias-propuestas-decididas.json`, por `ColaGuardado`; una propuesta
    decidida no vuelve a salir, y una nueva del mismo tipo (fecha posterior) sale otra vez.
@@ -141563,9 +141564,12 @@ var GuiaPropuesta = (function () {
   function propuestas(aLaFuerza) {
     if (!aLaFuerza && leidas && Date.now() - leidasEn < 60000) return leidas;
     leidasEn = Date.now();
-    var ruta = enDemo() ? RUTA_DEMO : RUTA;
-    if (location.protocol !== 'file:') ruta += '?v=' + Math.floor(Date.now() / 60000);   /* una copia de hace unos minutos como mucho */
-    leidas = App.leerFicheroDeLaApp(ruta, 'json').then(normalizarPropuestas, function () { return []; });   /* sin fichero, ninguna propuesta */
+    var leerUna = function (ruta) {
+      if (location.protocol !== 'file:') ruta += '?v=' + Math.floor(Date.now() / 60000);   /* una copia de hace unos minutos como mucho */
+      return App.leerFicheroDeLaApp(ruta, 'json').then(normalizarPropuestas, function () { return []; });   /* sin fichero, ninguna propuesta */
+    };
+    /* Fila 900: en la demostración salen las inventadas y también las reales por decidir (con sus tipos y plantillas inventados, js/demo/datos-guia-propuesta.js). */
+    leidas = enDemo() ? Promise.all([leerUna(RUTA_DEMO), leerUna(RUTA)]).then(function (x) { return x[0].concat(x[1]); }) : leerUna(RUTA);
     return leidas;
   }
 
@@ -142161,6 +142165,7 @@ var GuiaPropuestaVista = (function () {
     var esperar = U.preguntar('Guía propuesta por Claude para ' + p.tipo,
       '<div class="gsh-cab"><h3 class="gsh-cab-titulo">Guía propuesta por Claude para ' + esc(p.tipo) + '</h3>' +
         '<p class="nota gsh-cab-nota">' + (fecha ? 'Propuesta del ' + esc(fecha) + '. ' : '') + 'Es solo para leerla: no se puede cambiar aquí. Si la pones, la retocas en el editor; los asuntos que ya están abiertos no cambian.</p>' +
+        (window.Demo && Demo.guiaPropuesta && Demo.guiaPropuesta.inventada && Demo.guiaPropuesta.inventada(p.tipo) ? '<p class="nota gp-demo-aviso">En la demostración: plantillas y datos inventados para poder verla.</p>' : '') +
         '<div class="gsh-cab-herr"><button type="button" class="boton" id="gp-cerrar">Cerrar</button></div></div>' +
       '<div class="gsh-dos"><div class="gsh-izq"><div class="gsh-ver" id="gp-ver"></div><div id="gp-lista" class="gsh-lista"></div>' +
         '<div class="gp-cambios"><h4 class="gp-cambios-titulo">Todo lo que cambia</h4><ul class="gp-extras" id="gp-extras"></ul></div></div>' +
