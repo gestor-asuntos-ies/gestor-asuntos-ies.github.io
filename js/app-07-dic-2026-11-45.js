@@ -20458,7 +20458,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 11:21';
+App.VERSION = '07-dic-2026 · 11:45';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20611,6 +20611,7 @@ App.VERSION = '07-dic-2026 · 11:21';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '901', fecha: '2026-12-07', texto: 'En Ajustes, sobre la lista de tipos, sale «Preparado por Claude»: las guías y los cambios de ajustes que Claude te deja listos (unir dos tipos, cambiar lo que adjunta un correo, desactivar un tipo, corregir un dato de un asunto). Los abres, ves todo lo que cambia y pulsas «Hacerlo» o «Descartarlo».' },
   { id: '899', fecha: '2026-12-07', texto: 'La guía que te prepara Claude se puede revisar paso a paso antes de ponerla: cada tarea con papel enseña lo que hará la app (con qué plantilla de Word se genera y quién la firma, si se registra, a quién se envía y con qué correo), con «Ver el texto» y «Así le llega» para leer las plantillas, y debajo de la lista sale «Todo lo que cambia». Lo que falte sale en rojo y no deja ponerla.' },
   { id: '896', fecha: '2026-12-07', texto: 'En «Faltan datos», lo que eliges en una lista (por ejemplo «Tipo de ayuda») ya entra en el documento que estás generando: sale el párrafo que corresponde y no el aviso amarillo «[falta: …]». Sigue guardándose en el asunto.' },
   { id: '895', fecha: '2026-12-07', texto: 'Los documentos de anulación de matrícula (la solicitud, la petición de motivos de la ausencia y la resolución de oficio) ya no repiten «de Bachillerato» detrás del curso: dicen «en 1º de Bachillerato», una sola vez. Las copias que el centro tenga sin retocar se ponen al día solas; una copia retocada se queda como está.' },
@@ -29750,6 +29751,8 @@ App.pintarAjustes = async function () {
   App.pintarTiposAjustes();
   /* «Quién encarga cada tipo» (fila 134, js/tipos-organo.js). */
   if (window.TiposOrgano) TiposOrgano.pintarAjustes();
+  /* «Preparado por Claude» (fila 901, js/encargos-claude-vista.js): las guías propuestas y los encargos por decidir. */
+  if (window.EncargosDeClaudeVista) EncargosDeClaudeVista.pintarAjustes();
   if (typeof App.pintarAjustesCentro === 'function') await App.pintarAjustesCentro();
   if (typeof App.pintarAjustesMantenimiento === 'function') await App.pintarAjustesMantenimiento();
   if (window.AlumnadoBD) AlumnadoBD.pintarAjustes();
@@ -137391,7 +137394,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -141589,6 +141592,14 @@ var GuiaPropuesta = (function () {
     return ya ? null : todas[0];
   }
 
+  /* Todas las propuestas por decidir, una por tipo (la más reciente): las que enseña «Preparado por Claude» en Ajustes (fila 901). */
+  async function pendientes() {
+    var vistos = {}, r = [];
+    (await propuestas()).forEach(function (p) { vistos[p.tipo] = true; });
+    for (var t in vistos) { var p = await pendiente(t); if (p) r.push(p); }
+    return r;
+  }
+
   /* ---------- lo que la vista y «Ponerla» necesitan saber ---------- */
 
   function tareasDe(p) { return lista(p.guia).filter(function (t) { return t && (t.texto || t.rotulo); }); }
@@ -141745,7 +141756,7 @@ var GuiaPropuesta = (function () {
 
   function olvidar() { leidas = null; }   /* las pruebas, y quien sepa que Claude acaba de dejar otra */
 
-  return { olvidar: olvidar, pendiente: pendiente, tareasDe: tareasDe, tiposDocumentoDe: tiposDocumentoDe, aniade: aniade, guiaDeAhora: guiaDeAhora, datosQueFaltan: datosQueFaltan,
+  return { olvidar: olvidar, pendiente: pendiente, pendientes: pendientes, tareasDe: tareasDe, tiposDocumentoDe: tiposDocumentoDe, aniade: aniade, guiaDeAhora: guiaDeAhora, datosQueFaltan: datosQueFaltan,
     poner: poner, descartar: descartar, marcaDeTarjeta: marcaDeTarjeta, franja: franja, abrir: abrir, fechaDe: fechaDe, aPaquete: aPaquete, _normalizar: normalizarPropuestas };
 })();
 window.GuiaPropuesta = GuiaPropuesta;
@@ -141948,7 +141959,8 @@ window.GuiaPropuestaPasos = GuiaPropuestaPasos;
 
    - `de(p, ctx, extra)`: [{ texto, papeles: [tipos de documento], campos: [datos] }]. `ctx` es el de `GuiaPropuestaPasos.contexto`
      (las plantillas del tipo como quedarían); `extra`: { antes: «2 tareas», tipo: el objeto del tipo }.
-     `papeles` y `campos` dicen qué tareas de la lista usan esa línea (al pulsarla se marcan).
+     `falta: true` (fila 901): la línea sale en rojo.
+   `papeles` y `campos` dicen qué tareas de la lista usan esa línea (al pulsarla se marcan).
    - `pintar(lineas, caja, alElegir)`: pinta las líneas en `caja` (un `ul`); pulsar una avisa con `alElegir(linea | null)`.
    ============================================================ */
 var GuiaPropuestaCambios = (function () {
@@ -142006,7 +142018,7 @@ var GuiaPropuestaCambios = (function () {
     function repintar() {
       caja.innerHTML = lineas.map(function (l, i) {
         var con = lista(l.papeles).length || lista(l.campos).length;
-        return '<li class="gp-cambio' + (con ? ' gp-cambio-pulsable' : '') + (i === elegida ? ' elegida' : '') + '" data-i="' + i + '"' + (con ? ' tabindex="0" title="Marca en la lista las tareas que lo usan"' : '') + '>' + esc(l.texto) + '</li>';
+        return '<li class="gp-cambio' + (l.falta ? ' gp-cambio-falta' : '') + (con ? ' gp-cambio-pulsable' : '') + (i === elegida ? ' elegida' : '') + '" data-i="' + i + '"' + (con ? ' tabindex="0" title="Marca en la lista las tareas que lo usan"' : '') + '>' + esc(l.texto) + '</li>';
       }).join('');
       Array.prototype.forEach.call(caja.querySelectorAll('.gp-cambio-pulsable'), function (li) {
         var pulsar = function () { var i = Number(li.dataset.i); elegida = elegida === i ? -1 : i; repintar(); alElegir(elegida === -1 ? null : lineas[elegida]); };
@@ -142302,6 +142314,338 @@ var GuiaPropuestaVista = (function () {
   return { abrir: abrir };
 })();
 window.GuiaPropuestaVista = GuiaPropuestaVista;
+
+;
+/* ---- js/encargos-claude.js ---- */
+/* ============================================================
+   encargos-claude.js — «Encargos de Claude» (fila 901, docs/901-ENCARGOS-DE-CLAUDE.md; parte del tema 889).
+
+   Claude (en el chat) deja cambios de ajustes ya decididos con Francisco en `datos-biblioteca/encargos.json`, que se publica con la
+   app: `{ version: 1, encargos: [ { id, fecha, titulo, porque, que, ...lo suyo } ] }`. La forma de cada clase está en
+   docs/contexto/PAQUETES-DE-TIPO.md («Encargos de Claude»). Una lista fija de clases (una nueva es trabajo de programación):
+     unirTipos        { desaparece, queda }                    el mismo trabajo de «Unir con otro tipo» (js/tipos-unir.js)
+     adjuntarCorreo   { tipo, plantilla, de, a }               la plantilla de correo pasa de adjuntar «de» a adjuntar «a»
+     desactivarTipo   { tipo }                                 como «Desactivar» (js/tipos-desactivar.js), sin preguntar
+     datoEnAsunto     { asunto, dato, de, a }                  un dato de un asunto abierto (por su nombre o su número) pasa de «de» a «a»
+   En la copia de pruebas se lee `encargos-demo.json` y también `encargos.json` (como las guías propuestas, fila 900).
+
+   Lo decidido (hecho o descartado, quién y cuándo) va a `_GESTOR/encargos-decididos.json`, por `ColaGuardado`; lo decidido no vuelve a salir.
+
+   `plan(e)` dice lo que haría, sin tocar nada: { lineas: [{ texto, falta? }], faltas: [texto] }. Una línea con `falta` (algo no casa con lo
+   que hay) sale en rojo y «Hacerlo» no deja. `hacer(e)` y `descartar(e)` devuelven { ok: true } o { ok: false, texto }.
+   La ventana y el bloque de Ajustes están en js/encargos-claude-vista.js.
+   ============================================================ */
+var EncargosDeClaude = (function () {
+
+  var RUTA = 'datos-biblioteca/encargos.json';
+  var RUTA_DEMO = 'datos-biblioteca/encargos-demo.json';
+  var F = 'encargos-decididos.json';
+  var CLASES = ['unirTipos', 'adjuntarCorreo', 'desactivarTipo', 'datoEnAsunto'];
+  var NO_CASA = 'Este encargo ya no casa con lo que hay: díselo a Claude.';
+  var leidos = null, leidosEn = 0;
+
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function lista(v) { return Array.isArray(v) ? v : []; }
+  function gestor() { return window.Gestor && Gestor.carpetaGestor && Gestor.carpetaGestor(); }
+  function enDemo() { return !!(window.Demo && Demo.activo && Demo.activo()); }
+  function quien() { return (window.App && App.E && App.E.usuario) || ''; }
+  function tipoDe(nombre) { return ((window.App && App.E && App.E.tipos) || []).filter(function (t) { return n(t.tipo) === n(nombre); })[0] || null; }
+  function plural(c, uno, varios) { return c + ' ' + (c === 1 ? uno : varios); }
+
+  /* ---------- leer ---------- */
+
+  function normalizar(d) {
+    return lista(d && d.encargos).filter(function (e) { return e && typeof e === 'object' && e.id && e.titulo && CLASES.indexOf(e.que) !== -1; });
+  }
+
+  function encargos(aLaFuerza) {
+    if (!aLaFuerza && leidos && Date.now() - leidosEn < 60000) return leidos;
+    leidosEn = Date.now();
+    var leerUno = function (ruta) {
+      if (location.protocol !== 'file:') ruta += '?v=' + Math.floor(Date.now() / 60000);
+      return App.leerFicheroDeLaApp(ruta, 'json').then(normalizar, function () { return []; });   /* sin fichero, ningún encargo */
+    };
+    leidos = enDemo() ? Promise.all([leerUno(RUTA_DEMO), leerUno(RUTA)]).then(function (x) { return x[0].concat(x[1]); }) : leerUno(RUTA);
+    return leidos;
+  }
+
+  async function leerDecididos() {
+    var g = gestor(), d = null;
+    if (g) { try { d = await Carpetas.leerJson(g, F); } catch (e) { d = null; } }
+    return lista(d && d.decididos).filter(function (x) { return x && x.id; });
+  }
+
+  /* Los encargos por decidir, en el orden del fichero. */
+  async function pendientes() {
+    var todos = await encargos(), ya = (await leerDecididos()).map(function (x) { return x.id; });
+    return todos.filter(function (e) { return ya.indexOf(e.id) === -1; });
+  }
+
+  /* ---------- lo que casa con lo que hay ---------- */
+
+  function abiertosDe(nombreTipo) {
+    return (App.E.listaAbiertos || []).filter(function (a) { return n(App.tipoDeAsunto(a)) === n(nombreTipo); });
+  }
+
+  /* Las plantillas de correo del tipo (las de la lectura más reciente de plantillas.json). */
+  async function correosDe(nombreTipo) {
+    var datos = await Plantillas.cargar(App.E.gestor);
+    return lista(datos.lista).filter(function (p) { return n(p.tipo) === n(nombreTipo); });
+  }
+
+  function nombreDelDato(clave) {
+    var m = /^propio:(.+)$/.exec(clave);
+    if (!m) return clave;
+    var p = lista(App.E.campos && App.E.campos.propios).filter(function (x) { return x.id === m[1]; })[0];
+    return p ? p.nombre : clave;
+  }
+
+  /* El asunto abierto de ese nombre (o de ese número, A26-…) y la clave de su ficha donde está ese dato; null si no están. */
+  function asuntoYDato(e) {
+    var buscado = n(e.asunto);
+    var a = (App.E.listaAbiertos || []).filter(function (x) {
+      var num = (x.ficha && x.ficha.numero) || (x.leido && x.leido.numero) || '';
+      return n(x.nombre) === buscado || (num && n(num) === buscado) || (x.nombre && n(x.nombre).indexOf(buscado) !== -1 && buscado.length > 8);
+    })[0] || null;
+    if (!a) return { a: null, clave: null };
+    var campos = (a.ficha && a.ficha.campos && !Array.isArray(a.ficha.campos)) ? a.ficha.campos : {};
+    var clave = Object.keys(campos).filter(function (k) { return n(nombreDelDato(k)) === n(e.dato); })[0] || null;
+    return { a: a, clave: clave };
+  }
+
+  /* Lo que haría el encargo con lo que hay ahora, sin tocar nada. */
+  async function plan(e) {
+    var lineas = [], faltas = [];
+    function dice(texto) { lineas.push({ texto: texto }); }
+    function falta(texto, rotulo) { lineas.push({ texto: (rotulo || 'Falta') + ': ' + texto, falta: true }); faltas.push(texto); }
+
+    if (e.que === 'unirTipos') {
+      var des = tipoDe(e.desaparece), queda = tipoDe(e.queda);
+      if (!des) falta('el tipo «' + e.desaparece + '» ya no existe');
+      if (!queda) falta('el tipo «' + e.queda + '» no existe');
+      if (des && queda && des === queda) falta('los dos tipos son el mismo');
+      if (des && queda && des !== queda) {
+        var abiertos = abiertosDe(des.tipo).length;
+        dice('«' + des.tipo + '» desaparece y todo pasa a «' + queda.tipo + '»');
+        dice(plural(abiertos, 'asunto abierto de «', 'asuntos abiertos de «') + des.tipo + '» pasa' + (abiertos === 1 ? '' : 'n') + ' a «' + queda.tipo + '» (su carpeta cambia de nombre)');
+        dice('La guía que vale desde ahora es la de «' + queda.tipo + '» (si estuviera vacía, la de «' + des.tipo + '»); sus datos y plantillas pasan a «' + queda.tipo + '»');
+        dice('El ARCHIVO no se toca');
+      }
+    } else if (e.que === 'adjuntarCorreo') {
+      var t = tipoDe(e.tipo);
+      if (!t) falta('el tipo «' + e.tipo + '» ya no existe');
+      var correo = t ? (await correosDe(t.tipo)).filter(function (p) { return n(p.nombre) === n(e.plantilla); })[0] : null;
+      if (t && !correo) falta('«' + t.tipo + '» no tiene la plantilla de correo «' + e.plantilla + '»');
+      if (correo && n(correo.adjuntar) !== n(e.de)) falta('la plantilla de correo «' + e.plantilla + '» adjunta «' + (correo.adjuntar || 'nada') + '» y el encargo esperaba «' + e.de + '»', 'Ha cambiado');
+      if (!lista(App.E.tiposDocumento).some(function (x) { return n(x) === n(e.a); })) falta('el tipo de documento «' + e.a + '» no existe');
+      if (!faltas.length) dice('La plantilla de correo «' + e.plantilla + '» de «' + t.tipo + '» pasa a adjuntar «' + e.a + '» (antes, «' + e.de + '»)');
+    } else if (e.que === 'desactivarTipo') {
+      var d = tipoDe(e.tipo);
+      if (!d) falta('el tipo «' + e.tipo + '» ya no existe');
+      else if (d.desactivado) falta('«' + d.tipo + '» ya está desactivado', 'Ha cambiado');
+      else {
+        var ab = abiertosDe(d.tipo).length, rep = window.Recurrentes ? await Recurrentes.contarDeTipo(d.tipo) : 0;
+        dice('«' + d.tipo + '» deja de ofrecerse al crear asuntos nuevos; no se borra nada');
+        dice(ab ? plural(ab, 'asunto abierto sigue', 'asuntos abiertos siguen') + ' igual' : 'No hay ningún asunto abierto de este tipo');
+        if (rep) dice('Se paran sus ' + plural(rep, 'asunto que se repite', 'asuntos que se repiten'));
+      }
+    } else if (e.que === 'datoEnAsunto') {
+      var r = asuntoYDato(e);
+      if (!r.a) falta('no encuentro el asunto «' + e.asunto + '» entre los abiertos');
+      else if (!r.clave) falta('el asunto no tiene el dato «' + e.dato + '»');
+      else {
+        var actual = String(r.a.ficha.campos[r.clave].valor == null ? '' : r.a.ficha.campos[r.clave].valor);
+        if (n(actual) !== n(e.de)) falta('el dato «' + e.dato + '» vale «' + actual + '» y el encargo esperaba «' + e.de + '»', 'Ha cambiado');
+        else dice('En «' + r.a.nombre + '», el dato «' + e.dato + '» pasa de «' + e.de + '» a «' + e.a + '»');
+      }
+    }
+    return { lineas: lineas, faltas: faltas };
+  }
+
+  /* ---------- hacer y descartar ---------- */
+
+  async function apuntar(e, que) {
+    var g = gestor();
+    if (!g) throw new Error('No hay carpeta del Gestor señalada.');
+    await ColaGuardado.poner(F, async function () {
+      var d = await Carpetas.leerJson(g, F).catch(function () { return null; });
+      var decididos = lista(d && d.decididos).filter(function (x) { return x && x.id !== e.id; });
+      decididos.push({ id: e.id, titulo: e.titulo, que: que, quien: quien(), dia: U.hoyIso(), cuando: new Date().toISOString() });
+      await Copias.guardar(g, F, { version: 1, decididos: decididos });
+    });
+  }
+
+  function sinSolo() {
+    return window.SoloConsulta && SoloConsulta.activo() ? { ok: false, texto: SoloConsulta.textoError ? SoloConsulta.textoError() : 'Solo consulta: no se ha guardado nada.' } : null;
+  }
+
+  async function hacerLoQueDice(e) {
+    if (e.que === 'unirTipos') {
+      var des = tipoDe(e.desaparece), queda = tipoDe(e.queda);
+      var res = await TiposUnir.unir(des, queda);
+      await TiposUnir.despuesDeUnir(des, queda);
+      TiposUnir.avisarUnidos(queda, res);
+    } else if (e.que === 'adjuntarCorreo') {
+      var t = tipoDe(e.tipo), nombreDoc = lista(App.E.tiposDocumento).filter(function (x) { return n(x) === n(e.a); })[0];
+      await Plantillas.guardar(App.E.gestor, function (a) {
+        lista(a.lista).forEach(function (p) { if (n(p.tipo) === n(t.tipo) && n(p.nombre) === n(e.plantilla)) p.adjuntar = nombreDoc; });
+        return a;
+      });
+    } else if (e.que === 'desactivarTipo') {
+      if (!await TiposDesactivar.desactivarVarios([tipoDe(e.tipo)])) throw new Error('No se ha podido desactivar.');
+    } else if (e.que === 'datoEnAsunto') {
+      var r = asuntoYDato(e);
+      await CampoDesdeElAsuntoEscribir.escribirEnAsunto(r.a, r.clave, { valor: e.a });
+      if (App.verAbiertos) await App.verAbiertos();
+    }
+  }
+
+  /* «Hacerlo»: se vuelve a comprobar lo que hay justo antes; si ya no casa, no se toca nada. */
+  async function hacer(e) {
+    var s = sinSolo();
+    if (s) return s;
+    var p = await plan(e);
+    if (p.faltas.length) return { ok: false, texto: NO_CASA };
+    if (window.ColaGuardado && ColaGuardado.hayGuardado()) return { ok: false, texto: 'Hay un guardado en marcha: espera un momento y vuelve a intentarlo.' };
+    try {
+      await hacerLoQueDice(e);
+      await apuntar(e, 'hecho');
+      leidos = null;
+      return { ok: true };
+    } catch (x) {
+      return { ok: false, texto: 'No he podido hacerlo: ' + U.mensajeDeError(x) };
+    }
+  }
+
+  async function descartar(e) {
+    var s = sinSolo();
+    if (s) return s;
+    try { await apuntar(e, 'descartado'); leidos = null; return { ok: true }; }
+    catch (x) { return { ok: false, texto: 'No he podido descartarlo: ' + U.mensajeDeError(x) }; }
+  }
+
+  function olvidar() { leidos = null; }   /* las pruebas, y quien sepa que Claude acaba de dejar otro */
+
+  return { encargos: encargos, pendientes: pendientes, plan: plan, hacer: hacer, descartar: descartar, olvidar: olvidar, NO_CASA: NO_CASA, CLASES: CLASES, _normalizar: normalizar };
+})();
+window.EncargosDeClaude = EncargosDeClaude;
+
+;
+/* ---- js/encargos-claude-vista.js ---- */
+/* ============================================================
+   encargos-claude-vista.js — la ventana de un encargo de Claude y el bloque «Preparado por Claude» de Ajustes
+   (fila 901, docs/901-ENCARGOS-DE-CLAUDE.md; los datos y lo que hace cada clase, en js/encargos-claude.js).
+
+   La ventana es la de la guía propuesta (fila 899): arriba qué es y por qué (lo escribe Claude), en medio «Todo lo que cambia» (la misma pieza,
+   `GuiaPropuestaCambios.pintar`) y abajo «Hacerlo» y «Descartarlo», cada uno con su confirmación dentro de la misma ventana (solo hay un cuadro a la vez).
+   Una línea en rojo («Falta», «Ha cambiado») quiere decir que ya no casa con lo que hay: «Hacerlo» no deja.
+   `EncargosDeClaudeVista.abrir(encargo)` devuelve 'hecho', 'descartado' o null (se cerró sin decidir). Estilos: css/guia-sin-hitos.css.
+
+   El bloque de Ajustes (`#preparado-por-claude`, sobre la lista de tipos) sale solo si hay algo por decidir: una línea por cada guía propuesta
+   (se abre su ventana de siempre, js/guia-propuesta.js) y por cada encargo. No sale nada en Inicio.
+   ============================================================ */
+var EncargosDeClaudeVista = (function () {
+
+  var E = EncargosDeClaude;
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function $(id) { return document.getElementById(id); }
+
+  function abrir(e) {
+    return E.plan(e).then(function (p) { return abrirCon(e, p); });
+  }
+
+  function abrirCon(e, p) {
+    var decision = null, cuadro = document.querySelector('#capa .cuadro');
+    var esperar = U.preguntar('Encargo de Claude: ' + e.titulo,
+      '<div class="gsh-cab"><h3 class="gsh-cab-titulo">' + esc(e.titulo) + '</h3>' +
+        '<p class="nota gsh-cab-nota">' + (e.porque ? esc(e.porque) + ' ' : '') + 'Solo se hace lo que sale en la lista de abajo.</p>' +
+        '<div class="gsh-cab-herr"><button type="button" class="boton" id="ec-cerrar">Cerrar</button></div></div>' +
+      '<div class="gp-cambios"><h4 class="gp-cambios-titulo">Todo lo que cambia</h4><ul class="gp-extras" id="ec-extras"></ul></div>' +
+      '<div class="gp-pie" id="ec-pie"></div>',
+      'Cerrar', true);
+    if (cuadro) cuadro.classList.add('cuadro-gsh');
+
+    function cerrarCon(valor) { decision = valor; $('cuadro-aceptar').click(); }
+    function pintarPie(confirmar, error) {
+      var pie = $('ec-pie');
+      if (!pie) return;
+      if (!confirmar) {
+        pie.innerHTML = (error ? '<p class="gp-error">' + esc(error) + '</p>' : '') +
+          (p.faltas.length ? '<p class="gp-error">' + esc(E.NO_CASA) + '</p>' : '') +
+          '<div class="gp-botones"><button type="button" class="boton boton-principal" id="ec-hacer"' + (p.faltas.length ? ' disabled' : '') + '>Hacerlo</button>' +
+          '<button type="button" class="boton" id="ec-descartar">Descartarlo</button></div>';
+        $('ec-hacer').onclick = function () { if (!p.faltas.length) pintarPie('hacer'); };
+        $('ec-descartar').onclick = function () { pintarPie('descartar'); };
+        return;
+      }
+      var hacer = confirmar === 'hacer';
+      pie.innerHTML = '<p class="gp-pregunta">' + (hacer
+        ? '¿Hacer esto ahora? Se hace lo que sale en «Todo lo que cambia», y nada más.'
+        : '¿Descartar este encargo? No cambia nada y deja de salir.') + '</p>' +
+        '<div class="gp-botones"><button type="button" class="boton boton-principal" id="ec-si">' + (hacer ? 'Sí, hacerlo' : 'Sí, descartarlo') + '</button>' +
+        '<button type="button" class="boton" id="ec-no">No</button></div>';
+      $('ec-no').onclick = function () { pintarPie(null); };
+      $('ec-si').onclick = async function () {
+        $('ec-si').disabled = true; $('ec-no').disabled = true;
+        var r = hacer ? await E.hacer(e) : await E.descartar(e);
+        if (!r.ok) { pintarPie(null, r.texto); return; }
+        U.aviso(hacer ? 'Hecho: ' + e.titulo + '.' : 'Encargo descartado.', 'bueno');
+        cerrarCon(hacer ? 'hecho' : 'descartado');
+      };
+    }
+
+    $('ec-cerrar').onclick = function () { $('cuadro-cancelar').click(); };
+    GuiaPropuestaCambios.pintar(p.lineas, $('ec-extras'), function () { /* las líneas de un encargo no marcan tareas */ });
+    pintarPie(null);
+
+    return esperar.then(function () {
+      if (cuadro) cuadro.classList.remove('cuadro-gsh');
+      return decision;
+    });
+  }
+
+  /* ---------- el bloque de Ajustes ---------- */
+
+  async function pintarAjustes() {
+    var caja = $('preparado-por-claude');
+    if (!caja) return;
+    var guias = [], encargos = [];
+    try {
+      if (window.GuiaPropuesta) guias = await GuiaPropuesta.pendientes();
+      encargos = await E.pendientes();
+    } catch (x) { guias = []; encargos = []; }   /* sin esto, Ajustes sale como siempre */
+    if (!guias.length && !encargos.length) { caja.classList.add('oculto'); caja.innerHTML = ''; return; }
+    caja.classList.remove('oculto');
+    caja.innerHTML = '<h4 class="preparado-titulo">Preparado por Claude</h4>' +
+      '<p class="explica">Cambios que Claude ha dejado preparados. Ábrelos, mira todo lo que cambia y decide: no se hace nada sin que lo pulses.</p>' +
+      '<ul class="preparado-lista"></ul>';
+    var ul = caja.querySelector('ul');
+    function linea(texto, boton, alPulsar) {
+      var li = document.createElement('li');
+      li.className = 'preparado-linea';
+      li.innerHTML = '<span class="preparado-texto">' + esc(texto) + '</span> ';
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'boton'; b.textContent = boton;
+      b.onclick = alPulsar;
+      li.appendChild(b);
+      ul.appendChild(li);
+    }
+    function repintar() { if (App.pintarTiposAjustes) App.pintarTiposAjustes(); pintarAjustes(); }
+    guias.forEach(function (p) {
+      linea('Guía propuesta para ' + p.tipo, 'Verla', function () { GuiaPropuesta.abrir(p, repintar); });
+    });
+    encargos.forEach(function (e) {
+      linea(e.titulo, 'Verlo', async function () {
+        var r = await abrir(e);
+        if (r) { repintar(); if (App.pintarAjustes && r === 'hecho') App.pintarAjustes(); }
+      });
+    });
+  }
+
+  return { abrir: abrir, pintarAjustes: pintarAjustes };
+})();
+window.EncargosDeClaudeVista = EncargosDeClaudeVista;
 
 ;
 /* ---- js/guia-sin-hitos.js ---- */
