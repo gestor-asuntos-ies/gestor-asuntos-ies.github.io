@@ -20458,7 +20458,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 11:45';
+App.VERSION = '07-dic-2026 · 12:29';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20611,6 +20611,7 @@ App.VERSION = '07-dic-2026 · 11:45';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '902', fecha: '2026-12-07', texto: 'Al poner a la firma o registrar un PDF, si el texto ocupa el sitio donde Séneca pone el sello (arriba a la derecha en el registro de entrada, arriba a la izquierda en el de salida), la app hace el hueco sola y avisa. Ya no hace falta pulsar «Ajustar tamaño». El original queda en versiones previas.' },
   { id: '901', fecha: '2026-12-07', texto: 'En Ajustes, sobre la lista de tipos, sale «Preparado por Claude»: las guías y los cambios de ajustes que Claude te deja listos (unir dos tipos, cambiar lo que adjunta un correo, desactivar un tipo, corregir un dato de un asunto). Los abres, ves todo lo que cambia y pulsas «Hacerlo» o «Descartarlo».' },
   { id: '899', fecha: '2026-12-07', texto: 'La guía que te prepara Claude se puede revisar paso a paso antes de ponerla: cada tarea con papel enseña lo que hará la app (con qué plantilla de Word se genera y quién la firma, si se registra, a quién se envía y con qué correo), con «Ver el texto» y «Así le llega» para leer las plantillas, y debajo de la lista sale «Todo lo que cambia». Lo que falte sale en rojo y no deja ponerla.' },
   { id: '896', fecha: '2026-12-07', texto: 'En «Faltan datos», lo que eliges en una lista (por ejemplo «Tipo de ayuda») ya entra en el documento que estás generando: sale el párrafo que corresponde y no el aviso amarillo «[falta: …]». Sigue guardándose en el asunto.' },
@@ -46617,13 +46618,15 @@ var PrepararDocumento = (function () {
      Un píxel cuenta como "hay algo" si su luminosidad está por debajo
      de 200 (sobre 255); una banda está ocupada si más del 0,3% de sus
      píxeles cuentan. */
-  function bandaOcupada(datos, ancho, alto, y0, y1) {
+  function bandaOcupada(datos, ancho, alto, y0, y1, x0, x1) {
     y0 = Math.max(0, Math.round(y0));
     y1 = Math.min(alto, Math.round(y1));
-    if (y1 <= y0) return false;
+    x0 = Math.max(0, Math.round(x0 || 0));
+    x1 = Math.min(ancho, x1 == null ? ancho : Math.round(x1));   /* fila 902: solo una mitad de la hoja */
+    if (y1 <= y0 || x1 <= x0) return false;
     var total = 0, oscuros = 0;
     for (var y = y0; y < y1; y++) {
-      for (var x = 0; x < ancho; x++) {
+      for (var x = x0; x < x1; x++) {
         var i = (y * ancho + x) * 4;
         var lum = 0.299 * datos[i] + 0.587 * datos[i + 1] + 0.114 * datos[i + 2];
         total++;
@@ -46636,7 +46639,7 @@ var PrepararDocumento = (function () {
   /* true si las dos bandas están libres en TODAS las páginas, con los
      huecos que se piden. Se pinta en un lienzo aparte, sin engancharlo
      a la pantalla: solo hace falta para contar píxeles. */
-  async function todoLibre(pdfDoc, huecoArribaCm, huecoAbajoCm) {
+  async function todoLibre(pdfDoc, huecoArribaCm, huecoAbajoCm, mitades) {
     var lienzo = document.createElement('canvas');
     for (var n = 1; n <= pdfDoc.numPages; n++) {
       var pagina = await pdfDoc.getPage(n);
@@ -46644,7 +46647,13 @@ var PrepararDocumento = (function () {
       var datos = lienzo.getContext('2d').getImageData(0, 0, lienzo.width, lienzo.height).data;
       var pxArriba = huecoArribaCm * PdfMargenes.CM_EN_PT * escala;
       var pxAbajo = huecoAbajoCm * PdfMargenes.CM_EN_PT * escala;
-      if (bandaOcupada(datos, lienzo.width, lienzo.height, 0, pxArriba)) return false;
+      /* Fila 902: con `mitades` (['D'], ['I'] o las dos) solo se mira la esquina de arriba que pide el sello de registro. */
+      if (mitades) {
+        var mitad = lienzo.width / 2;
+        if (mitades.indexOf('D') !== -1 && bandaOcupada(datos, lienzo.width, lienzo.height, 0, pxArriba, mitad, lienzo.width)) return false;
+        if (mitades.indexOf('I') !== -1 && bandaOcupada(datos, lienzo.width, lienzo.height, 0, pxArriba, 0, mitad)) return false;
+      }
+      else if (bandaOcupada(datos, lienzo.width, lienzo.height, 0, pxArriba)) return false;
       if (bandaOcupada(datos, lienzo.width, lienzo.height, lienzo.height - pxAbajo, lienzo.height)) return false;
     }
     return true;
@@ -46837,9 +46846,143 @@ var PrepararDocumento = (function () {
     }
   }
 
-  return { abrir: abrir };
+  return { abrir: abrir, todoLibre: todoLibre, abrirConPdfJs: abrirConPdfJs };
 })();
 window.PrepararDocumento = PrepararDocumento;
+
+;
+/* ---- js/hueco-sello-solo.js ---- */
+/* ============================================================
+   hueco-sello-solo.js — el sitio del sello de registro, sin pulsar nada
+   (7-dic-2026, fila 902, docs/902-HUECO-PARA-EL-SELLO-SOLO.md).
+
+   La primera vez que el PDF de un papel va a una firma o a un registro (lo que ocurra antes), la app mira si hay algo
+   en el sitio donde Séneca pone el sello y, si lo hay, hace el hueco ella sola con la misma cuenta de «Ajustar tamaño»
+   (js/pdf-margenes.js). Después ya no lo vuelve a tocar (`selloMirado` en los datos del documento).
+
+     - El sitio: arriba a la derecha si toca registro de entrada, arriba a la izquierda si toca de salida; lo dice el
+       recorrido del tipo de documento (js/recorrido-tipo.js). Con los dos registros, los dos lados. Alto: la medida
+       «Hueco para el sello de registro» de Ajustes. Solo arriba: abajo no se hace nada solo.
+     - Hecho el hueco: aviso verde y el original sin tocar a las versiones previas (js/versiones-previas.js).
+     - Sitio libre: nada, ni aviso. PDF con firma electrónica y sitio ocupado: no se toca, aviso ámbar. Hueco que no
+       cabe: aviso ámbar. Nunca impide poner a la firma ni registrar: si algo falla, aviso ámbar y el paso sigue.
+     - Solo PDF, y nunca en solo consulta.
+   Lo llaman js/tarea-papel.js (poner a la firma), js/tarea-papel-pintar.js («Registrar» de la tarea),
+   js/ficha-documentos-fila.js y js/hitos-documento-menu.js («Registrar» del documento).
+   ============================================================ */
+var HuecoSelloSolo = (function () {
+
+  var AVISO_FIRMADO = 'El texto pisa el sitio del sello, pero el PDF lleva firma electrónica y no se puede cambiar.';
+  var AVISO_NO_CABE = 'El texto pisa el sitio del sello, pero el hueco que pide no cabe en esta hoja. Baja las medidas en Ajustes.';
+
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function esPdf(nombre) { return /\.pdf$/i.test(String(nombre || '')); }
+
+  /* Función pura. Los lados de arriba donde cae el sello según el recorrido: 'D' (derecha, registro de entrada) e 'I'
+     (izquierda, registro de salida). `alRegistrar`: la persona ha pulsado «Registrar»; si el recorrido no dice nada,
+     vale el sentido natural del papel (el que llega, entrada; el que sale, salida). */
+  function lados(rec, alRegistrar) {
+    rec = rec || {};
+    var salida = [];
+    if (rec.entra !== false) {
+      if (rec.registro) salida.push('D');
+      if (rec.devuelve && rec.registroSalida) salida.push('I');
+    }
+    else if (rec.registro) salida.push('I');
+    if (!salida.length && alRegistrar) salida.push(rec.entra !== false ? 'D' : 'I');
+    return salida;
+  }
+
+  function fichaDe(a) {
+    var r = window.App && App.E && App.E.registro;
+    return (r && r.asuntos && a && r.asuntos[a.nombre]) || (a && a.ficha) || null;
+  }
+
+  async function leerBytes(a, nombre) {
+    try {
+      var h = await a.handle.getFileHandle(nombre);
+      return new Uint8Array(await (await h.getFile()).arrayBuffer());
+    } catch (e) { return null; }   /* no está o no se puede abrir: no hay nada que mirar */
+  }
+
+  /* El original sin tocar a las versiones previas, con otro nombre para no pisar el que se queda. */
+  async function guardarOriginal(a, nombre, bytes) {
+    var base = nombre.replace(/(\.[A-Za-z0-9]+)$/, ' SIN HUECO$1'), copia = base, n = 1;
+    while (await Carpetas.existeFichero(a.handle, copia)) { n++; copia = base.replace(/(\.[A-Za-z0-9]+)$/, ' (' + n + ')$1'); }
+    await Carpetas.escribirBytes(a.handle, copia, bytes, 'application/pdf');
+    await VersionesPrevias.mover(a.handle, copia);
+  }
+
+  async function apuntarMirado(a, numero) {
+    if (!numero || !window.DocumentosDatos) return;
+    try { await DocumentosDatos.anotar(a.nombre, numero, { selloMirado: true }); }
+    catch (e) { if (U.accesorio) U.accesorio('No he podido apuntar que ya miré el sitio del sello', e); }
+  }
+
+  /* Mira el PDF `nombre` del asunto `a` (documento `numero`, con el recorrido `rec`) y, si hace falta, le hace hueco.
+     Devuelve 'hecho' | 'libre' | 'firmado' | 'no-cabe' | 'nada'. Nunca lanza: nada de esto frena el paso. */
+  async function revisar(a, nombre, numero, rec, alRegistrar) {
+    try {
+      if (soloLectura() || !a || !a.handle || !esPdf(nombre) || !window.PdfMargenes || !window.PrepararDocumento) return 'nada';
+      var datos = window.DocumentosDatos ? DocumentosDatos.de(fichaDe(a), numero) : null;
+      if (datos && datos.selloMirado) return 'nada';
+      var sitio = lados(rec, alRegistrar);
+      if (!sitio.length) return 'nada';
+      var bytes = await leerBytes(a, nombre);
+      if (!bytes) return 'nada';
+      var medidas = await App.margenesPdfLeer();
+      var libre;
+      try { libre = await PrepararDocumento.todoLibre(await PrepararDocumento.abrirConPdfJs(bytes), medidas.arribaCm, 0, sitio); }
+      catch (e) { U.aviso('No he podido mirar si el sello tiene sitio: ' + U.mensajeDeError(e), 'ambar'); return 'nada'; }
+      if (libre) { await apuntarMirado(a, numero); return 'libre'; }
+      if (PdfMargenes.pareceFirmado(bytes)) { U.aviso(AVISO_FIRMADO, 'ambar'); await apuntarMirado(a, numero); return 'firmado'; }
+      var nuevo;
+      try { nuevo = await PdfMargenes.conHueco(bytes, medidas.arribaCm, 0); }
+      catch (e2) {
+        U.aviso(e2 && e2.name === 'HuecoNoCabe' ? AVISO_NO_CABE : 'No he podido hacer el hueco para el sello: ' + U.mensajeDeError(e2), 'ambar');
+        await apuntarMirado(a, numero);
+        return 'no-cabe';
+      }
+      await guardarOriginal(a, nombre, bytes);
+      await Carpetas.escribirBytes(a.handle, nombre, nuevo, 'application/pdf');
+      await apuntarMirado(a, numero);
+      U.aviso('He hecho hueco para el sello.', 'bueno');
+      return 'hecho';
+    } catch (e3) {
+      U.aviso('No he podido hacer el hueco para el sello: ' + U.mensajeDeError(e3), 'ambar');
+      return 'nada';
+    }
+  }
+
+  /* El nombre del PDF de un documento (por su número) en la carpeta del asunto, o ''. */
+  async function pdfDe(a, numero) {
+    try {
+      var ficheros = await Carpetas.ficheros(a.handle);
+      var suyo = ficheros.filter(function (f) { return numero && f.nombre.indexOf(numero) !== -1 && esPdf(f.nombre); })[0];
+      return suyo ? suyo.nombre : '';
+    } catch (e) { return ''; }
+  }
+
+  /* De una tarea de papel (poner a la firma o registrar): `rec` es el recorrido de la tarea. */
+  async function deTarea(a, g, rec, alRegistrar) {
+    var numero = g && g.papelDoc && g.papelDoc.numero;
+    if (!numero || !a || !a.handle) return 'nada';
+    var nombre = await pdfDe(a, numero);
+    return nombre ? revisar(a, nombre, numero, rec, alRegistrar) : 'nada';
+  }
+
+  /* De «Registrar» en un documento (la ficha y la mesa del hito): el recorrido sale del tipo del documento. */
+  async function alRegistrar(a, nombre) {
+    if (!a || !esPdf(nombre) || !window.Numeros || !window.RecorridoTipo) return 'nada';
+    var numero = Numeros.delNombreDeDocumento(nombre);
+    var datos = window.DocumentosDatos ? DocumentosDatos.de(fichaDe(a), numero) : null;
+    if (!numero || !datos || !datos.tipo) return 'nada';
+    return revisar(a, nombre, numero, RecorridoTipo.de(datos.tipo), true);
+  }
+
+  return { lados: lados, revisar: revisar, deTarea: deTarea, alRegistrar: alRegistrar };
+})();
+window.HuecoSelloSolo = HuecoSelloSolo;
 
 ;
 /* ---- js/pdf-separar-unir.js ---- */
@@ -52583,6 +52726,7 @@ var FichaDocumentosFila = (function () {
 
       var reg = entrada('Registrar', 'ficha-documento-registrar', 'Dar registro de entrada o salida a este documento', async function () {
         reg.disabled = true;
+        if (window.HuecoSelloSolo) await HuecoSelloSolo.alRegistrar(a, f.nombre);   /* fila 902 */
         await Registro.abrirCuadro(a, f.nombre, function () { I.pintar(a); });
         reg.disabled = false;
       });
@@ -84727,6 +84871,7 @@ window.HitosDocumentoMenu = (function () {
   }
 
   async function accionRegistrar(a, hito, nombre) {
+    if (window.HuecoSelloSolo) await HuecoSelloSolo.alRegistrar(a, nombre);   /* fila 902 */
     var antesNombres = await ficherosDeLaCarpeta(a);
     await Registro.abrirCuadro(a, nombre, function () {
       trasElCambio(a, hito, antesNombres);
@@ -137394,7 +137539,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -140155,6 +140300,7 @@ var TareaPapel = (function () {
   /* «Poner a la firma»: la tarea queda esperando a quien firma, con el día propuesto. */
   async function ponerAFirma(a, h, g, elegido) {
     var nombre = elegido ? nombreDeFirma(elegido) : quienFirma(g), dia = diaPropuesto();
+    if (window.HuecoSelloSolo) await HuecoSelloSolo.deTarea(a, g, recorridoDe(g), false);   /* fila 902: el sitio del sello, antes de que vaya a la firma */
     await editar(a, h, function (hito) {
       if (elegido) papelDocDe(hito, g.id).firmaElegida = String(elegido);   /* fila 803: quién firma, elegido al ponerla a la firma */
       hito.guionHecho = hito.guionHecho || {};
@@ -140278,7 +140424,7 @@ var TareaPapel = (function () {
     } finally { enMarcha = false; }
   }
 
-  return { estado: estado, botonDe: botonDe, hayRegistro: hayRegistro, pideSelloDe: pideSelloDe, viaEsCorreo: viaEsCorreo, fichaDe: fichaDe, firmasDePlantilla: firmasDePlantilla, firmasNecesarias: firmasNecesarias, anadir: anadir, asignar: asignar,
+  return { estado: estado, botonDe: botonDe, hayRegistro: hayRegistro, pideSelloDe: pideSelloDe, viaEsCorreo: viaEsCorreo, fichaDe: fichaDe, firmasDePlantilla: firmasDePlantilla, recorridoDe: recorridoDe, firmasNecesarias: firmasNecesarias, anadir: anadir, asignar: asignar,
            quitarDocumento: quitarDocumento, ponerAFirma: ponerAFirma, pedirSello: pedirSello, diaPropuesto: diaPropuesto, quienFirma: quienFirma, nombreDeFirma: nombreDeFirma, opcionesDeFirma: opcionesDeFirma, firmasNecesarias: firmasNecesarias, marcarAMano: marcarAMano, sincronizar: sincronizar, documentosDeTipo: documentosDeTipo };
 })();
 window.TareaPapel = TareaPapel;
@@ -140391,6 +140537,7 @@ var TareaPapelPintar = (function () {
       nombre = (pdf || suyos[0] || {}).nombre || '';
     } catch (e) { nombre = ''; }
     if (!nombre) { U.aviso('No encuentro el documento en la carpeta del asunto.', 'ambar'); return; }
+    if (window.HuecoSelloSolo) await HuecoSelloSolo.deTarea(a, g, TareaPapel.recorridoDe(g), true);   /* fila 902: el sitio del sello, antes de copiar la ruta */
     var copiar = RutaCarpetas.botonDocumento(a, RutaCarpetas.modoDe(a), { nombre: nombre });
     copiar.click();   /* la misma ruta que «Ruta» (pide la carpeta si falta) y la copia de seguridad del PDF */
     guardar(boton, 'apuntar que falta el sellado', function () { return TareaPapel.pedirSello(a, h, g); });
