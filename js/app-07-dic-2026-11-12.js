@@ -20458,7 +20458,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 09:46';
+App.VERSION = '07-dic-2026 · 11:12';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20611,6 +20611,7 @@ App.VERSION = '07-dic-2026 · 09:46';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '899', fecha: '2026-12-07', texto: 'La guía que te prepara Claude se puede revisar paso a paso antes de ponerla: cada tarea con papel enseña lo que hará la app (con qué plantilla de Word se genera y quién la firma, si se registra, a quién se envía y con qué correo), con «Ver el texto» y «Así le llega» para leer las plantillas, y debajo de la lista sale «Todo lo que cambia». Lo que falte sale en rojo y no deja ponerla.' },
   { id: '896', fecha: '2026-12-07', texto: 'En «Faltan datos», lo que eliges en una lista (por ejemplo «Tipo de ayuda») ya entra en el documento que estás generando: sale el párrafo que corresponde y no el aviso amarillo «[falta: …]». Sigue guardándose en el asunto.' },
   { id: '895', fecha: '2026-12-07', texto: 'Los documentos de anulación de matrícula (la solicitud, la petición de motivos de la ausencia y la resolución de oficio) ya no repiten «de Bachillerato» detrás del curso: dicen «en 1º de Bachillerato», una sola vez. Las copias que el centro tenga sin retocar se ponen al día solas; una copia retocada se queda como está.' },
   { id: '814', fecha: '2026-12-07', texto: 'Al entrar, el nombre se elige de la lista: ya no hay «Otro…» ni casilla para escribirlo, así que nadie queda apuntado como «francisco» o «Francisco M.». Si una misma persona quedó con dos nombres, en Ajustes › El centro › «Quién usa la aplicación» el «⋮» de cada nombre tiene «Es la misma persona que…» para unirlos (el repetido deja de salir y la app lo reconoce en sus encargos, notas privadas del tablón, «Entendido» y columnas de Inicio) y «Separar» para deshacerlo. Una persona nueva la da de alta Administración con «+ Añadir persona».' },
@@ -123045,6 +123046,21 @@ var PaqueteDeTipoCalculo = (function () {
     return r;
   }
 
+  /* Fila 899: cambiar a qué tipo de documento adjunta una plantilla de correo del tipo (el campo `adjuntar`).
+     `correos`: las del centro (`{ nombre, tipo, adjuntar }`); `cambios`: [{ nombre, de, a }]. Solo las del tipo de asunto dado y solo si lo
+     que adjunta hoy es `de` (si ya es `a`, nada; si es otra cosa, lo cambió alguien y no se toca). Devuelve { mover: [{ plantilla, a }], hecho, saltado }. */
+  function adjuntarDeCorreos(correos, tipoAsunto, cambios) {
+    var r = { mover: [], hecho: [], saltado: [] };
+    (cambios || []).forEach(function (c) {
+      var p = (correos || []).filter(function (x) { return x.nombre === c.nombre && n(x.tipo) === n(tipoAsunto); })[0];
+      if (!p) { r.saltado.push('Correo «' + c.nombre + '»: no está'); return; }
+      if (n(p.adjuntar) === n(c.a)) { r.saltado.push('Correo «' + c.nombre + '»: ya adjunta «' + c.a + '»'); return; }
+      if (n(p.adjuntar) !== n(c.de)) { r.saltado.push('Correo «' + c.nombre + '»: lo que adjunta lo ha cambiado alguien, no se toca'); return; }
+      r.mover.push({ plantilla: p, a: c.a }); r.hecho.push('Correo «' + c.nombre + '» pasa a adjuntar «' + c.a + '»');
+    });
+    return r;
+  }
+
   /* Fila 809: la huella de unos bytes (largo y suma FNV-1a), la misma que usa la pasada del aula de convivencia (fila 836). */
   function huella(buffer) {
     var v = new Uint8Array(buffer), h = 0x811c9dc5;
@@ -123110,7 +123126,7 @@ var PaqueteDeTipoCalculo = (function () {
     return r;
   }
 
-  return { huella: huella, alDiaDePlantilla: alDiaDePlantilla, guia: guia, listaNueva: listaNueva, tipoDocumentoDePlantillas: tipoDocumentoDePlantillas, campos: campos, tiposDeDocumento: tiposDeDocumento, marcas: marcas, listaDe: listaDe };
+  return { huella: huella, alDiaDePlantilla: alDiaDePlantilla, guia: guia, listaNueva: listaNueva, tipoDocumentoDePlantillas: tipoDocumentoDePlantillas, adjuntarDeCorreos: adjuntarDeCorreos, campos: campos, tiposDeDocumento: tiposDeDocumento, marcas: marcas, listaDe: listaDe };
 })();
 window.PaqueteDeTipoCalculo = PaqueteDeTipoCalculo;
 
@@ -123219,6 +123235,15 @@ var PaqueteDeTipo = (function () {
         return a;
       });
       if (cambio) { r.hecho.push.apply(r.hecho, cambio.hecho); r.saltado.push.apply(r.saltado, cambio.saltado); }
+    }
+    if ((p.adjuntar || []).length) {   /* fila 899: a qué tipo de documento adjunta un correo del tipo */
+      var cambioCorreo = null;
+      await Plantillas.guardar(App.E.gestor, function (a) {
+        cambioCorreo = C.adjuntarDeCorreos(a.lista || [], tipo.tipo, p.adjuntar);
+        cambioCorreo.mover.forEach(function (m) { m.plantilla.adjuntar = m.a; });
+        return a;
+      });
+      if (cambioCorreo) { r.hecho.push.apply(r.hecho, cambioCorreo.hecho); r.saltado.push.apply(r.saltado, cambioCorreo.saltado); }
     }
     if ((p.alDia || []).length) await ponerAlDiaPlantillas(p.alDia, tipo, r);   /* fila 809 */
     if ((p.pasan || []).length) {
@@ -141582,20 +141607,10 @@ var GuiaPropuesta = (function () {
     return lista(c.propios).some(function (x) { return n(x.nombre) === n(nombre); });
   }
 
-  /* Lo que la propuesta añade además de las tareas, una frase cada cosa. */
-  function aniade(p) {
-    var r = [];
-    lista(p.campos).forEach(function (c) {
-      if (c && c.nombre && !datoExiste(c.nombre)) r.push('Dato nuevo: ' + c.nombre + (lista(c.valores).length ? ' (' + c.valores.join(', ') + ')' : ''));
-    });
-    var docs = (App.E && App.E.tiposDocumento) || [];
-    tiposDocumentoDe(p).forEach(function (d) {
-      if (!docs.some(function (x) { return n(x) === n(d.nombre); })) r.push('Tipo de documento nuevo: ' + d.nombre);
-    });
-    tiposDocumentoDe(p).forEach(function (d) {
-      if (d.recorrido && window.RecorridoTipo && !RecorridoTipo.tiene(d.nombre)) r.push('Recorrido nuevo: ' + d.nombre);
-    });
-    return r;
+  /* Todo lo que hará «Ponerla» además de escribir las tareas, una frase cada cosa (fila 899: la lista completa está en
+     js/guia-propuesta-cambios.js; `ctx` es el de `GuiaPropuestaPasos.contexto`, sin él no salen las plantillas). */
+  function aniade(p, ctx) {
+    return GuiaPropuestaCambios.de(p, ctx || null).map(function (l) { return l.texto; });
   }
 
   /* La guía que el tipo tiene ahora, en dos palabras: «2 tareas» (una lista de tareas) o «3 hitos» (una guía con hitos); '' si no tiene. */
@@ -141643,8 +141658,10 @@ var GuiaPropuesta = (function () {
   /* La propuesta como paquete de la fila 871. El `id` del paquete da el nombre de su marca en `_GESTOR`: solo letras, cifras y guiones. */
   function aPaquete(p) {
     var id = 'guia-' + n(p.id).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    return { version: 1, id: id, tipo: p.tipo, marcas: { sinHitos: true }, campos: lista(p.campos), valores: lista(p.valores),
+    var paquete = { version: 1, id: id, tipo: p.tipo, marcas: { sinHitos: true }, campos: lista(p.campos), valores: lista(p.valores),
       tiposDocumento: tiposDocumentoDe(p), lista: tareasDe(p), sustituirLista: true };
+    if (p.plantillas && typeof p.plantillas === 'object') paquete.plantillas = p.plantillas;   /* fila 899: `indice`, `tipoDocumento` y `adjuntar` */
+    return paquete;
   }
 
   /* «Ponerla». Devuelve { ok: true, resumen } o { ok: false, texto } (el texto, en llano, para un aviso rojo). */
@@ -141652,6 +141669,7 @@ var GuiaPropuesta = (function () {
     if (window.SoloConsulta && SoloConsulta.activo()) return { ok: false, texto: SoloConsulta.textoError ? SoloConsulta.textoError() : 'Solo consulta: no se ha guardado nada.' };
     if (!tipoDelCentro(p.tipo)) return { ok: false, texto: 'El centro no tiene el tipo «' + p.tipo + '». Díselo a Claude.' };
     if (datosQueFaltan(p).length) return { ok: false, texto: 'Esta propuesta tiene un fallo: díselo a Claude.' };
+    if (GuiaPropuestaPasos.faltasDe(p, await GuiaPropuestaPasos.contexto(p)).length) return { ok: false, texto: 'Esta propuesta tiene un fallo: díselo a Claude.' };   /* fila 899: «Falta» en algún paso */
     if (window.ColaGuardado && ColaGuardado.hayGuardado()) return { ok: false, texto: 'Hay un guardado en marcha: espera un momento y vuelve a intentarlo.' };
     try {
       var antes = (window.GuiasDelCentro && GuiasDelCentro.pasosDe(p.tipo)) || [];
@@ -141729,6 +141747,348 @@ var GuiaPropuesta = (function () {
 window.GuiaPropuesta = GuiaPropuesta;
 
 ;
+/* ---- js/guia-propuesta-pasos.js ---- */
+/* ============================================================
+   guia-propuesta-pasos.js — los pasos que hará la app con cada tarea de una guía propuesta por Claude
+   (fila 899, docs/899-REVISAR-LA-GUIA-PASO-A-PASO.md; parte del tema 889).
+
+   La ventana de la propuesta (js/guia-propuesta-vista.js) enseña, para cada tarea con papel, sus pasos uno debajo de otro y en el
+   orden en que pasarán: generar (con qué plantilla de Word y quién la firma), poner a la firma, registrar y enviar (a quién, por dónde
+   y con qué plantilla de correo). Cada paso lleva su marca: «Ya está en el centro», «Lo pone esta propuesta», «Cambia» o, en rojo,
+   «Falta». Aquí solo se calcula y se pinta; no se escribe nada en el centro.
+
+   - `contexto(p)`: lee lo que el centro ya tiene (plantillas de Word y de correo del tipo, cargos) y la biblioteca (`plantillas/indice.json`
+     si la propuesta trae `plantillas.indice`) y calcula las plantillas del tipo COMO QUEDARÍAN al ponerla.
+   - `calcular(p, entrada)`: la parte pura de `contexto` (las pruebas la llaman con datos escritos a mano).
+   - `pasosDe(p, tarea, ctx)`: los pasos de una tarea; `faltasDe(p, ctx)`: lo que falta (con algo, «Ponerla» no deja);
+     `html(pasos, registro)`: los pasos pintados, con sus botones («Ver el texto» y «Así le llega»; los que se pintan se apuntan en `registro`).
+   ============================================================ */
+var GuiaPropuestaPasos = (function () {
+
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function lista(v) { return Array.isArray(v) ? v : []; }
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function tipoDelCentro(nombre) { return ((window.App && App.E && App.E.tipos) || []).filter(function (t) { return t.tipo === nombre; })[0] || null; }
+
+  var MARCAS = {
+    ya: { c: 'ya', t: 'Ya está en el centro' },
+    pone: { c: 'pone', t: 'Lo pone esta propuesta' },
+    cambia: { c: 'cambia', t: 'Cambia' }
+  };
+
+  /* ---------- lo que hay y lo que quedaría ---------- */
+
+  function docDe(x, origen, marca) {
+    return { origen: origen, marca: marca, nombre: x.nombre || '', tipoDocumento: x.tipoDocumento || '', firmante: x.firmante || '', vistoBueno: x.vistoBueno || '', fichero: x.fichero || '' };
+  }
+  function correoDe(x, origen, marca) {
+    return { origen: origen, marca: marca, nombre: x.nombre || '', adjuntar: x.adjuntar || '', para: lista(x.para).slice(), copia: lista(x.copia).slice(), oculta: lista(x.oculta).slice(),
+      asunto: x.asunto || '', saludo: x.saludo || '', texto: x.texto != null ? x.texto : (x.cuerpo || ''), html: x.html || '', firma: x.firma || '' };
+  }
+
+  /* Las plantillas de Word y de correo del tipo como quedarían al ponerla la propuesta.
+     `e`: { datos (lo de Plantillas.cargar), indice (plantillas/indice.json), categoria, cargos: { id: nombre }, muestra }.
+     Cada una lleva `marca`: 'ya' (ya está), 'pone' (la da de alta la propuesta) o 'cambia' (con `de` el valor de antes). */
+  function calcular(p, e) {
+    var pl = p.plantillas || {}, docs = [], correos = [];
+    if (e.datos) {
+      Plantillas.documentosDeTipo(e.datos, e.categoria, p.tipo).forEach(function (d) { docs.push(docDe(d, 'centro', 'ya')); });
+      Plantillas.deTipo(e.datos, e.categoria, p.tipo).forEach(function (c) { correos.push(correoDe(c, 'centro', 'ya')); });
+    }
+    if (pl.indice) {
+      lista(e.indice).forEach(function (x) {
+        if (!x || x.tipo !== pl.indice) return;
+        if (x.clase === 'documento') { if (!docs.some(function (d) { return n(d.nombre) === n(x.nombre); })) docs.push(docDe(x, 'propuesta', 'pone')); }
+        else if (!correos.some(function (c) { return n(c.nombre) === n(x.nombre); })) correos.push(correoDe(x, 'propuesta', 'pone'));
+      });
+    }
+    lista(pl.tipoDocumento).forEach(function (c) {
+      var d = docs.filter(function (x) { return n(x.nombre) === n(c.nombre); })[0];
+      if (!d || n(d.tipoDocumento) === n(c.a)) return;
+      if (n(d.tipoDocumento) !== n(c.de)) { d.nota = 'Su tipo de documento lo ha cambiado alguien: no se toca'; return; }
+      d.de = d.tipoDocumento; d.tipoDocumento = c.a; if (d.marca === 'ya') d.marca = 'cambia';
+    });
+    lista(pl.adjuntar).forEach(function (c) {
+      var x = correos.filter(function (y) { return n(y.nombre) === n(c.nombre); })[0];
+      if (!x || n(x.adjuntar) === n(c.a)) return;
+      if (n(x.adjuntar) !== n(c.de)) { x.nota = 'Lo que adjunta lo ha cambiado alguien: no se toca'; return; }
+      x.de = x.adjuntar; x.adjuntar = c.a; if (x.marca === 'ya') x.marca = 'cambia';
+    });
+    return { documentos: docs, correos: correos, cargos: e.cargos || {}, categoria: e.categoria || '', muestra: e.muestra || {} };
+  }
+
+  async function contexto(p) {
+    var tipo = tipoDelCentro(p.tipo), categoria = (tipo && tipo.categoria) || '', datos = null, indice = [], cargos = {}, muestra = {};
+    try { datos = await Plantillas.cargar(App.E.gestor); } catch (e) { datos = null; }
+    if (p.plantillas && p.plantillas.indice) { try { indice = await App.leerFicheroDeLaApp('plantillas/indice.json', 'json'); } catch (e) { indice = []; } }
+    try { Cargos.ordenados(await Cargos.leer()).forEach(function (c) { cargos[c.id] = c.nombre; }); } catch (e) { cargos = {}; }
+    try { muestra = window.PlantillaCorreoPantalla ? PlantillaCorreoPantalla.muestra(categoria, p.tipo) : {}; } catch (e) { muestra = {}; }
+    return calcular(p, { datos: datos, indice: indice, categoria: categoria, cargos: cargos, muestra: muestra });
+  }
+
+  /* ---------- los pasos de una tarea ---------- */
+
+  /* El recorrido del tipo de documento: el del centro, o el que trae la propuesta si el centro aún no lo tiene. */
+  function recorridoDe(p, papel) {
+    if (window.RecorridoTipo && RecorridoTipo.tiene(papel)) return { r: RecorridoTipo.de(papel), origen: 'ya' };
+    var d = GuiaPropuesta.tiposDocumentoDe(p).filter(function (x) { return n(x.nombre) === n(papel) && x.recorrido; })[0];
+    return d ? { r: RecorridoTipo.limpiar(d.recorrido), origen: 'pone' } : { r: null, origen: '' };
+  }
+
+  function cargo(ctx, id) { return id ? (ctx.cargos[id] || id) : ''; }
+
+  function firmaDe(ctx, d) {
+    return 'Firma ' + cargo(ctx, d.firmante) + (d.vistoBueno ? ', con visto bueno de ' + cargo(ctx, d.vistoBueno) : '');
+  }
+
+  /* Los pasos de la tarea `g`: [{ k, titulo, texto?, lineas?, marca?, items?, falta?, nota? }]. Sin papel, ninguno. */
+  function pasosDe(p, g, ctx) {
+    if (!g || g.rotulo || !g.papel) return [];
+    var rr = recorridoDe(p, g.papel), pasos = [];
+    if (!rr.r) return [{ k: 'sin', titulo: 'Este tipo de documento todavía no tiene recorrido', texto: 'Se pone en Ajustes › El centro › Tipos de documento › «Recorrido».' }];
+    var r = rr.r, marcaRec = MARCAS[rr.origen] || null;
+    var docs = ctx.documentos.filter(function (d) { return n(d.tipoDocumento) === n(g.papel); });
+    var correos = ctx.correos.filter(function (c) { return n(c.adjuntar) === n(g.papel); });
+
+    if (r.entra) {
+      pasos.push({ k: 'llega', titulo: 'Llega', texto: 'Este documento nos llega.', marca: marcaRec });
+      if (r.registro) pasos.push({ k: 'registro', titulo: 'Registrar de entrada', marca: marcaRec });
+    } else {
+      pasos.push({ k: 'generar', titulo: 'Generar el documento', items: docs.map(function (d) { return { tipo: 'word', pl: d }; }),
+        nota: docs.length > 1 ? 'Al generar elegirás entre ' + docs.length + ' plantillas.' : '',
+        falta: docs.length ? '' : 'Falta: ninguna plantilla de Word de este tipo genera ese documento (' + g.papel + ').' });
+    }
+    var conFirma = !r.entra || r.devuelve;
+    if (conFirma) {
+      var firmantes = docs.filter(function (d) { return d.firmante; });
+      if (firmantes.length) pasos.push({ k: 'firma', titulo: 'Poner a la firma', lineas: firmantes.map(function (d) { return (firmantes.length > 1 ? '«' + d.nombre + '»: ' : '') + firmaDe(ctx, d); }), marca: firmantes.length === 1 ? MARCAS[firmantes[0].marca === 'cambia' ? 'ya' : firmantes[0].marca] : marcaRec });
+      else if (r.firma !== 'Nadie') pasos.push({ k: 'firma', titulo: 'Poner a la firma', texto: 'Firma: ' + r.firma, marca: marcaRec });
+    }
+    if (conFirma && (r.devuelve ? r.registroSalida : r.registro)) pasos.push({ k: 'registro', titulo: 'Registrar de salida', marca: marcaRec });
+    if (conFirma && r.envia) {
+      var porCorreo = window.TareaPapel && TareaPapel.viaEsCorreo(r.via);
+      var quien = window.PapelEnviado ? PapelEnviado.quienTexto(r.aquien) : r.aquien, via = window.PapelEnviado ? PapelEnviado.viaTexto(r.via) : 'por ' + r.via;
+      pasos.push({ k: 'enviar', titulo: 'Enviar', texto: 'A ' + quien + ' ' + via + '.', marca: marcaRec,
+        items: porCorreo ? correos.map(function (c) { return { tipo: 'correo', pl: c }; }) : [],
+        falta: porCorreo && !correos.length ? 'Falta: ninguna plantilla de correo de este tipo adjunta ' + g.papel + '.' : '' });
+    }
+    return pasos;
+  }
+
+  /* Lo que falta en toda la propuesta, sin repetir: [frase]. Con alguna, «Ponerla» no deja. */
+  function faltasDe(p, ctx) {
+    var r = [];
+    GuiaPropuesta.tareasDe(p).forEach(function (g) {
+      pasosDe(p, g, ctx).forEach(function (s) { if (s.falta && r.indexOf(s.falta) === -1) r.push(s.falta); });
+    });
+    return r;
+  }
+
+  /* ---------- pintarlos ---------- */
+
+  function marcaHTML(m, detalle) {
+    return m ? '<span class="gp-m gp-m-' + m.c + '">' + esc(m.t) + (detalle ? ' · ' + esc(detalle) : '') + '</span>' : '';
+  }
+
+  function nombresDe(ids) {
+    return lista(ids).map(function (id) { return window.PlantillaPapeles ? PlantillaPapeles.nombreDe(id) : id; }).join(', ');
+  }
+
+  function itemWordHTML(d, i, ctx) {
+    var firma = d.firmante ? firmaDe(ctx, d) : 'Sin firmante en la plantilla';
+    return '<div class="gp-item" data-tipo="word"><div class="gp-item-cab"><b>' + esc(d.nombre) + '</b> ' +
+      marcaHTML(MARCAS[d.marca], d.de ? 'antes «' + d.de + '», ahora «' + d.tipoDocumento + '»' : '') + '</div>' +
+      '<div class="gp-paso-texto">' + esc(firma) + '</div>' + (d.nota ? '<div class="gp-paso-texto suave">' + esc(d.nota) + '</div>' : '') +
+      '<button type="button" class="boton gp-ver-texto" data-item="' + i + '">Ver el texto</button></div>';
+  }
+
+  function itemCorreoHTML(c, i, ctx) {
+    var l = [['Para', c.para], ['Copia', c.copia], ['Copia oculta', c.oculta]].filter(function (x) { return x[1].length; })
+      .map(function (x) { return '<div class="gp-paso-texto">' + x[0] + ': ' + esc(nombresDe(x[1])) + '</div>'; }).join('');
+    var asunto = '';
+    try { asunto = AsuntoExtracto.asiSale(c.asunto || AsuntoExtracto.modeloGeneralDeAsunto(Plantillas.enMemoria()), { unaLinea: true, valores: ctx.muestra }); } catch (e) { asunto = ''; }
+    return '<div class="gp-item" data-tipo="correo"><div class="gp-item-cab"><b>' + esc(c.nombre) + '</b> ' +
+      marcaHTML(MARCAS[c.marca], c.de ? 'antes adjuntaba «' + c.de + '», ahora «' + c.adjuntar + '»' : '') + '</div>' +
+      (l || '<div class="gp-paso-texto suave">Sin destinatarios en la plantilla</div>') +
+      '<div class="gp-paso-texto">Asunto: ' + (asunto ? esc(asunto) : '<span class="suave">el de siempre del centro</span>') + '</div>' +
+      (c.nota ? '<div class="gp-paso-texto suave">' + esc(c.nota) + '</div>' : '') +
+      '<button type="button" class="boton gp-ver-texto" data-item="' + i + '">Así le llega</button></div>';
+  }
+
+  /* Los pasos pintados. Cada plantilla con botón se apunta en `registro` (el botón lleva su número en `data-item`). */
+  function html(pasos, registro, ctx) {
+    return pasos.map(function (s, k) {
+      var h = '<div class="gp-paso" data-paso="' + s.k + '"><div class="gp-paso-cab"><span class="gp-paso-n">' + (k + 1) + '</span><b>' + esc(s.titulo) + '</b> ' + marcaHTML(s.marca) + '</div>';
+      if (s.texto) h += '<div class="gp-paso-texto">' + esc(s.texto) + '</div>';
+      (s.lineas || []).forEach(function (l) { h += '<div class="gp-paso-texto">' + esc(l) + '</div>'; });
+      if (s.nota) h += '<div class="gp-paso-texto suave">' + esc(s.nota) + '</div>';
+      (s.items || []).forEach(function (it) {
+        registro.push(it);
+        h += it.tipo === 'word' ? itemWordHTML(it.pl, registro.length - 1, ctx) : itemCorreoHTML(it.pl, registro.length - 1, ctx);
+      });
+      if (s.falta) h += '<div class="gp-falta gp-falta-paso">' + esc(s.falta) + '</div>';
+      return h + '</div>';
+    }).join('');
+  }
+
+  return { calcular: calcular, contexto: contexto, recorridoDe: recorridoDe, pasosDe: pasosDe, faltasDe: faltasDe, html: html, MARCAS: MARCAS };
+})();
+window.GuiaPropuestaPasos = GuiaPropuestaPasos;
+
+;
+/* ---- js/guia-propuesta-cambios.js ---- */
+/* ============================================================
+   guia-propuesta-cambios.js — «Todo lo que cambia»: la lista completa de lo que hará «Ponerla» una guía propuesta por Claude
+   (fila 899, docs/899-REVISAR-LA-GUIA-PASO-A-PASO.md). Una línea por cada cosa, y nada más se hace: si no está en la lista, no se escribe.
+   La usan la ventana de la propuesta (js/guia-propuesta-vista.js) y, en la fila 901, la de los encargos (la misma pieza: `pintar`).
+
+   - `de(p, ctx, extra)`: [{ texto, papeles: [tipos de documento], campos: [datos] }]. `ctx` es el de `GuiaPropuestaPasos.contexto`
+     (las plantillas del tipo como quedarían); `extra`: { antes: «2 tareas», tipo: el objeto del tipo }.
+     `papeles` y `campos` dicen qué tareas de la lista usan esa línea (al pulsarla se marcan).
+   - `pintar(lineas, caja, alElegir)`: pinta las líneas en `caja` (un `ul`); pulsar una avisa con `alElegir(linea | null)`.
+   ============================================================ */
+var GuiaPropuestaCambios = (function () {
+
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function lista(v) { return Array.isArray(v) ? v : []; }
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+
+  function datoExiste(nombre) {
+    var c = (window.App && App.E && App.E.campos) || {};
+    return lista(c.propios).some(function (x) { return n(x.nombre) === n(nombre); });
+  }
+
+  function de(p, ctx, extra) {
+    extra = extra || {};
+    var r = [], docs = (window.App && App.E && App.E.tiposDocumento) || [];
+    lista(p.campos).forEach(function (c) {
+      if (c && c.nombre && !datoExiste(c.nombre)) r.push({ texto: 'Dato nuevo: ' + c.nombre + (lista(c.valores).length ? ' (' + c.valores.join(', ') + ')' : ''), campos: [c.nombre] });
+    });
+    lista(p.valores).forEach(function (v) {
+      if (v && v.campo && lista(v.anadir).length) r.push({ texto: 'Valores nuevos en «' + v.campo + '»: ' + v.anadir.join(', '), campos: [v.campo] });
+    });
+    GuiaPropuesta.tiposDocumentoDe(p).forEach(function (d) {
+      if (!docs.some(function (x) { return n(x) === n(d.nombre); })) r.push({ texto: 'Tipo de documento nuevo: ' + d.nombre, papeles: [d.nombre] });
+      if (d.recorrido && window.RecorridoTipo && !RecorridoTipo.tiene(d.nombre)) r.push({ texto: 'Recorrido nuevo de ' + d.nombre + ': ' + RecorridoTipo.resumenDe(RecorridoTipo.limpiar(d.recorrido)), papeles: [d.nombre] });
+    });
+    if (ctx) {
+      ctx.documentos.forEach(function (d) {
+        if (d.marca === 'pone') r.push({ texto: 'Plantilla de Word nueva: «' + d.nombre + '»' + (d.tipoDocumento ? ' (genera ' + d.tipoDocumento + ')' : ''), papeles: [d.tipoDocumento] });
+        else if (d.marca === 'cambia') r.push({ texto: 'La plantilla de Word «' + d.nombre + '» pasa del tipo de documento «' + d.de + '» a «' + d.tipoDocumento + '»', papeles: [d.de, d.tipoDocumento] });
+      });
+      ctx.correos.forEach(function (c) {
+        if (c.marca === 'pone') r.push({ texto: 'Plantilla de correo nueva: «' + c.nombre + '»' + (c.adjuntar ? ' (adjunta ' + c.adjuntar + ')' : ''), papeles: [c.adjuntar] });
+        else if (c.marca === 'cambia') r.push({ texto: 'La plantilla de correo «' + c.nombre + '» pasa a adjuntar «' + c.adjuntar + '» (antes, «' + c.de + '»)', papeles: [c.de, c.adjuntar] });
+      });
+    }
+    var tareas = GuiaPropuesta.tareasDe(p).filter(function (t) { return !t.rotulo; }).length;
+    r.push({ texto: 'La guía nueva: ' + tareas + (tareas === 1 ? ' tarea' : ' tareas') });
+    if (extra.antes) r.push({ texto: 'Sustituye a la guía que tiene ahora (' + extra.antes + ')' });
+    if (extra.tipo && !extra.tipo.sinHitos) r.push({ texto: 'Los asuntos nuevos de este tipo serán una lista de tareas' });
+    return r;
+  }
+
+  /* ¿Usa esta tarea lo que dice la línea? (por su papel o por un dato de su «Solo si») */
+  function usa(linea, tarea) {
+    if (!linea || !tarea || tarea.rotulo) return false;
+    if (tarea.papel && lista(linea.papeles).some(function (x) { return n(x) === n(tarea.papel); })) return true;
+    var s = window.SoloSi ? SoloSi.normalizar(tarea.soloSi) : null;
+    if (!s || !lista(linea.campos).length) return false;
+    return [{ campo: s.campo }].concat(s.ademas || []).some(function (c) { return lista(linea.campos).some(function (x) { return n(x) === n(c.campo); }); });
+  }
+
+  function pintar(lineas, caja, alElegir) {
+    var elegida = -1;
+    function repintar() {
+      caja.innerHTML = lineas.map(function (l, i) {
+        var con = lista(l.papeles).length || lista(l.campos).length;
+        return '<li class="gp-cambio' + (con ? ' gp-cambio-pulsable' : '') + (i === elegida ? ' elegida' : '') + '" data-i="' + i + '"' + (con ? ' tabindex="0" title="Marca en la lista las tareas que lo usan"' : '') + '>' + esc(l.texto) + '</li>';
+      }).join('');
+      Array.prototype.forEach.call(caja.querySelectorAll('.gp-cambio-pulsable'), function (li) {
+        var pulsar = function () { var i = Number(li.dataset.i); elegida = elegida === i ? -1 : i; repintar(); alElegir(elegida === -1 ? null : lineas[elegida]); };
+        li.onclick = pulsar;
+        li.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pulsar(); } };
+      });
+    }
+    repintar();
+  }
+
+  return { de: de, usa: usa, pintar: pintar };
+})();
+window.GuiaPropuestaCambios = GuiaPropuestaCambios;
+
+;
+/* ---- js/guia-propuesta-plantilla.js ---- */
+/* ============================================================
+   guia-propuesta-plantilla.js — «Ver el texto» y «Así le llega» de una plantilla dentro de la ventana de una guía propuesta por Claude
+   (fila 899, docs/899-REVISAR-LA-GUIA-PASO-A-PASO.md). Solo para leer: nada se puede cambiar ni se escribe en el centro.
+
+   - `verWord(d)`: el Word de la plantilla, como se ve en «Retocar» pero sin poder tocarlo. Se lee de `_GESTOR/PLANTILLAS` si el centro ya
+     lo tiene; si no (lo da de alta la propuesta), de `plantillas/` de la app.
+   - `verCorreo(c, ctx)`: el correo como lo verá quien lo reciba (asunto, saludo, texto y firma, con los datos de un asunto de muestra),
+     como «Así le llega» del editor de plantillas de correo.
+   Solo hay un cuadro a la vez: quien llama cierra el suyo antes y lo vuelve a abrir al volver (js/guia-propuesta-vista.js).
+   ============================================================ */
+var GuiaPropuestaPlantilla = (function () {
+
+  var TIPO_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+
+  /* Los bytes del Word: primero el del centro (sin crear nada), después el de la app. */
+  async function bytesDe(fichero) {
+    try {
+      var dir = await App.E.gestor.getDirectoryHandle('PLANTILLAS');
+      return await (await (await dir.getFileHandle(fichero)).getFile()).arrayBuffer();
+    } catch (e) { /* el centro aún no lo tiene */ }
+    return App.leerFicheroDeLaApp('plantillas/' + fichero, 'binario');
+  }
+
+  async function mostrar(titulo, cuerpo, despues) {
+    var esperar = U.preguntar(titulo, cuerpo, 'Cerrar', true);
+    var cuadro = document.querySelector('#capa .cuadro');
+    if (cuadro) cuadro.classList.add('cuadro-gp-plantilla');
+    if (despues) await despues();
+    await esperar;
+    if (cuadro) cuadro.classList.remove('cuadro-gp-plantilla');
+  }
+
+  async function verWord(d) {
+    var bytes = null;
+    try { bytes = d.fichero ? await bytesDe(d.fichero) : null; } catch (e) { bytes = null; }
+    if (!bytes) { U.aviso('No encuentro el Word de «' + d.nombre + '».', 'ambar'); return; }
+    await mostrar('«' + d.nombre + '»', '<p class="nota">Es solo para leerla: no se puede cambiar aquí.</p><div class="gp-hoja" id="gp-hoja"></div>', async function () {
+      try { await WordVisor.pintarEn(document.getElementById('gp-hoja'), new Blob([bytes], { type: TIPO_DOCX })); }
+      catch (e) { document.getElementById('gp-hoja').innerHTML = '<p class="explica">No he podido enseñar este Word: ' + esc(U.mensajeDeError(e)) + '</p>'; }
+    });
+  }
+
+  function verCorreo(c, ctx) {
+    var v = ctx.muestra || {};
+    function rel(t) { return Plantillas.rellenar(String(t || ''), v).texto; }
+    var asunto = '';
+    try { asunto = AsuntoExtracto.asiSale(c.asunto || AsuntoExtracto.modeloGeneralDeAsunto(Plantillas.enMemoria()), { unaLinea: true, valores: v }); } catch (e) { asunto = ''; }
+    var cuerpo = '';
+    try { cuerpo = CorreoFormato.rellenar(CorreoFormato.htmlDe({ texto: c.texto, html: c.html }), v).html; } catch (e) { cuerpo = esc(rel(c.texto)); }
+    var firma = c.firma ? rel(c.firma) : (window.CorreoNucleo && CorreoNucleo.firmaDe ? CorreoNucleo.firmaDe() : '');
+    var nombres = function (ids) { return (ids || []).map(function (id) { return window.PlantillaPapeles ? PlantillaPapeles.nombreDe(id) : id; }).join(', '); };
+    return mostrar('Así le llega · ' + c.nombre,
+      '<p class="nota">Con los datos de un asunto de muestra. Es solo para leerlo: no se puede cambiar aquí.</p>' +
+      '<div class="pcp-llega gp-llega">' +
+        [['Para', c.para], ['Copia', c.copia], ['Copia oculta', c.oculta]].filter(function (x) { return (x[1] || []).length; })
+          .map(function (x) { return '<div class="pcp-llega-asunto"><span class="pcp-llega-rotulo">' + x[0] + '</span> ' + esc(nombres(x[1])) + '</div>'; }).join('') +
+        '<div class="pcp-llega-asunto"><span class="pcp-llega-rotulo">Asunto</span> <b>' + esc(asunto) + '</b></div>' +
+        '<div class="pcp-pre">' + esc(c.saludo ? rel(c.saludo) : '') + '</div>' +
+        '<div class="pcp-pre correo-html">' + (cuerpo || '(vacío)') + '</div>' +
+        '<div class="pcp-pre">' + esc(firma) + '</div>' +
+      '</div>');
+  }
+
+  return { verWord: verWord, verCorreo: verCorreo, bytesDe: bytesDe };
+})();
+window.GuiaPropuestaPlantilla = GuiaPropuestaPlantilla;
+
+;
 /* ---- js/guia-propuesta-vista.js ---- */
 /* ============================================================
    guia-propuesta-vista.js — la guía propuesta por Claude, vista como una guía (fila 858, docs/858-GUIA-PROPUESTA-POR-CLAUDE.md)
@@ -141737,6 +142097,9 @@ window.GuiaPropuesta = GuiaPropuesta;
    espera a»). «Ver la guía para» funciona igual (con los datos y valores que trae la propuesta). Debajo de la lista, lo que la
    propuesta añade (datos, tipos de documento, recorridos) y lo que sustituye. Abajo, «Ponerla» y «Descartarla», cada uno con su
    confirmación dentro de la misma ventana (solo hay un cuadro a la vez). No se puede cambiar nada.
+   Fila 899: cada tarea con papel enseña sus pasos (js/guia-propuesta-pasos.js: generar, firma, registro, envío, con sus plantillas y su
+   marca) y debajo de la lista sale «Todo lo que cambia» (js/guia-propuesta-cambios.js). «Ver el texto» y «Así le llega» abren la plantilla
+   (js/guia-propuesta-plantilla.js) y, al cerrarla, vuelve esta ventana, en la misma tarea.
 
    `GuiaPropuestaVista.abrir(propuesta)` devuelve 'puesta', 'descartada' o null (se cerró sin decidir).
    Los estilos son los de css/guia-sin-hitos.css.
@@ -141775,14 +142138,24 @@ var GuiaPropuestaVista = (function () {
     }).join('');
   }
 
-  function abrir(p) {
-    var tareas = P.tareasDe(p), faltan = P.datosQueFaltan(p), elegida = 0, elegidos = {}, decision = null;
+  /* Abre la ventana; con «Ver el texto» o «Así le llega» se cierra, se abre la plantilla y vuelve, en la misma tarea y con los mismos casos. */
+  async function abrir(p) {
+    var ctx = await GuiaPropuestaPasos.contexto(p), estado = { elegida: 0, elegidos: {}, linea: null };
+    for (;;) {
+      var r = await abrirUna(p, ctx, estado);
+      if (r && r.ver) {
+        if (r.ver.tipo === 'word') await GuiaPropuestaPlantilla.verWord(r.ver.pl); else await GuiaPropuestaPlantilla.verCorreo(r.ver.pl, ctx);
+        continue;
+      }
+      return r;
+    }
+  }
+
+  function abrirUna(p, ctx, estado) {
+    var tareas = P.tareasDe(p), faltan = P.datosQueFaltan(p), faltasPasos = GuiaPropuestaPasos.faltasDe(p, ctx), elegida = estado.elegida, elegidos = estado.elegidos, decision = null;
     var cuadro = document.querySelector('#capa .cuadro');
     var antes = P.guiaDeAhora(p.tipo), tipo = ((App.E && App.E.tipos) || []).filter(function (t) { return t.tipo === p.tipo; })[0];
-
-    var extras = P.aniade(p).map(function (t) { return '<li>' + esc(t) + '</li>'; });
-    if (antes) extras.push('<li>Sustituye a la guía que tiene ahora (' + antes + ')</li>');
-    if (tipo && !tipo.sinHitos) extras.push('<li>Los asuntos nuevos de este tipo serán una lista de tareas</li>');
+    var cambios = GuiaPropuestaCambios.de(p, ctx, { antes: antes, tipo: tipo });
     var fecha = P.fechaDe(p);
 
     var esperar = U.preguntar('Guía propuesta por Claude para ' + p.tipo,
@@ -141790,20 +142163,11 @@ var GuiaPropuestaVista = (function () {
         '<p class="nota gsh-cab-nota">' + (fecha ? 'Propuesta del ' + esc(fecha) + '. ' : '') + 'Es solo para leerla: no se puede cambiar aquí. Si la pones, la retocas en el editor; los asuntos que ya están abiertos no cambian.</p>' +
         '<div class="gsh-cab-herr"><button type="button" class="boton" id="gp-cerrar">Cerrar</button></div></div>' +
       '<div class="gsh-dos"><div class="gsh-izq"><div class="gsh-ver" id="gp-ver"></div><div id="gp-lista" class="gsh-lista"></div>' +
-        '<ul class="gp-extras" id="gp-extras">' + extras.join('') + '</ul></div>' +
+        '<div class="gp-cambios"><h4 class="gp-cambios-titulo">Todo lo que cambia</h4><ul class="gp-extras" id="gp-extras"></ul></div></div>' +
       '<div class="gsh-der" id="gp-der"></div></div>' +
       '<div class="gp-pie" id="gp-pie"></div>',
       'Cerrar', true);
     if (cuadro) cuadro.classList.add('cuadro-gsh');
-
-    /* Debajo de «Papel»: el recorrido del tipo de documento; si aún no existe, el que trae la propuesta (se pondrá con ella). */
-    function recorridoHTML(papel) {
-      var d = papel && !(window.RecorridoTipo && RecorridoTipo.tiene(papel)) ? P.tiposDocumentoDe(p).filter(function (x) { return n(x.nombre) === n(papel) && x.recorrido; })[0] : null;
-      if (!d) return GuiaSinHitosMapa.recorridoHTML(papel);
-      var r = RecorridoTipo.limpiar(d.recorrido);
-      return '<div class="gsh-recorrido"><div>Así saldrá en la tarea: <span class="gsh-rec-pasos">' + RecorridoTipo.pasosDe(r).map(function (x) { return esc(x.t); }).join(' › ') + '</span></div>' +
-        '<div class="gsh-rec-resumen">' + esc(RecorridoTipo.resumenDe(r)) + '</div></div>';
-    }
 
     function numeroDe(i) { var c = 0; for (var k = 0; k <= i; k++) if (!tareas[k].rotulo) c++; return c; }
 
@@ -141822,6 +142186,7 @@ var GuiaPropuestaVista = (function () {
       if (g.esperaA) m.push('<span class="gsh-marca gsh-marca-espera">Después se espera a ' + esc(g.esperaA) + '</span>');
       if (String(g.comoSeHace || '').trim()) m.push('<span class="gsh-marca">Cómo se hace</span>');
       faltaDe(g).forEach(function (c) { m.push('<span class="gsh-marca gsh-marca-aviso">Falta el dato ' + esc(c) + '</span>'); });
+      if (GuiaPropuestaPasos.pasosDe(p, g, ctx).some(function (x) { return x.falta; })) m.push('<span class="gsh-marca gsh-marca-aviso">Falta una plantilla</span>');
       return m.length ? '<div class="gsh-marcas">' + m.join('') + '</div>' : '';
     }
 
@@ -141845,11 +142210,11 @@ var GuiaPropuestaVista = (function () {
         if (!g.rotulo) c++;
         var quitada = !g.rotulo && !GuiaSinHitosMapa.sale(g, elegidos);
         var f = document.createElement('div');
-        f.className = 'gsh-fila' + (g.rotulo ? ' gsh-rotulo' : '') + (i === elegida ? ' elegida' : '') + (quitada ? ' no-sale' : '');
+        f.className = 'gsh-fila' + (g.rotulo ? ' gsh-rotulo' : '') + (i === elegida ? ' elegida' : '') + (quitada ? ' no-sale' : '') + (GuiaPropuestaCambios.usa(estado.linea, g) ? ' gp-usa' : '');
         f.dataset.pos = i;
         if (quitada) f.title = 'En este caso, esta tarea no sale en el asunto';
         f.innerHTML = '<span class="gsh-num">' + (g.rotulo ? '' : c) + '</span><div class="gsh-cuerpo"><div class="gp-texto">' + esc(g.texto) + '</div>' + marcasHTML(g) + '</div>';
-        f.addEventListener('click', function () { elegida = i; pintarLista(); pintarDetalle(); });
+        f.addEventListener('click', function () { elegida = estado.elegida = i; pintarLista(); pintarDetalle(); });
         caja.appendChild(f);
       });
     }
@@ -141862,11 +142227,27 @@ var GuiaPropuestaVista = (function () {
       caja.innerHTML = '<h4 class="gsh-der-titulo">' + (rot ? 'Rótulo' : 'Tarea ' + numeroDe(elegida)) + '</h4>' +
         '<div class="gsh-grupo"><div class="etiqueta">' + (rot ? 'Rótulo' : 'Frase') + '</div><div class="gp-valor">' + esc(g.texto) + '</div></div>' +
         (rot ? '' : '<div class="gsh-dos-grupos"><div class="gsh-grupo"><div class="etiqueta">Papel</div>' +
-          '<div class="gp-valor">' + (g.papel ? esc(g.papel) : '<span class="suave">Ninguno</span>') + '</div>' + recorridoHTML(g.papel) + '</div>' +
+          '<div class="gp-valor">' + (g.papel ? esc(g.papel) : '<span class="suave">Ninguno</span>') + '</div></div>' +
           '<div class="gsh-grupo"><div class="etiqueta">Cuándo se hace</div><div class="gp-valor">' + (s ? esc(SoloSi.etiqueta(s)) : 'Siempre') + '</div>' +
           '<div class="etiqueta gp-sep">Después se espera a</div><div class="gp-valor">' + (g.esperaA ? esc(g.esperaA) : '<span class="suave">A nadie</span>') + '</div></div></div>' +
           '<div class="gsh-grupo"><div class="etiqueta">Cómo se hace</div><div class="gp-valor gp-como">' + (String(g.comoSeHace || '').trim() ? esc(g.comoSeHace) : '<span class="suave">Sin explicación</span>') + '</div></div>' +
-          faltaDe(g).map(function (c) { return '<p class="gp-falta">Falta el dato «' + esc(c) + '»: no existe en este tipo ni viene en la propuesta.</p>'; }).join(''));
+          faltaDe(g).map(function (c) { return '<p class="gp-falta">Falta el dato «' + esc(c) + '»: no existe en este tipo ni viene en la propuesta.</p>'; }).join('') +
+          pasosHTML(g));
+      engancharPlantillas(caja);
+    }
+
+    /* Los pasos del papel de la tarea, uno debajo de otro, con las plantillas que usan (fila 899). */
+    var registro = [];
+    function pasosHTML(g) {
+      registro = [];
+      var pasos = GuiaPropuestaPasos.pasosDe(p, g, ctx);
+      if (!pasos.length) return '';
+      return '<div class="gsh-grupo gp-pasos"><div class="etiqueta">Lo que hará la app con este papel, paso a paso</div>' + GuiaPropuestaPasos.html(pasos, registro, ctx) + '</div>';
+    }
+    function engancharPlantillas(caja) {
+      Array.prototype.forEach.call(caja.querySelectorAll('.gp-ver-texto'), function (b) {
+        b.onclick = function () { decision = { ver: registro[Number(b.dataset.item)] }; $('cuadro-aceptar').click(); };
+      });
     }
 
     /* El pie: los dos botones, o la confirmación de uno de ellos (dentro de esta misma ventana). */
@@ -141879,7 +142260,7 @@ var GuiaPropuestaVista = (function () {
           '<div class="gp-botones"><button type="button" class="boton boton-principal" id="gp-poner">Ponerla</button>' +
           '<button type="button" class="boton" id="gp-descartar">Descartarla</button></div>';
         $('gp-poner').onclick = function () {
-          if (faltan.length) { U.aviso('Esta propuesta tiene un fallo: díselo a Claude.', 'malo'); return; }
+          if (faltan.length || faltasPasos.length) { U.aviso('Esta propuesta tiene un fallo: díselo a Claude.', 'malo'); return; }
           pintarPie('poner');
         };
         $('gp-descartar').onclick = function () { pintarPie('descartar'); };
@@ -141902,6 +142283,7 @@ var GuiaPropuestaVista = (function () {
     }
 
     $('gp-cerrar').onclick = function () { $('cuadro-cancelar').click(); };
+    GuiaPropuestaCambios.pintar(cambios, $('gp-extras'), function (l) { estado.linea = l; pintarLista(); });
     pintarLista();
     pintarDetalle();
     pintarPie(null);
