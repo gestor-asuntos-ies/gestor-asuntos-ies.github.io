@@ -20458,7 +20458,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 09:29';
+App.VERSION = '07-dic-2026 · 09:34';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -82706,7 +82706,10 @@ window.ConvertirEnPlantillaPantalla = ConvertirEnPlantillaPantalla;
           return U.normalizar(p.nombre) === U.normalizar(e.nombre) && p.fichero === e.fichero;
         })[0];
         /* Fila 779: la que ya había con el nombre de antes pasa a ser esta, una sola vez. */
-        var vieja = compartida && e.antes ? (actual.documentos || []).filter(function (p) {
+        /* Y la hace suya el primero de sus tipos que el centro tenga: si pasara a un tipo que no existe, la repetida
+           (la de ese tipo que no está) se iría a la papelera con los retoques del centro. */
+        var tipoExiste = !!opciones.soloTipo || !window.TiposNombre || !!TiposNombre.tipoPorNombre(e.tipo);
+        var vieja = compartida && e.antes && tipoExiste ? (actual.documentos || []).filter(function (p) {
           return !reclamadas[p.id] && U.normalizar(p.nombre) === U.normalizar(e.antes) && p.fichero === e.fichero;
         })[0] : null;
         if (vieja) {
