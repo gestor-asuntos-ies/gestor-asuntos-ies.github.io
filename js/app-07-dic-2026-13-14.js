@@ -7164,6 +7164,8 @@ var RecorridoTipo = (function () {
   /* Las vías de envío de `Sitios` (js/sitios.js): por si no está cargado, y para saber cuáles lo son. */
   var IDS_VIAS = ['st-correo', 'st-ipasen', 'st-postal', 'st-en-mano', 'st-tablon'];
   var VIAS_POR_DEFECTO = ['Correo electrónico', 'iPasen', 'Correo postal', 'En mano', 'Tablón'];
+  /* Fila 903: las clases de documento del registro de Séneca del centro (el texto, no el número de Séneca, que puede cambiar). */
+  var CLASES_SENECA = ['Actas', 'Certificado entrega libros de texto', 'Certificados', 'Comunicación', 'Informes', 'Notificaciones', 'Oficios', 'Orden de transferencia', 'Parte de Trabajo', 'Parte disciplinario', 'Propuesta - Nombramientos', 'Resoluciones', 'Sanción disciplinaria', 'Solicitudes', 'Ventanilla electrónica'];
   var mapa = {};
 
   function gestor() { return window.App && App.E && App.E.gestor; }
@@ -7181,8 +7183,13 @@ var RecorridoTipo = (function () {
 
   function viaEsVentanilla(via) { return clave(via) === clave(VIA_VENTANILLA); }
 
-  /* Lo guardado, limpio y con lo que no encaja quitado. */
+  /* Lo guardado, limpio y con lo que no encaja quitado. Fila 903: `claseSeneca` (la clase del asiento en Séneca) solo va si es una de la lista. */
   function limpiar(r) {
+    var l = limpiarBase(r);
+    if (r && CLASES_SENECA.indexOf(r.claseSeneca) !== -1) l.claseSeneca = r.claseSeneca;
+    return l;
+  }
+  function limpiarBase(r) {
     r = r || {};
     var entra = r.entra !== false;
     /* Fila 802: «Nos llega y lo devolvemos resuelto» (`devuelve`): llega, y además se firma, se registra de salida y se envía. */
@@ -7301,7 +7308,7 @@ var RecorridoTipo = (function () {
   }
 
   return {
-    FICHERO: FICHERO, FIRMAS: FIRMAS, AQUIEN: AQUIEN, vias: vias, VIA_VENTANILLA: VIA_VENTANILLA, viaEsVentanilla: viaEsVentanilla,
+    FICHERO: FICHERO, FIRMAS: FIRMAS, CLASES_SENECA: CLASES_SENECA, AQUIEN: AQUIEN, vias: vias, VIA_VENTANILLA: VIA_VENTANILLA, viaEsVentanilla: viaEsVentanilla,
     cargar: cargar, tiene: tiene, de: de, pasos: pasos, resumen: resumen,
     pasosDe: pasosDe, resumenDe: resumenDe, limpiar: limpiar, poner: poner, mover: mover
   };
@@ -20458,7 +20465,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 12:29';
+App.VERSION = '07-dic-2026 · 13:14';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20611,6 +20618,7 @@ App.VERSION = '07-dic-2026 · 12:29';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '903', fecha: '2026-12-07', texto: 'Nueva extensión de Chrome «Robot de Séneca»: con ella instalada y Séneca abierto, «Registrar» de una tarea de papel rellena el asiento del libro que toca (clase, destino o procedencia, extracto, modo de envío); tú lo repasas y pulsas «Guardar» en Séneca, y entonces la extensión adjunta el PDF y trae el sellado a la tarea. En el recorrido de cada tipo de documento hay un desplegable nuevo, «Clase en Séneca». Sin la extensión, «Registrar» funciona como siempre.' },
   { id: '902', fecha: '2026-12-07', texto: 'Al poner a la firma o registrar un PDF, si el texto ocupa el sitio donde Séneca pone el sello (arriba a la derecha en el registro de entrada, arriba a la izquierda en el de salida), la app hace el hueco sola y avisa. Ya no hace falta pulsar «Ajustar tamaño». El original queda en versiones previas.' },
   { id: '901', fecha: '2026-12-07', texto: 'En Ajustes, sobre la lista de tipos, sale «Preparado por Claude»: las guías y los cambios de ajustes que Claude te deja listos (unir dos tipos, cambiar lo que adjunta un correo, desactivar un tipo, corregir un dato de un asunto). Los abres, ves todo lo que cambia y pulsas «Hacerlo» o «Descartarlo».' },
   { id: '899', fecha: '2026-12-07', texto: 'La guía que te prepara Claude se puede revisar paso a paso antes de ponerla: cada tarea con papel enseña lo que hará la app (con qué plantilla de Word se genera y quién la firma, si se registra, a quién se envía y con qué correo), con «Ver el texto» y «Así le llega» para leer las plantillas, y debajo de la lista sale «Todo lo que cambia». Lo que falte sale en rojo y no deja ponerla.' },
@@ -129324,12 +129332,18 @@ var RecorridoTipoVentana = (function () {
         '<label class="rt-opcion"><input type="checkbox" id="rt-registro"' + (r.registro ? ' checked' : '') + '> Se registra de salida</label>' +
         envio(r);
     }
+    /* Fila 903: la clase del asiento en Séneca, solo si el papel se registra (la usa el robot de Séneca). */
+    var claseSeneca = (r.registro || r.registroSalida)
+      ? '<label class="etiqueta" for="rt-clase-seneca">Clase en Séneca</label>' +
+        '<select id="rt-clase-seneca" class="campo"><option value="">Sin elegir</option>' +
+        RecorridoTipo.CLASES_SENECA.map(function (c) { return '<option' + (c === r.claseSeneca ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>'
+      : '';
     return '<p class="explica">Se escribe una vez y vale para todos los documentos de este tipo, en todos los trámites.</p>' +
       '<label class="etiqueta">Este papel</label>' +
       '<label class="rt-opcion"><input type="radio" name="rt-entra" value="no"' + (r.entra ? '' : ' checked') + '> Lo hacemos nosotros</label> ' +
       '<label class="rt-opcion"><input type="radio" name="rt-entra" value="si"' + (r.entra && !r.devuelve ? ' checked' : '') + '> Nos llega</label> ' +
       '<label class="rt-opcion"><input type="radio" name="rt-entra" value="devuelve"' + (r.entra && r.devuelve ? ' checked' : '') + '> Nos llega y lo devolvemos resuelto</label>' +
-      campos +
+      campos + claseSeneca +
       '<div class="nota rt-vista" id="rt-vista"><b>Así saldrá en la tarea</b><br>' +
         '<span id="rt-pasos">' + RecorridoTipo.pasosDe(r).map(function (p) { return esc(p.t); }).join(' › ') + '</span><br>' +
         '<span id="rt-resumen">' + esc(RecorridoTipo.resumenDe(r)) + '.</span></div>';
@@ -129355,6 +129369,7 @@ var RecorridoTipoVentana = (function () {
       function cambia(id, fn) { var x = document.getElementById(id); if (x) x.onchange = function () { fn(x); pintar(); }; }
       cambia('rt-registro', function (x) { r.registro = x.checked; });
       cambia('rt-registro-salida', function (x) { r.registroSalida = x.checked; });
+      cambia('rt-clase-seneca', function (x) { if (x.value) r.claseSeneca = x.value; else delete r.claseSeneca; });
       cambia('rt-firma', function (x) { r.firma = x.value; });
       cambia('rt-envia', function (x) { r.envia = x.checked; r.aquien = r.aquien || RecorridoTipo.AQUIEN[0]; r.via = r.via || vias[0]; });
       cambia('rt-aquien', function (x) { r.aquien = x.value; });
@@ -140538,6 +140553,16 @@ var TareaPapelPintar = (function () {
     } catch (e) { nombre = ''; }
     if (!nombre) { U.aviso('No encuentro el documento en la carpeta del asunto.', 'ambar'); return; }
     if (window.HuecoSelloSolo) await HuecoSelloSolo.deTarea(a, g, TareaPapel.recorridoDe(g), true);   /* fila 902: el sitio del sello, antes de copiar la ruta */
+    /* Fila 903: con la extensión «Robot de Séneca» y Séneca abierto, el asiento se rellena allí; sin ella, lo de siempre. */
+    if (window.RobotSeneca && !(window.SoloConsulta && SoloConsulta.activo()) && await RobotSeneca.hayExtension()) {
+      var est = TareaPapel.estado(a, g), paso = est.toca === -1 ? '' : est.pasos[est.toca].k;
+      if (window.RutaCopia) await RutaCopia.alCopiarRuta(a, RutaCarpetas.modoDe(a), { nombre: nombre, subcarpeta: '' });   /* la copia de seguridad que necesita el sellado al llegar */
+      var alLlegar = function () { TareaPapel.sincronizar(a, h).then(function () { if (window.HitosPanel) HitosPanel.programarRepintado(); }); };
+      if (await RobotSeneca.registrar(a, nombre, TareaPapel.recorridoDe(g), paso, alLlegar)) {
+        guardar(boton, 'apuntar que falta el sellado', function () { return TareaPapel.pedirSello(a, h, g); });
+        return;
+      }
+    }
     var copiar = RutaCarpetas.botonDocumento(a, RutaCarpetas.modoDe(a), { nombre: nombre });
     copiar.click();   /* la misma ruta que «Ruta» (pide la carpeta si falta) y la copia de seguridad del PDF */
     guardar(boton, 'apuntar que falta el sellado', function () { return TareaPapel.pedirSello(a, h, g); });
@@ -140580,6 +140605,151 @@ var TareaPapelPintar = (function () {
   return { selectorHTML: selectorHTML, centroHTML: centroHTML, botonHTML: botonHTML, siguienteTexto: siguienteTexto, enganchar: enganchar, opcionesMenu: opcionesMenu };
 })();
 window.TareaPapelPintar = TareaPapelPintar;
+
+;
+/* ---- js/robot-seneca.js ---- */
+/* ============================================================
+   robot-seneca.js — el robot de Séneca, lado de la app (7-dic-2026, fila 903, docs/903-ROBOT-DE-SENECA.md).
+
+   Una extensión de Chrome propia, sin IA (carpeta `extension-seneca/`), rellena el asiento del registro de Séneca con los
+   datos del asunto y, DESPUÉS de que la persona lo guarde, adjunta el PDF y trae el sellado. Aquí está lo de la app:
+     - `hayExtension()`: ¿está instalada y con Séneca a mano? (se pregunta con un mensaje de la página, sin más permisos);
+     - `registrar(a, h, g, rec, paso)`: manda los datos del asiento y el PDF, y avisa «Repasa el asiento en Séneca y pulsa Guardar»;
+     - el sellado que llega se guarda encima del documento, como cuando se guarda a mano el registrado de Séneca
+       (js/ruta-copia.js lo reconoce, lee el número y la fecha del sello y la tarea avanza).
+   La app y la extensión hablan con `window.postMessage({ robotSeneca: 1, de: 'app' | 'extension', tipo, … })`.
+   Lo que no está claro se deja vacío: nunca se inventa. Sin la extensión, «Registrar» hace lo de siempre.
+   ============================================================ */
+var RobotSeneca = (function () {
+
+  var pendientes = {};   /* id → { a, nombre } */
+
+  function norm(t) { return U.normalizar(String(t || '')); }
+
+  /* ---------- parte pura: de dónde sale cada campo ---------- */
+
+  /* Función pura. Lo que se sabe de la otra parte del asiento según la clase del tercero del asunto. Lo demás, vacío. */
+  function contraparteDe(categoria, valores) {
+    valores = valores || {};
+    if (categoria === 'ALUMNADO') return { lista: 'Alumnado', tipo: 'Alumnado', documento: '' };
+    if (categoria === 'TUTORES LEGALES') return { lista: 'Tutores Legales', tipo: 'Familia de alumnado', documento: valores.dni || '' };
+    if (categoria === 'EMPRESAS') return { lista: 'Proveedores', tipo: 'Persona jurídica', documento: valores.referencia || '' };
+    if (categoria === 'ADMINISTRACIONES') return { lista: '', tipo: 'Unidad administrativa', documento: '' };
+    return { lista: '', tipo: '', documento: '' };
+  }
+
+  /* Función pura. El modo de envío de Séneca según la vía del recorrido; sin equivalente, vacío. */
+  function modoDe(via) {
+    var v = norm(via);
+    if (v === 'correo electronico') return 'Correo electrónico';
+    if (v === 'en mano') return 'Entrega en mano';
+    if (v === 'correo postal') return 'Correo ordinario';
+    return '';
+  }
+
+  /* Función pura. Los campos del asiento, con la etiqueta que lleva en Séneca. `sentido`: 'E' o 'S'. */
+  function camposDe(sentido, o) {
+    var contra = o.contraparte || { lista: '', tipo: '', documento: '' };
+    if (sentido === 'E') {
+      return [
+        { etiqueta: 'Clase de documento', valor: o.clase || '' },
+        { etiqueta: 'Procedencia', valor: contra.lista },
+        { etiqueta: 'Extracto', valor: o.extracto || '' },
+        { etiqueta: 'Modo de recepción', valor: '' },
+        { etiqueta: 'Tipo', valor: contra.tipo },
+        { etiqueta: 'DNI/Pasaporte/CIF', valor: contra.documento }
+      ];
+    }
+    return [
+      { etiqueta: 'Clase de documento', valor: o.clase || '' },
+      { etiqueta: 'Destino', valor: contra.lista },
+      { etiqueta: 'Extracto', valor: o.extracto || '' },
+      { etiqueta: 'Modo de envío', valor: modoDe(o.via) },
+      { etiqueta: 'Tipo', valor: contra.tipo },
+      { etiqueta: 'DNI/Pasaporte/CIF', valor: contra.documento }
+    ];
+  }
+
+  /* Función pura. ¿De entrada o de salida? El papel que llega se registra de entrada; el que hacemos, de salida; en «nos llega y lo devolvemos», el paso. */
+  function sentidoDe(rec, paso) { return rec.entra && paso !== 'registradoSalida' ? 'E' : 'S'; }
+
+  /* ---------- hablar con la extensión ---------- */
+
+  function enviar(m) { window.postMessage(Object.assign({ robotSeneca: 1, de: 'app' }, m), window.location.origin); }
+
+  var presente = null;
+  window.addEventListener('message', function (ev) {
+    var m = ev.data;
+    if (ev.source !== window || !m || m.robotSeneca !== 1 || m.de !== 'extension') return;
+    if (m.tipo === 'presente') { presente = true; return; }
+    if (m.tipo === 'estado') alLlegarEstado(m);
+  });
+
+  /* ¿Está la extensión? Se le pregunta y se espera un momento a que conteste. */
+  function hayExtension() {
+    if (presente) return Promise.resolve(true);
+    return new Promise(function (ok) {
+      enviar({ tipo: 'hola' });
+      var n = 0;
+      var t = setInterval(function () { n++; if (presente || n >= 6) { clearInterval(t); ok(!!presente); } }, 100);
+    });
+  }
+
+  function aBase64(bytes) {
+    var s = '', t = 32768;
+    for (var i = 0; i < bytes.length; i += t) s += String.fromCharCode.apply(null, bytes.subarray(i, i + t));
+    return btoa(s);
+  }
+  function deBase64(b64) { var s = atob(b64), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+
+  async function alLlegarEstado(m) {
+    var p = pendientes[m.id];
+    if (!p && m.sellado) { U.aviso('Ha llegado un sellado de Séneca, pero no sé de qué papel es. Guárdalo a mano encima del documento.', 'ambar'); return; }
+    if (!p && m.fase !== 'fallo') return;   /* los avisos de un trabajo que esta página no lanzó (recargada) solo valen si algo ha ido mal */
+    if (p && m.fase === 'sellado' && m.sellado) {
+      delete pendientes[m.id];
+      try {
+        /* Como al guardar a mano el registrado: se escribe encima, sin pasar por la escritura de la app (que borraría la copia de seguridad) y se deja mirar. */
+        var fh = await p.a.handle.getFileHandle(p.nombre);
+        var w = await fh.createWritable();
+        await w.write(deBase64(m.sellado));
+        await w.close();
+        if (window.RutaCopia) await RutaCopia.mirar();
+        U.aviso('He traído el sellado de Séneca.', 'bueno');
+      } catch (e) { U.aviso('Séneca ha sellado el PDF, pero no he podido guardarlo: ' + U.mensajeDeError(e), 'ambar'); }
+      if (p.alTerminar) p.alTerminar();
+      return;
+    }
+    if (m.fase === 'fallo') { delete pendientes[m.id]; U.aviso(m.mensaje, 'ambar'); return; }
+    if (m.mensaje) U.aviso(m.mensaje, m.faltan && m.faltan.length ? 'ambar' : 'bueno');
+  }
+
+  /* «Registrar» con la extensión. Devuelve true si se ha mandado al robot (si no, quien llama hace lo de siempre). */
+  async function registrar(a, nombre, rec, paso, alTerminar) {
+    if (!window.RecorridoTipo || !(await hayExtension())) return false;
+    try {
+      var h = await a.handle.getFileHandle(nombre);
+      var bytes = new Uint8Array(await (await h.getFile()).arrayBuffer());
+      var sentido = sentidoDe(rec, paso);
+      var valores = await Plantillas.valoresDeAsunto(a);
+      var categoria = (a.ficha && a.ficha.categoria) || (a.leido && a.leido.categoria) || '';
+      var extracto = '';
+      try { extracto = await AsuntoExtracto.extractoDeDocumento(a, nombre); } catch (e) { extracto = ''; }
+      var campos = camposDe(sentido, { clase: rec.claseSeneca || '', contraparte: contraparteDe(categoria, valores), extracto: extracto, via: rec.via });
+      var id = 'r' + Date.now().toString(36);
+      pendientes[id] = { a: a, nombre: nombre, alTerminar: alTerminar };
+      enviar({ tipo: 'registrar', id: id, libro: sentido === 'E' ? 'Libro de entrada' : 'Libro de salida', nombrePdf: nombre, pdf: aBase64(bytes), campos: campos });
+      U.aviso('He mandado el asiento al robot de Séneca. Ábrelo en Séneca: ' + (sentido === 'E' ? 'Libro de entrada' : 'Libro de salida') + '.', 'bueno');
+      return true;
+    } catch (e) {
+      U.aviso('No he podido pasarle el asiento al robot de Séneca: ' + U.mensajeDeError(e), 'ambar');
+      return false;
+    }
+  }
+
+  return { contraparteDe: contraparteDe, modoDe: modoDe, camposDe: camposDe, sentidoDe: sentidoDe, hayExtension: hayExtension, registrar: registrar };
+})();
+window.RobotSeneca = RobotSeneca;
 
 ;
 /* ---- js/tarea-papel-firmante.js ---- */
