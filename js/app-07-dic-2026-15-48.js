@@ -18473,6 +18473,13 @@ window.IndiceArchivo = IndiceArchivo;
       .filter(Boolean).join(' ');
   }
 
+  /* Fila 869: solo `id` y `matriculas` de cada hilo de la ficha, para reconocer una respuesta a un asunto ya cerrado. */
+  function hilosDeFicha(ficha) {
+    return ((ficha && ficha.hilos) || []).filter(function (h) { return h && h.id; }).map(function (h) {
+      return { id: h.id, matriculas: (Array.isArray(h.matriculas) ? h.matriculas : []).filter(Boolean) };
+    });
+  }
+
   function relacionadosDeFicha(ficha) {
     return ((ficha && ficha.relacionados) || []).filter(function (r) { return r && r.nombre; });
   }
@@ -18512,6 +18519,7 @@ window.IndiceArchivo = IndiceArchivo;
       loPideRelacion: (ficha.loPide && ficha.loPide.relacion) || '',
       abiertoEl: ficha.abiertoEl || '', cerradoEl: ficha.cerradoEl || '',
       relacionados: relacionadosDeFicha(ficha), camposTexto: camposDeFicha(ficha),
+      hilos: hilosDeFicha(ficha).length ? hilosDeFicha(ficha) : undefined,   /* fila 869: sin hilos, sin el dato */
       /* Fila 73, docs/BUSCAR-EN-LAS-NOTAS.md: el texto de las notas,
          recortado (Notas.textoParaBuscar ya lo recorta a 2.000
          caracteres), para poder buscar dentro de ellas sin tener que
@@ -20465,7 +20473,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 13:45';
+App.VERSION = '07-dic-2026 · 15:48';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20631,6 +20639,7 @@ window.NOVEDADES = [
   { id: '845', fecha: '2026-12-06', texto: 'El plazo para conservar un asunto cerrado empieza ahora cuando termina el trámite, no el día en que se pulsa «Cerrar el asunto». En la ficha de un asunto cerrado, bajo la cabecera, sale «Cerrado el … · Fin del trámite: …» (el día más reciente en que se envió, se registró o se fechó uno de sus documentos), con un lápiz para corregirlo; los asuntos que ya estaban cerrados lo reciben solos. En los ajustes de cada tipo, «Conservar ___ años desde el fin del trámite» y «Tabla de valoración»: solo avisan los tipos con años y con tabla. En Ajustes › Problemas, «Mandar a la papelera» pasa a ser «Eliminar con autorización…»: pide el día y el número de la autorización de la Comisión Andaluza de Valoración de Documentos, y la papelera lo apunta.' },
   { id: '868', fecha: '2026-12-06', texto: 'Dar de alta a un solicitante es más seguro: «Curso de alta» ya no sale (lo pone la app) y hay dos casillas nuevas, «Plaza para el curso» (el curso actual, extraordinario, o el siguiente, ordinario) y «Curso solicitado» (una lista con los cursos del centro, sin escribir a mano). La fecha de nacimiento tiene calendario y debajo dice el curso que le toca por edad, con aviso si el curso solicitado es otro. Si el DNI o NIE tiene la letra mal, avisa y no deja guardar; y si el Nº de identificación escolar o el documento ya son de otra persona, lo dice y ofrece «Es esa persona: elegirla». Lo mismo vale al cambiar los datos de un solicitante; a los que ya tenían un curso escrito, se les pasa a «Curso solicitado».' },
   { id: '867', fecha: '2026-12-05', texto: 'Una nota que se ve siempre en el asunto: en el diario, «Fijar arriba» en una nota la deja en una franja amarilla «Importante» justo debajo de la cabecera, con su texto entero, quién la escribió y cuándo. «Quitar de arriba» la saca de la franja, pero la nota sigue en el diario. En la franja, «+ Añadir» escribe una nota nueva ya fijada; sin franja, está en el menú «⋯» › «Escribir algo importante…». La misma franja sale arriba en la ventana de enviar un correo o un mensaje de Séneca. En un asunto cerrado, y para los directivos, se ve sin botones.' },
+  { id: '869', fecha: '2026-12-05', texto: 'Un correo o un documento de «Por clasificar» que nombra un asunto ya cerrado ahora se reconoce: la tarjeta dice «Es de» ese asunto con «asunto cerrado» y ofrece «Reabrir y guardar aquí» o «Guardar sin reabrir». Sale tanto si el asunto del correo lleva el número como si es la respuesta a un correo nuestro con el asunto cambiado (solo en los asuntos que se archiven desde ahora), y en un documento cuyo nombre lleva el número. Nada se guarda sin pulsar.' },
   { id: '858', fecha: '2026-12-05', texto: 'Claude ya puede dejar preparada la guía de un tipo de asunto. Si hay una, en Ajustes › Tipos de asunto la tarjeta del tipo dice «Guía propuesta por Claude» y, al abrir la guía del tipo, sale una franja arriba con «Verla». Se ve como una guía (la lista de tareas a la izquierda y la tarea elegida a la derecha) y no se puede cambiar; abajo, «Ponerla» (la guía del tipo pasa a ser esa, con una copia de la de antes, y se abre para retocarla) o «Descartarla». Los asuntos que ya están abiertos no cambian.' },
   { id: '809', fecha: '2026-12-05', texto: 'El expediente de cambio de centro como medida disciplinaria ya está en la app, con su guía de tareas en tres bloques (Inicio, Instrucción y Resolución) y los plazos de la norma: el acuerdo de iniciación, las alegaciones, la comunicación a la Inspección, la medida provisional, la vista del expediente, la resolución y grabar la medida en Séneca. Hay cinco plantillas de Word nuevas (la comunicación a la Inspección del inicio, la medida provisional, la vista del expediente, la resolución y la comunicación a la Inspección de la resolución) y se ha cambiado el acuerdo de iniciación, que ahora dice las conductas imputadas y el instructor. Al generar los papeles te pide cinco datos nuevos: conductas imputadas, instructor del expediente, hechos probados, atenuantes y agravantes, y fecha de efectos. Los asuntos de cambio de centro que ya estaban abiertos no cambian.' },
   { id: '808', fecha: '2026-12-05', texto: 'La anulación de matrícula de Bachillerato tiene sus dos caminos. Al crear el asunto se elige «Cómo empieza la anulación»: «A petición del alumno» (sale «Recibir y resolver la solicitud», con la plantilla nueva «Solicitud de anulación de matrícula») o «De oficio» (salen «Pedir los motivos de la ausencia», que queda esperando a la Familia, y «Preparar la resolución de anulación»). Hay plantillas nuevas, «Petición de motivos de la ausencia» y «Resolución de anulación de matrícula de oficio», un correo, «Resolución de anulación de matrícula», y el tipo de documento RESOLUCIÓN ANULACIÓN. Sale de la anulación el certificado de devolución de libros. En el traslado de matrícula viva de un alumno de Bachillerato hay una tarea nueva, «Recibir la autorización del traslado», antes de confirmarlo en Séneca.' },
@@ -24123,6 +24132,8 @@ App.pintarSueltos = async function () {
   /* Saber la fecha de cada documento obliga a abrirlo, así que solo se
      hace cuando esta lista está a la vista. */
   if (App.E.vista !== 'clasificar') return;
+  /* Fila 869: los asuntos cerrados se leen una vez; cuando llegan, se pinta otra vez con ellos. */
+  if (lista.length && window.CerradosReconocer) CerradosReconocer.asegurar(App.pintarSueltos);
 
   var caja = $('lista-sueltos');
   if (!lista.length) {
@@ -44113,6 +44124,7 @@ window.SugerenciasAsuntoExistente = (function () {
     var propuesta = null;
     if (s) {
       try {
+        if (window.CerradosReconocer) await CerradosReconocer.cargado();   /* fila 869: el número de un asunto cerrado también vale */
         var fichero = await s.handle.getFile();
         var texto = await RegistroLector.textoDe(fichero, 5);
         /* Fila 760: con el número de un asunto en el texto, manda el número (sin sugerencias por tercero). */
@@ -88661,6 +88673,137 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
 })();
 
 ;
+/* ---- js/asuntos-cerrados-reconocer.js ---- */
+/* ============================================================
+   asuntos-cerrados-reconocer.js — los asuntos ya cerrados, a mano para reconocer un correo o un documento
+   (fila 869, docs/869-CORREOS-DE-ASUNTOS-CERRADOS.md).
+
+   Desde la fila 64 un asunto archivado deja `_GESTOR/asuntos.json` y su ficha baja a su carpeta del ARCHIVO, así que la
+   bandeja y «Por clasificar» (que buscan en `App.E.registro.asuntos`) ya no los encontraban. Esta pieza guarda en
+   memoria una copia del índice del ARCHIVO (`IndiceArchivo.leerDisco({ todos: true })`, todos los cursos) y la
+   busca sin esperar, para que `js/bandeja-huella.js` la mire cuando no hay ningún asunto abierto que encaje:
+     - `porNumero(candidatos)`: las entradas con su número, para el mismo buscador que usan los abiertos;
+     - `porNombre()`: las entradas con su nombre, para el asunto del correo;
+     - `delHilo(id)` y `deLaMatricula(lista)`: las huellas de hilo que la entrada del índice guarda al archivar (`hilos`).
+   Una sola lectura del disco: se vuelve a leer solo después de archivar, reabrir o reconstruir el índice.
+   `asegurar(alLlegar)` la lanza si hace falta y llama a `alLlegar` una vez cuando llega (para repintar); nunca guarda nada.
+   ============================================================ */
+window.CerradosReconocer = (function () {
+  var lista = null;        /* las entradas del índice, o null si todavía no se han leído */
+  var leyendo = null;      /* la lectura en marcha */
+  var intentoEn = 0;       /* cuándo fue el último intento que no pudo leer (no se insiste cada pintada) */
+  var esperando = [];      /* quién quiere repintar cuando llegue la lectura */
+  var turno = 0;           /* sube con cada cambio del índice: una lectura que empezó antes no vale */
+
+  function enMemoria() { return lista || []; }
+
+  /* La ficha mínima de un asunto cerrado, la que necesitan `Bandeja.reabrirYGuardar` y `App.meterSueltoEnAsuntoElegido`. */
+  function fichaDe(e) {
+    return { estado: 'cerrado', categoria: e.categoria, tercero: e.tercero, tipo: e.tipo || '', numero: e.numero || '' };
+  }
+
+  function numeroDe(e) {
+    return String(e.numero || (window.Numeros && Numeros.delNombreDeAsunto ? Numeros.delNombreDeAsunto(e.nombre) : '') || '').trim();
+  }
+
+  /* Para `buscarNumero` de js/bandeja-huella.js: [{ nombre, numero, ficha }]. */
+  function porNumero() {
+    return enMemoria().filter(function (e) { return e && e.nombre; }).map(function (e) {
+      return { nombre: e.nombre, numero: numeroDe(e), ficha: fichaDe(e) };
+    });
+  }
+
+  function porNombre() {
+    return enMemoria().filter(function (e) { return e && e.nombre; }).map(function (e) {
+      return { nombre: e.nombre, ficha: fichaDe(e) };
+    });
+  }
+
+  function delHilo(id) {
+    if (!id) return null;
+    var lo = enMemoria();
+    for (var i = 0; i < lo.length; i++) {
+      var hilos = Array.isArray(lo[i].hilos) ? lo[i].hilos : [];
+      for (var h = 0; h < hilos.length; h++) {
+        if (hilos[h] && hilos[h].id === id) {
+          return { nombre: lo[i].nombre, ficha: fichaDe(lo[i]), huella: hilos[h], porHuella: true, por: 'responde a nuestro correo' };
+        }
+      }
+    }
+    return null;
+  }
+
+  function deLaMatricula(matriculas) {
+    if (!matriculas || !matriculas.length) return null;
+    var lo = enMemoria();
+    for (var i = 0; i < lo.length; i++) {
+      var hilos = Array.isArray(lo[i].hilos) ? lo[i].hilos : [];
+      for (var h = 0; h < hilos.length; h++) {
+        var suyas = hilos[h] && hilos[h].matriculas;
+        if (!Array.isArray(suyas)) continue;
+        if (suyas.some(function (m) { return m && matriculas.indexOf(m) !== -1; })) {
+          return { nombre: lo[i].nombre, ficha: fichaDe(lo[i]), huella: hilos[h], porHuella: true, por: 'responde a nuestro correo' };
+        }
+      }
+    }
+    return null;
+  }
+
+  async function leer() {
+    var mio = turno;
+    var r;
+    try { r = window.IndiceArchivo ? await IndiceArchivo.leerDisco({ todos: true }) : null; } catch (e) { r = null; }
+    if (mio !== turno) return 'viejo';               /* mientras se leía, cambió el índice: esta lectura ya no vale */
+    leyendo = null;
+    if (!r || !r.ok) { intentoEn = Date.now(); return null; }
+    lista = (r.datos && r.datos.asuntos) || [];
+    return lista;
+  }
+
+  /* Si no se ha leído el índice, lo lee (una sola lectura a la vez) y, cuando llega, llama a cada `alLlegar` pendiente, una vez, para repintar. */
+  function asegurar(alLlegar) {
+    if (lista) return;
+    if (typeof alLlegar === 'function' && esperando.indexOf(alLlegar) === -1) esperando.push(alLlegar);
+    if (leyendo) return;
+    if (intentoEn && Date.now() - intentoEn < 15000) return;
+    leyendo = leer().then(function (llegada) {
+      if (llegada === 'viejo') return null;           /* `olvidar` ya ha pedido otra lectura si había quien esperara */
+      if (llegada) { var avisar = esperando; esperando = []; avisar.forEach(function (f) { try { f(); } catch (e) { /* un repintado que falla no debe parar a los demás */ } }); }
+      else esperando = [];
+      return llegada;
+    });
+  }
+
+  /* Una promesa que se cumple cuando la copia está leída (o no se ha podido leer): para quien tiene que mirar ya, como el lector de PDF. */
+  function cargado() {
+    if (lista) return Promise.resolve(lista);
+    if (!leyendo && !(intentoEn && Date.now() - intentoEn < 15000)) asegurar();
+    return leyendo || Promise.resolve(null);
+  }
+
+  /* El índice ha cambiado (se archivó, se reabrió, se reconstruyó): la copia ya no vale. */
+  function olvidar() { lista = null; intentoEn = 0; turno++; if (leyendo) { leyendo = null; if (esperando.length) asegurar(); } }
+
+  /* Se enteran solas de que el índice cambia: se apunta después de que el cambio esté escrito. */
+  if (window.IndiceArchivo) {
+    ['anadirEntrada', 'quitarEntrada', 'guardar', 'cambiarTercero'].forEach(function (clave) {
+      var comoEra = IndiceArchivo[clave];
+      if (typeof comoEra !== 'function') return;
+      IndiceArchivo[clave] = function () {
+        var hecho = comoEra.apply(this, arguments);
+        Promise.resolve(hecho).then(olvidar, olvidar);
+        return hecho;
+      };
+    });
+  }
+
+  return {
+    asegurar: asegurar, cargado: cargado, olvidar: olvidar, listo: function () { return !!lista; },
+    porNumero: porNumero, porNombre: porNombre, delHilo: delHilo, deLaMatricula: deLaMatricula
+  };
+})();
+
+;
 /* ---- js/bandeja-correos.js ---- */
 /* ============================================================
    bandeja-correos.js — los correos que esperan a ser un asunto.
@@ -89008,8 +89151,8 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
      carpeta para la misma gestión, con la fecha de hoy, y nadie se
      daría cuenta.
 
-     Se mira contra asuntos.json, que tiene todos: los abiertos y los ya
-     archivados.
+     Se mira contra asuntos.json (los abiertos) y, si ninguno encaja, contra
+     los cerrados del ARCHIVO (fila 869, js/asuntos-cerrados-reconocer.js).
      ========================================================== */
 
   function sinElRe(texto) {
@@ -89022,22 +89165,32 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
   /* Fila 627 (docs/627-ASUNTO-Y-EXTRACTO.md): el asunto del correo lleva siempre el número del asunto (A26-0137), también
      cuando quien contesta cambia el principio. Se busca el asunto que tiene ese número; el número tiene que estar entero
      (A26-013 no es A26-0137) y suelto (sin letras o cifras pegadas). */
-  function asuntoPorNumeroEnElTexto(texto) {
-    var registro = (App.E.registro && App.E.registro.asuntos) || {};
-    var t = String(texto || '').toUpperCase();
-    if (t.indexOf('A') === -1) return null;
+  /* El primero de `candidatos` ({ nombre, numero, ficha }) cuyo número sale entero y suelto en el texto, o null. */
+  function buscarNumero(t, candidatos) {
     var hallado = null;
-    Object.keys(registro).forEach(function (nombre) {
-      var numero = String((registro[nombre] || {}).numero || (window.Numeros && Numeros.delNombreDeAsunto ? Numeros.delNombreDeAsunto(nombre) : '') || '').trim().toUpperCase();
+    candidatos.forEach(function (c) {
+      var numero = String(c.numero || '').trim().toUpperCase();
       if (!numero || hallado) return;
       var desde = 0, i;
       while ((i = t.indexOf(numero, desde)) !== -1) {
         var antes = i === 0 ? '' : t.charAt(i - 1), despues = t.charAt(i + numero.length);
-        if (!/[A-Z0-9]/.test(antes) && !/[A-Z0-9]/.test(despues)) { hallado = { nombre: nombre, ficha: registro[nombre] || {} }; return; }
+        if (!/[A-Z0-9]/.test(antes) && !/[A-Z0-9]/.test(despues)) { hallado = { nombre: c.nombre, ficha: c.ficha }; return; }
         desde = i + 1;
       }
     });
     return hallado;
+  }
+
+  /* Fila 869: sin ningún abierto que encaje, los asuntos cerrados (la copia del índice del ARCHIVO, `CerradosReconocer`); gana el abierto. */
+  function asuntoPorNumeroEnElTexto(texto) {
+    var registro = (App.E.registro && App.E.registro.asuntos) || {};
+    var t = String(texto || '').toUpperCase();
+    if (t.indexOf('A') === -1) return null;
+    var abiertos = Object.keys(registro).map(function (nombre) {
+      var numero = (registro[nombre] || {}).numero || (window.Numeros && Numeros.delNombreDeAsunto ? Numeros.delNombreDeAsunto(nombre) : '');
+      return { nombre: nombre, numero: numero, ficha: registro[nombre] || {} };
+    });
+    return buscarNumero(t, abiertos) || (window.CerradosReconocer ? buscarNumero(t, CerradosReconocer.porNumero()) : null);
   }
 
   function asuntoQueYaExiste(datos) {
@@ -89049,16 +89202,20 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
     if (delCuerpo) { delCuerpo.por = 'por el número'; return delCuerpo; }
     var titulo = U.normalizar(sinElRe(datos.asunto));
     if (titulo.length < 12) return null;
-    var mejor = null;
-    Object.keys(registro).forEach(function (nombre) {
-      var n = U.normalizar(nombre);
-      if (n.length < 12) return;
-      if (titulo.indexOf(n) === -1) return;
-      if (!mejor || n.length > U.normalizar(mejor.nombre).length) {
-        mejor = { nombre: nombre, ficha: registro[nombre] || {}, por: 'responde a nuestro correo' };
-      }
-    });
-    return mejor;
+    function elMasLargo(candidatos) {
+      var mejor = null;
+      candidatos.forEach(function (c) {
+        var n = U.normalizar(c.nombre);
+        if (n.length < 12) return;
+        if (titulo.indexOf(n) === -1) return;
+        if (!mejor || n.length > U.normalizar(mejor.nombre).length) {
+          mejor = { nombre: c.nombre, ficha: c.ficha || {}, por: 'responde a nuestro correo' };
+        }
+      });
+      return mejor;
+    }
+    var abiertos = Object.keys(registro).map(function (nombre) { return { nombre: nombre, ficha: registro[nombre] || {} }; });
+    return elMasLargo(abiertos) || (window.CerradosReconocer ? elMasLargo(CerradosReconocer.porNombre()) : null);   /* fila 869: gana el abierto */
   }
 
   function estaArchivado(ficha) {
@@ -89112,7 +89269,7 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
         }
       }
     }
-    return null;
+    return (window.CerradosReconocer && CerradosReconocer.delHilo(id)) || null;   /* fila 869: sin abierto, el cerrado que lo guardó */
   }
 
   /* Igual que asuntoDelHilo, pero buscando por matrícula: para cada
@@ -89133,7 +89290,7 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
         }
       }
     }
-    return null;
+    return (window.CerradosReconocer && CerradosReconocer.deLaMatricula(matriculas)) || null;   /* fila 869 */
   }
 
   /* La huella por hilo (propio o del que se contesta), la huella por
@@ -89146,6 +89303,18 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
 
   function asuntoLimpioDelCorreo(d) {
     return sinElRe((d && d.asunto) || '').trim().toLowerCase();
+  }
+
+  /* La huella del hilo de un correo (fila 869: también la usa js/bandeja-guardar-archivado.js). */
+  function huellaDelCorreo(d) {
+    return {
+      id: d.id,
+      asunto: asuntoLimpioDelCorreo(d),
+      visto: parseInt(d.mensajes, 10) || 1,
+      matriculas: Array.isArray(d.matriculas) ? d.matriculas.filter(Boolean) : [],
+      metidoPor: App.E.usuario,
+      metidoEl: U.ahora()
+    };
   }
 
   /* Apunta la huella en el asunto de destino y la quita de cualquier
@@ -89173,15 +89342,7 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
         }
       }
 
-      var huella = {
-        id: d.id,
-        asunto: asuntoLimpioDelCorreo(d),
-        visto: parseInt(d.mensajes, 10) || 1,
-        matriculas: Array.isArray(d.matriculas) ? d.matriculas.filter(Boolean) : [],
-        metidoPor: App.E.usuario,
-        metidoEl: U.ahora()
-      };
-      await App.anotarLista(nombreAsunto, 'hilos', { anadir: [huella] });
+      await App.anotarLista(nombreAsunto, 'hilos', { anadir: [huellaDelCorreo(d)] });
     } catch (e) {
       U.aviso('El correo está guardado, pero no he podido apuntar el hilo: ' + U.mensajeDeError(e), 'ambar');
     }
@@ -89257,7 +89418,8 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
     asuntoDeLaMatricula: asuntoDeLaMatricula,
     asuntoDeEsteCorreo: asuntoDeEsteCorreo,
     asuntoPorNumeroEnElTexto: asuntoPorNumeroEnElTexto,
-    enlaceAGmail: enlaceAGmail
+    enlaceAGmail: enlaceAGmail,
+    huellaDelCorreo: huellaDelCorreo
   });
   Object.assign(N, {
     sinElRe: sinElRe,
@@ -89266,6 +89428,68 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
     escribirSeguidos: escribirSeguidos,
     enlaceAGmail: enlaceAGmail
   });
+})();
+
+;
+/* ---- js/bandeja-guardar-archivado.js ---- */
+/* ============================================================
+   bandeja-guardar-archivado.js — guardar un correo en un asunto CERRADO sin reabrirlo (fila 869).
+
+   Un asunto archivado ya no tiene su ficha en `_GESTOR/asuntos.json`: vive en `_ficha.json` de su carpeta del ARCHIVO (fila 64).
+   `App.anotarLista` y `Notas.anadirAuto` escriben en `asuntos.json` y, con un cerrado, dejarían allí una ficha suelta (solo con notas e
+   hilos). Con «Guardar sin reabrir» la nota del correo y la huella de su hilo se escriben entonces en esa `_ficha.json`, y la
+   huella también en la entrada del índice del ARCHIVO (para reconocer la próxima respuesta). Los asuntos cerrados que sí siguen en
+   `asuntos.json` (los de antes de la fila 64) van por el camino de siempre.
+   ============================================================ */
+window.BandejaArchivado = (function () {
+
+  /* ¿Cerrado y sin ficha en asuntos.json? Entonces su ficha está en su carpeta. */
+  function esDelArchivo(elAsunto) {
+    if (!window.Bandeja || !Bandeja.estaArchivado(elAsunto.ficha)) return false;
+    var registro = (App.E.registro && App.E.registro.asuntos) || {};
+    return !registro[elAsunto.nombre];
+  }
+
+  /* Cambia la ficha de la carpeta `destino` con `cambio(ficha)` y la vuelve a escribir. */
+  async function cambiarFicha(destino, cambio) {
+    if (!window.FichaArchivo) return;
+    var ficha = (await FichaArchivo.leer(destino)) || {};
+    cambio(ficha);
+    await FichaArchivo.escribir(destino, ficha);
+  }
+
+  /* La nota automática del correo: la misma forma que `Notas.anadirAuto`. */
+  async function anotarCorreo(destino, apunte) {
+    await cambiarFicha(destino, function (ficha) {
+      var nota = { texto: apunte.texto, quien: (window.Gestor && Gestor.usuario()) || '', cuando: U.ahora(), auto: true };
+      Object.keys(apunte.extra || {}).forEach(function (k) {
+        var v = apunte.extra[k];
+        if (v !== undefined && v !== null && v !== '') nota[k] = v;
+      });
+      ficha.notas = (Array.isArray(ficha.notas) ? ficha.notas : []).concat([nota]);
+      ficha.notaEl = nota.cuando; ficha.notaPor = nota.quien;
+    });
+  }
+
+  /* La huella del hilo, en la ficha y en el índice del ARCHIVO. */
+  async function apuntarHuella(destino, elAsunto, d) {
+    if (!d || !d.id) return;
+    var huella = Bandeja.huellaDelCorreo(d);
+    await cambiarFicha(destino, function (ficha) {
+      ficha.hilos = (Array.isArray(ficha.hilos) ? ficha.hilos : []).filter(function (h) { return !(h && h.id === d.id); }).concat([huella]);
+    });
+    if (!window.IndiceArchivo) return;
+    try {
+      var leido = await IndiceArchivo.leerDisco({ todos: true });
+      var entrada = leido && leido.ok && (leido.datos.asuntos || []).filter(function (e) { return e.nombre === elAsunto.nombre; })[0];
+      if (!entrada) return;
+      entrada.hilos = (entrada.hilos || []).filter(function (h) { return h.id !== d.id; })
+        .concat([{ id: huella.id, matriculas: huella.matriculas }]);
+      await IndiceArchivo.anadirEntrada(entrada);
+    } catch (e) { /* el índice es prescindible: se reconstruye */ }
+  }
+
+  return { esDelArchivo: esDelArchivo, anotarCorreo: anotarCorreo, apuntarHuella: apuntarHuella };
 })();
 
 ;
@@ -89509,6 +89733,15 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
     return dentro.getDirectoryHandle(nombre);
   }
 
+  /* Fila 869: un cerrado que sigue cerrado y ya no está en asuntos.json no se anota ahí (dejaría una ficha suelta): se anota en su carpeta. */
+  function alArchivo(elAsunto, reabierto) {
+    return !reabierto && !!window.BandejaArchivado && BandejaArchivado.esDelArchivo(elAsunto);
+  }
+
+  function apuntarLaHuella(elAsunto, destino, d, reabierto) {
+    return alArchivo(elAsunto, reabierto) ? BandejaArchivado.apuntarHuella(destino, elAsunto, d) : N.apuntarHuella(elAsunto.nombre, d);
+  }
+
   async function guardarEnAsunto(item, elAsunto, reabierto) {
     var d = item.datos;
     var destino;
@@ -89528,7 +89761,7 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
     if (yaEstaba) {
       /* La huella sí se refresca: puede que el hilo traiga mensajes
          nuevos aunque el correo ya estuviera apuntado. */
-      await N.apuntarHuella(elAsunto.nombre, d);
+      await apuntarLaHuella(elAsunto, destino, d);
       enGmail('metidoEnUnAsunto', d);
       /* Fila 661: si le quedan adjuntos por guardar, solo se piden esos, y no hay otra línea en el Registro. */
       var faltan = await BandejaAAsunto.faltan(d);
@@ -89542,10 +89775,11 @@ window.CentroDeDatosCadaCinco = CentroDeDatosCadaCinco;
     var resultado = await meterLosFicheros(d, destino, elAsunto.nombre);
     try {
       var apunte = notaDelCorreo(d, resultado, reabierto ? '\nCon este correo se ha reabierto el asunto.' : '');
-      await window.Notas.anadirAuto({ nombre: elAsunto.nombre, ficha: {} },
+      if (alArchivo(elAsunto, reabierto)) await BandejaArchivado.anotarCorreo(destino, apunte);   /* fila 869: su ficha vive en su carpeta */
+      else await window.Notas.anadirAuto({ nombre: elAsunto.nombre, ficha: {} },
         apunte.texto, apunte.extra);
     } catch (e) { /* la nota es lo menos importante */ }
-    await N.apuntarHuella(elAsunto.nombre, d);
+    await apuntarLaHuella(elAsunto, destino, d, reabierto);
     enGmail('metidoEnUnAsunto', d);
     /* Fila 661: con adjuntos por guardar, el correo sigue en la bandeja hasta que se guarden (js/bandeja-a-asunto.js). */
     var sinQuitar = (d.adjuntos || []).length ? [] : await borrarDeLaBandeja(item);
@@ -90307,6 +90541,8 @@ var BandejaPantalla = (function () {
 
     pintarCaja(correos);
     aplicarPlegado();
+    /* Fila 869: los asuntos cerrados se leen una vez; cuando llegan, se pinta otra vez con ellos. */
+    if (n > 0 && window.CerradosReconocer) CerradosReconocer.asegurar(pintar);
   }
 
   function pintarCaja(correos) {
