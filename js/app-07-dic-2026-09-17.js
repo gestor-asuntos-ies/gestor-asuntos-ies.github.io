@@ -1644,7 +1644,7 @@ window.SoloConsulta = (function () {
   var CONCRETOS = ['.pestana[data-pantalla="nuevo"]', '#btn-nuevo-asunto', '#tablon-texto', '#tablon-para', '#tablon-mas'].join(',');
   var CAJAS = ['#pantalla-nuevo', '#pantalla-ajustes', '#pantalla-tipo-asunto', '#pantalla-herramientas', '#tablon', '#tablon-mas-panel', '#tablon-nota-fondo']
     .map(function (x) { return x + ' input, ' + x + ' select, ' + x + ' textarea'; }).join(',');
-  var ACCION = /^(\+ ?)?(Archivar|Pasar a Por liquidar|Liquidar|Guardar|Guardar aquí|Guardar en un asunto|Guardar PDF|Crear|Crear asunto con él|Crear el asunto|Borrar|Quitar|Cambiar el nombre|Reabrir|Enviar|Enviar estado|Añadir|Anotar|Marcar|Publicar|Restaurar|Traer|Importar|Subir|Vaciar|Duplicar|Renombrar|Probar|Arreglarlo|Actualizar|Nuevo asunto|Nuevo asunto para esta persona|Tomar el mando|Hecha$|Pegar la nota$|A asunto$|Separar|Unir$|Sacar páginas|Ajustar tamaño|Repartir entre terceros|Repartir ficheros entre terceros|Cambiar$|Cambiar los datos|Dar de alta|Devolver|Nueva plantilla|Unir con otro tipo|Unir con él|Convertir en plantilla|Cambiar la guía|No son el mismo)/i;
+  var ACCION = /^(\+ ?)?(Archivar|Pasar a Por liquidar|Liquidar|Guardar|Guardar aquí|Guardar en un asunto|Guardar PDF|Crear|Crear asunto con él|Crear el asunto|Borrar|Quitar|Cambiar el nombre|Reabrir|Enviar|Enviar estado|Añadir|Anotar|Marcar|Publicar|Restaurar|Traer|Importar|Subir|Vaciar|Duplicar|Renombrar|Probar|Arreglarlo|Actualizar|Nuevo asunto|Nuevo asunto para esta persona|Tomar el mando|Hecha$|Pegar la nota$|A asunto$|Separar|Unir$|Sacar páginas|Ajustar tamaño|Repartir entre terceros|Repartir ficheros entre terceros|Cambiar$|Cambiar los datos|Dar de alta|Devolver|Nueva plantilla|Es la misma persona|Unir con otro tipo|Unir con él|Convertir en plantilla|Cambiar la guía|No son el mismo)/i;
   /* Lo que se queda encendido aunque caiga en algo de arriba. */
   var DEJAR = ['#ajustes-solo-consulta', '#franja-solo-consulta-quitar', '#cuadro-cancelar', '#cuadro-aceptar',
     '[data-solo-lectura]', '.ficha-menu-boton', '#ficha-volver', '.boton-volver',
@@ -5484,50 +5484,193 @@ window.CarpetasEnDrive = CarpetasEnDrive;
 /* ---- js/usuarios.js ---- */
 /* ============================================================
    usuarios.js — la lista de nombres de quien entra (19-sep-2026, fila
-   72, docs/DETALLES-DE-MANTENIMIENTO.md, punto 2).
-
-   Al entrar se escribía un nombre en un campo de texto libre, sin
-   lista ni comprobación. Ese nombre queda escrito para siempre en
-   cada nota, en cada línea de historial de hito y en la señal de
-   presencia: "Francisco", "francisco" y "Francisco M." quedaban como
-   tres personas distintas.
+   72, docs/DETALLES-DE-MANTENIMIENTO.md, punto 2) y, desde la fila 814
+   (docs/814-NOMBRE-FIJO-DE-CADA-USUARIO.md), los nombres unidos.
 
    Se guarda en `_GESTOR/usuarios.json`, compartido con el resto de
-   ordenadores, igual que `grupos.json` o `tipos.json`. **No** se
-   tocan los nombres ya escritos en notas e historiales: eso es
-   historia y no se reescribe, esto solo evita que el problema siga
-   creciendo.
+   ordenadores, igual que `grupos.json` o `tipos.json`:
+   `{ nombres: [...], uniones: { "<repetido>": "<bueno>" } }`. Un fichero
+   sin `uniones` vale igual.
+
+   Al entrar el nombre se ELIGE de esta lista (fila 814): nadie lo escribe
+   ya cada día. Una persona nueva la da de alta Administración en Ajustes.
+   Si la misma persona quedó apuntada con dos nombres («Francisco» y
+   «francisco m.»), Administración los une: el repetido deja de salir, y
+   la app lo reconoce como la misma persona en lo que hizo con él
+   (`esLaMisma`). **No** se tocan los nombres ya escritos en notas e
+   historiales: eso es historia y no se reescribe.
+
+   Las uniones se tienen también en memoria (`cargar` las deja ahí) para
+   que `principalDe` y `esLaMisma` sean de respuesta inmediata.
    ============================================================ */
 var Usuarios = (function () {
 
   var FICHERO = 'usuarios.json';
+  var memoria = { nombres: [], uniones: {} };
 
-  /* La lista de nombres, o vacía si el fichero no existe todavía o no
-     se puede leer (primera vez, o sin permiso). */
-  async function cargar(gestor) {
-    var leido = null;
-    try { leido = await Carpetas.leerJson(gestor, FICHERO); } catch (e) { leido = null; }
-    return (leido && Array.isArray(leido.nombres)) ? leido.nombres.slice() : [];
+  function limpio(n) { return String(n == null ? '' : n).trim(); }
+
+  /* PURA: el contenido del fichero, con la forma de siempre. Una unión de un nombre consigo mismo, o sin uno de los
+     dos lados, no vale. */
+  function normalizar(leido) {
+    var nombres = [];
+    ((leido && Array.isArray(leido.nombres)) ? leido.nombres : []).forEach(function (n) {
+      var l = limpio(n);
+      if (l && nombres.indexOf(l) === -1) nombres.push(l);
+    });
+    var uniones = {};
+    var origen = (leido && leido.uniones && typeof leido.uniones === 'object' && !Array.isArray(leido.uniones)) ? leido.uniones : {};
+    Object.keys(origen).forEach(function (rep) {
+      var bueno = limpio(origen[rep]);
+      if (rep && bueno && rep !== bueno) uniones[rep] = bueno;
+    });
+    var salida = { nombres: nombres, uniones: uniones };
+    if (leido && Number(leido._esquema) > 0) salida._esquema = Number(leido._esquema);
+    return salida;
   }
 
-  /* Añade un nombre si no estaba ya, con comparación exacta a
-     propósito: unificar "Francisco" y "francisco" a mano sería
-     adivinar cuál de los dos es el bueno, y no es lo que pide esta
-     fila. Nunca impide entrar: un fallo aquí se traga, la sesión
-     sigue igual que si esto no existiera. */
+  async function leerFichero(gestor) {
+    var leido = null;
+    try { leido = await Carpetas.leerJson(gestor, FICHERO); } catch (e) { leido = null; }
+    return normalizar(leido);
+  }
+
+  /* El bueno al que lleva un nombre, siguiendo la cadena de uniones (sin bucles). Un nombre sin unir es el suyo. */
+  function principalEn(uniones, nombre) {
+    var n = limpio(nombre), visto = {}, camino = [];
+    while (uniones[n] && !visto[n]) { visto[n] = true; camino.push(n); n = uniones[n]; }
+    /* Una vuelta (un fichero mal fundido a mano): el mismo bueno para todos los de la vuelta, el primero por orden de letras. */
+    if (uniones[n]) n = camino.slice(camino.indexOf(n)).sort()[0];
+    return n;
+  }
+  function principalDe(nombre) { return principalEn(memoria.uniones, nombre); }
+
+  /* ¿Son la misma persona? Mismo bueno. Dos nombres en blanco no son nadie. */
+  function esLaMisma(a, b) {
+    var x = principalDe(a), y = principalDe(b);
+    return !!x && x === y;
+  }
+
+  /* Los nombres unidos a un bueno (los que llevan a él), en el orden de la lista. */
+  function repetidosDe(bueno) {
+    var p = principalDe(bueno);
+    return memoria.nombres.filter(function (n) { return n !== p && principalDe(n) === p; });
+  }
+
+  /* La lista tal como sale al entrar y en Ajustes: sin los repetidos. */
+  function nombresParaEntrar() {
+    return memoria.nombres.filter(function (n) { return principalDe(n) === n; });
+  }
+
+  function recordar(datos) { memoria = { nombres: datos.nombres.slice(), uniones: Object.assign({}, datos.uniones) }; }
+
+  /* Todos los nombres de la lista, repetidos incluidos, o vacía si el fichero no existe todavía o no se puede leer
+     (primera vez, o sin permiso). Deja las uniones en memoria. */
+  async function cargar(gestor) {
+    var datos = await leerFichero(gestor);
+    recordar(datos);
+    return datos.nombres.slice();
+  }
+
+  /* Guarda por la cola de guardados: lee el fichero de ahora, aplica `cambiar` y lo escribe si devuelve algo. */
+  async function guardarCon(gestor, cambiar) {
+    var hacer = async function () {
+      var datos = await leerFichero(gestor);
+      var salida = cambiar(datos);
+      if (!salida) { recordar(datos); return false; }
+      await Copias.guardar(gestor, FICHERO, salida);
+      recordar(salida);
+      return true;
+    };
+    return window.ColaGuardado ? ColaGuardado.poner(FICHERO, hacer) : hacer();
+  }
+
+  /* Añade un nombre si no estaba ya, con comparación exacta a propósito. Nunca impide entrar: un fallo aquí se traga,
+     la sesión sigue igual que si esto no existiera. */
   async function anadirSiHaceFalta(gestor, nombre) {
-    var limpio = String(nombre || '').trim();
-    if (!limpio || !gestor) return;
+    var l = limpio(nombre);
+    if (!l || !gestor) return;
     try {
-      var actual = await cargar(gestor);
-      if (actual.indexOf(limpio) !== -1) return;
-      actual.push(limpio);
-      await Copias.guardar(gestor, FICHERO, { nombres: actual });
+      await guardarCon(gestor, function (datos) {
+        if (datos.nombres.indexOf(l) !== -1) return null;
+        datos.nombres.push(l);
+        return datos;
+      });
     } catch (e) { /* no pasa nada: el nombre ya ha entrado en la sesión */ }
   }
 
-  return { FICHERO: FICHERO, cargar: cargar, anadirSiHaceFalta: anadirSiHaceFalta };
+  /* ---------- unir y separar (fila 814) ---------- */
+
+  /* Une `repetido` al `bueno`. Si el bueno ya estaba unido a otro, se une al bueno de ese (un bueno nunca es repetido de
+     otro); los que ya llevaban al repetido pasan a llevar al bueno. Devuelve el bueno de verdad, o '' si no se ha hecho
+     (el mismo nombre, o un nombre que no está en la lista). */
+  async function unir(gestor, repetido, bueno) {
+    var rep = limpio(repetido), resultado = '';
+    await guardarCon(gestor, function (datos) {
+      var b = principalEn(datos.uniones, bueno);
+      if (!rep || rep === b || datos.nombres.indexOf(rep) === -1 || datos.nombres.indexOf(b) === -1) return null;
+      Object.keys(datos.uniones).forEach(function (k) { if (datos.uniones[k] === rep) datos.uniones[k] = b; });
+      datos.uniones[rep] = b;
+      resultado = b;
+      return datos;
+    });
+    if (resultado) await pasarPerfil(rep, resultado);
+    return resultado;
+  }
+
+  /* Deshace la unión de un repetido: vuelve a salir al entrar y en Ajustes. Lo que ya se pasó de su perfil y su correo
+     al bueno se queda donde está. */
+  async function separar(gestor, repetido) {
+    var rep = limpio(repetido);
+    return guardarCon(gestor, function (datos) {
+      if (!datos.uniones[rep]) return null;
+      delete datos.uniones[rep];
+      return datos;
+    });
+  }
+
+  /* El perfil y el correo del repetido pasan al bueno si el bueno no tiene (cada uno por su lado); si los dos tienen, se
+     queda el del bueno. La entrada del repetido se borra. */
+  async function pasarPerfil(rep, bueno) {
+    if (!window.Perfil) return;
+    try {
+      await Perfil.cargar();
+      var pasar = {};
+      if (Perfil.perfilDe(bueno) === Perfil.ADMIN && Perfil.perfilDe(rep) !== Perfil.ADMIN) pasar.perfil = Perfil.perfilDe(rep);
+      if (!Perfil.correoDe(bueno) && Perfil.correoDe(rep)) pasar.correo = Perfil.correoDe(rep);
+      if (Object.keys(pasar).length) await Perfil.guardar(bueno, pasar);
+      if (Perfil.perfilDe(rep) !== Perfil.ADMIN || Perfil.correoDe(rep)) await Perfil.guardar(rep, { perfil: Perfil.ADMIN, correo: '' });
+    } catch (e) { /* la unión ya está hecha; el perfil se puede pasar a mano en Ajustes */ }
+  }
+
+  /* ---------- un conflicto de Dropbox en usuarios.json: los nombres se juntan, las uniones se funden por clave ---------- */
+
+  async function fusionarConflicto(g, nombreConflicto) {
+    var real, conflicto;
+    try {
+      real = await Carpetas.leerJson(g, FICHERO);
+      conflicto = JSON.parse(await Carpetas.leerTexto(g, nombreConflicto));
+    } catch (e) { return false; }
+    if (!conflicto || !Array.isArray(conflicto.nombres)) return false;
+    var a = normalizar(real), b = normalizar(conflicto);
+    var fusion = { nombres: a.nombres.slice(), uniones: Object.assign({}, b.uniones, a.uniones) };   /* si las dos unen el mismo nombre, gana el fichero real */
+    b.nombres.forEach(function (n) { if (fusion.nombres.indexOf(n) === -1) fusion.nombres.push(n); });
+    var I = window.Conflictos && Conflictos._interno;
+    if (I && I.conservarEsquemaMayor) I.conservarEsquemaMayor(fusion, real, conflicto);
+    await Copias.guardar(g, FICHERO, fusion);
+    if (I && I.archivarConflicto) await I.archivarConflicto(g, nombreConflicto);
+    recordar(fusion);
+    return true;
+  }
+
+  return {
+    FICHERO: FICHERO, cargar: cargar, anadirSiHaceFalta: anadirSiHaceFalta,
+    principalDe: principalDe, esLaMisma: esLaMisma, repetidosDe: repetidosDe, nombresParaEntrar: nombresParaEntrar,
+    unir: unir, separar: separar, fusionarConflicto: fusionarConflicto,
+    _normalizar: normalizar, _reiniciar: function () { memoria = { nombres: [], uniones: {} }; }
+  };
 })();
+window.Usuarios = Usuarios;
 
 ;
 /* ---- js/nombres-tipos.js ---- */
@@ -18981,62 +19124,49 @@ App.arrancar = async function () {
   App.pintarListaUsuarios();
 };
 
-/* ---------- la lista de nombres de quien entra (19-sep-2026, fila 72,
-   docs/DETALLES-DE-MANTENIMIENTO.md, punto 2) ----------
+/* ---------- la lista de nombres de quien entra (19-sep-2026, fila 72; fila 814, docs/814-NOMBRE-FIJO-DE-CADA-USUARIO.md) ----------
 
-   Un desplegable con los nombres ya usados, más "Otro…" para escribir
-   uno nuevo. Si la lista está vacía (primera vez, o sin permiso
-   todavía sobre la carpeta), no se pinta nada y el campo de texto se
-   comporta exactamente como hasta ahora. El campo de texto sigue
-   siendo la fuente de verdad que lee btn-entrar: el desplegable solo
-   le escribe el valor elegido y se aparta. */
+   Con nombres en `_GESTOR/usuarios.json`, el nombre se ELIGE del desplegable: no hay «Otro…» ni casilla para escribir, y
+   los nombres unidos a otro (Ajustes › El centro › «Quién usa la aplicación») no salen. Sin ningún nombre (la primera
+   vez de todas) o sin poder leer la lista, se escribe en la casilla, como siempre. `#campo-usuario` sigue siendo la
+   fuente de verdad que lee btn-entrar: el desplegable solo le escribe el valor elegido. */
 App.pintarListaUsuarios = async function () {
   var lista = $('campo-usuario-lista');
   var campo = $('campo-usuario');
   if (!lista || !campo || !App.E.abiertos) return;
+  var sinLista = function () { lista.classList.add('oculto'); campo.classList.remove('oculto'); };
   var tienePermiso = await Carpetas.permiso(App.E.abiertos, false);
-  if (!tienePermiso) return;
+  if (!tienePermiso) return sinLista();
 
   /* Fila 459: sin crear `_GESTOR`. Si las carpetas se pasaron a Drive desde otro ordenador, aquí (Dropbox) ya no
      debe aparecer nada; en una carpeta recién señalada, sin `_GESTOR` no hay usuarios que enseñar. */
   var gestor;
   try { gestor = await App.E.abiertos.getDirectoryHandle(App.CARPETA_GESTOR); }
-  catch (e) { return; }
-  var nombres = await Usuarios.cargar(gestor);
-  if (!nombres.length) return;
+  catch (e) { return sinLista(); }
+  await Usuarios.cargar(gestor);
+  var nombres = Usuarios.nombresParaEntrar();
+  if (!nombres.length) return sinLista();
 
   lista.innerHTML = '';
+  var elige = document.createElement('option');
+  elige.value = '';
+  elige.textContent = 'Elige tu nombre';
+  lista.appendChild(elige);
   nombres.forEach(function (n) {
     var op = document.createElement('option');
     op.value = n;
     op.textContent = n;
     lista.appendChild(op);
   });
-  var otro = document.createElement('option');
-  otro.value = '';
-  otro.textContent = 'Otro…';
-  lista.appendChild(otro);
 
-  var actual = campo.value.trim();
-  if (actual && nombres.indexOf(actual) !== -1) {
-    lista.value = actual;
-    campo.classList.add('oculto');
-  } else {
-    lista.value = '';
-    campo.classList.remove('oculto');
-  }
+  /* El nombre que recordaba este ordenador, si se ha unido a otro, sale ya como el bueno. */
+  var recordado = Usuarios.principalDe(campo.value.trim());
+  var vale = nombres.indexOf(recordado) !== -1;
+  lista.value = vale ? recordado : '';
+  campo.value = vale ? recordado : '';
+  campo.classList.add('oculto');
   lista.classList.remove('oculto');
-
-  lista.onchange = function () {
-    if (lista.value) {
-      campo.value = lista.value;
-      campo.classList.add('oculto');
-    } else {
-      campo.value = '';
-      campo.classList.remove('oculto');
-      campo.focus();
-    }
-  };
+  lista.onchange = function () { campo.value = lista.value; };
 };
 
 /* El texto de la versión, con «· copia sin internet» añadido cuando
@@ -19125,6 +19255,12 @@ App.cargarDatosDelCentro = async function () {
 };
 
 $('btn-entrar').onclick = async function () {
+  /* Fila 814: con la lista de nombres a la vista, no se entra sin elegir uno. */
+  var listaNombres = $('campo-usuario-lista');
+  if (listaNombres && !listaNombres.classList.contains('oculto') && !$('campo-usuario').value.trim()) {
+    U.aviso('Elige tu nombre en la lista para entrar.', 'malo');
+    return;
+  }
   var M = window.Medidas ? Medidas.tiempo : function () { return function () {}; };   /* fila 332: cuánto tarda entrar */
   var paso = function (t) { if (window.EntrarPasos) EntrarPasos.paso(t); };   /* fila 740: dice en qué se ha quedado */
   if (window.EntrarPasos) EntrarPasos.empezar();
@@ -19199,7 +19335,22 @@ $('btn-entrar').onclick = async function () {
        usuarios.json a medio escribir y darlo por roto (pasó de
        verdad, fila 72). Se espera, para no dejarlo escribiendo de
        fondo mientras ya se está leyendo el resto de ficheros. */
-    if (window.Usuarios && !(window.SoloConsulta && SoloConsulta.activo())) await Usuarios.anadirSiHaceFalta(App.E.gestor, App.E.usuario);   /* fila 260: en solo consulta no se apunta el nombre */
+    /* Fila 814: entrar ya no apunta nombres nuevos. Solo con la lista vacía (la primera vez de todas) queda apuntado el
+       primero; con nombres en la lista, el de quien entra tiene que ser uno de ellos (no el de un repetido). */
+    if (window.Usuarios) {
+      var enLista = await Usuarios.cargar(App.E.gestor);
+      if (!enLista.length) {
+        if (!(window.SoloConsulta && SoloConsulta.activo())) await Usuarios.anadirSiHaceFalta(App.E.gestor, App.E.usuario);   /* fila 260: en solo consulta no se apunta el nombre */
+      } else if (Usuarios.nombresParaEntrar().indexOf(App.E.usuario) === -1) {
+        App.E.usuario = '';
+        await Almacen.guardar('usuario', '');
+        $('campo-usuario').value = '';
+        App.pintarListaUsuarios();
+        U.aviso('Elige tu nombre en la lista para entrar.', 'malo');
+        if (window.EntrarPasos) EntrarPasos.fallo('Tu nombre no está en la lista de quien usa la aplicación. Elige uno de la lista; si no sales, que Administración te dé de alta en Ajustes.');
+        return;
+      }
+    }
 
     var finCargar = M('entrar.cargar');
     paso('Leyendo los datos del centro…');
@@ -20307,7 +20458,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '06-dic-2026 · 21:41';
+App.VERSION = '07-dic-2026 · 09:17';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20460,6 +20611,7 @@ App.VERSION = '06-dic-2026 · 21:41';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '814', fecha: '2026-12-07', texto: 'Al entrar, el nombre se elige de la lista: ya no hay «Otro…» ni casilla para escribirlo, así que nadie queda apuntado como «francisco» o «Francisco M.». Si una misma persona quedó con dos nombres, en Ajustes › El centro › «Quién usa la aplicación» el «⋮» de cada nombre tiene «Es la misma persona que…» para unirlos (el repetido deja de salir y la app lo reconoce en sus encargos, notas privadas del tablón, «Entendido» y columnas de Inicio) y «Separar» para deshacerlo. Una persona nueva la da de alta Administración con «+ Añadir persona».' },
   { id: '815', fecha: '2026-12-06', texto: 'El tablón de Inicio es más cómodo. Escribir una nota ya no empuja la lista de asuntos: se escribe en la línea de siempre, Intro la pega y Mayús+Intro hace un salto de línea; el botón «Más» abre un cuadro con «Día», «Hora», «Avisar», «Solo para mí» y «Color». Cada nota enseña hasta tres renglones y debajo quién la escribió y cuándo, y delante tiene una casilla para marcarla como hecha. Al pulsar una nota se abre entera, con «Hecha», «Cambiar», «A asunto» y «Borrar» a la vista (ya no hay menú ⋮). Las notas con hora, además de la ventana de la app, avisan con un aviso de Windows; el navegador pide el permiso una sola vez, al pegar la primera nota con hora.' },
   { id: '843', fecha: '2026-12-06', texto: 'Junto al tablón de Inicio hay un botón con un teléfono: «Apuntar llamada». Sirve para apuntar al momento una llamada recibida (o hecha) aunque no tengas el asunto abierto: eliges quién ha llamado entre todas las personas y empresas de la aplicación, con su teléfono, y, si quieres, de qué asunto es (con los asuntos de esa persona primero) y de qué tarea. Sin asunto, la llamada queda en «Por clasificar»: en «Ha llegado» sale «N llamadas por clasificar» y, dentro, cada una tiene «Llevar a un asunto» (también «Nuevo asunto»), «Dejarla suelta» y «Corregir». Las sueltas están en «Llamadas sueltas».' },
   { id: '845', fecha: '2026-12-06', texto: 'El plazo para conservar un asunto cerrado empieza ahora cuando termina el trámite, no el día en que se pulsa «Cerrar el asunto». En la ficha de un asunto cerrado, bajo la cabecera, sale «Cerrado el … · Fin del trámite: …» (el día más reciente en que se envió, se registró o se fechó uno de sus documentos), con un lápiz para corregirlo; los asuntos que ya estaban cerrados lo reciben solos. En los ajustes de cada tipo, «Conservar ___ años desde el fin del trámite» y «Tabla de valoración»: solo avisan los tipos con años y con tabla. En Ajustes › Problemas, «Mandar a la papelera» pasa a ser «Eliminar con autorización…»: pide el día y el número de la autorización de la Comisión Andaluza de Valoración de Documentos, y la papelera lo apunta.' },
@@ -21142,11 +21294,16 @@ window.InicioColumnas = (function () {
 
   function usuario() { return (window.Gestor && Gestor.usuario && Gestor.usuario()) || ''; }
 
-  function hueso() {
-    var h = (window.U && U.hueso) ? U.hueso(usuario()) : String(usuario()).toLowerCase().replace(/[^a-z0-9]/g, '');
+  function hueso(nombre) {
+    var n = nombre === undefined ? usuario() : nombre;
+    var h = (window.U && U.hueso) ? U.hueso(n) : String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
     return h || 'sin-nombre';
   }
-  function nombreDeFichero() { return hueso() + '.json'; }
+  function nombreDeFichero(nombre) { return hueso(nombre) + '.json'; }
+
+  /* Fila 814: los nombres unidos al de esta persona (Ajustes › El centro › «Quién usa la aplicación»). Sus columnas
+     guardadas con el nombre repetido valen mientras no haya unas guardadas con el bueno. */
+  function repetidos() { return window.Usuarios ? Usuarios.repetidosDe(usuario()) : []; }
 
   function soloPorMarca() { return !!(window.SoloConsulta && SoloConsulta.soloPorMarca && SoloConsulta.soloPorMarca()); }
 
@@ -21182,20 +21339,30 @@ window.InicioColumnas = (function () {
 
   /* ---------- leer ---------- */
 
-  function leerLocal() {
-    try { return JSON.parse(window.localStorage.getItem(CLAVE_LOCAL + hueso())); } catch (e) { return null; }
+  function leerLocal(nombre) {
+    try { return JSON.parse(window.localStorage.getItem(CLAVE_LOCAL + hueso(nombre))); } catch (e) { return null; }
   }
 
   /* Al entrar (js/nucleo.js), antes del primer pintado. Nunca falla: sin nada guardado, el orden de siempre. */
   async function cargar() {
     orden = null;
     try {
-      if (soloPorMarca()) { orden = limpiar(leerLocal()); return; }
+      if (soloPorMarca()) {
+        orden = limpiar(leerLocal());
+        var r = repetidos();
+        for (var j = 0; j < r.length && !orden && !leerLocal(); j++) orden = limpiar(leerLocal(r[j]));
+        return;
+      }
       var g = window.Gestor && Gestor.carpetaGestor();
       if (!g) return;
       var carpeta = await Carpetas.crear(g, CARPETA);
       var leido = await Carpetas.leerJson(carpeta, nombreDeFichero());
       orden = limpiar(leido && leido.columnasInicio);
+      var rep = repetidos();
+      for (var i = 0; i < rep.length && !leido; i++) {
+        try { leido = await Carpetas.leerJson(carpeta, nombreDeFichero(rep[i])); } catch (e) { leido = null; }
+        orden = limpiar(leido && leido.columnasInicio);
+      }
     } catch (e) { /* sin lo guardado, el orden de siempre */ }
     finally { pintarEnlace(); }
   }
@@ -34213,6 +34380,10 @@ window.AdministracionesFicha = AdministracionesFicha;
       }
       if (real === 'perfiles.json' && window.Perfil) {   /* fila 287: por nombre */
         if (await Perfil.fusionarConflicto(g, nombre)) U.aviso('Se han unido los cambios de los dos ordenadores en ' + real + '.', '');
+        continue;
+      }
+      if (real === 'usuarios.json' && window.Usuarios) {   /* fila 814: los nombres se juntan, las uniones por clave */
+        if (await Usuarios.fusionarConflicto(g, nombre)) U.aviso('Se han unido los cambios de los dos ordenadores en ' + real + '.', '');
         continue;
       }
       if (real === 'encargos.json' && window.Encargos) {   /* fila 289: por id */
@@ -65042,8 +65213,8 @@ window.FichaPersona = FichaPersona;
   function claveAviso(n) { return n.hora ? n.para + ' ' + n.hora + ' ' + n.antes : ''; }
 
   function atendidaPorMi(n) {
-    var yo = U.normalizar(quienSoy()), k = claveAviso(n);
-    return !!yo && n.atendido.some(function (a) { return a.m === k && U.normalizar(a.q) === yo; });
+    var yo = quienSoy(), k = claveAviso(n);
+    return !!U.normalizar(yo) && n.atendido.some(function (a) { return a.m === k && mismaPersona(a.q, yo); });
   }
 
   function normalizar(leido) {
@@ -65115,9 +65286,15 @@ window.FichaPersona = FichaPersona;
     return (window.Gestor && window.Gestor.usuario && window.Gestor.usuario()) || '';
   }
 
+  /* Fila 814: dos nombres son la misma persona si están unidos en Ajustes (js/usuarios.js) o solo se distinguen por
+     mayúsculas y tildes, como siempre. */
+  function mismaPersona(a, b) {
+    return U.normalizar(a) === U.normalizar(b) || !!(window.Usuarios && Usuarios.esLaMisma(a, b));
+  }
+
   function laVeo(n) {
     if (!n.privada) return true;
-    return U.normalizar(n.autor) === U.normalizar(quienSoy());
+    return mismaPersona(n.autor, quienSoy());
   }
 
   /* ---------- arranque ---------- */
@@ -65173,7 +65350,7 @@ window.FichaPersona = FichaPersona;
     notas: function () { return notas; },
     fallo: function () { return fallo; },
     laVeo: laVeo,
-    quienSoy: quienSoy,
+    quienSoy: quienSoy, mismaPersona: mismaPersona,
     cambiar: cambiar,
     leerFresco: leerFresco,
     ANTELACIONES: ANTELACIONES,
@@ -66338,7 +66515,7 @@ var TablonCompactoNucleo = TablonCompactoNucleo || {};
             /* Una nota se hace privada para su autor. Si la escribió el
                compañero y la escondes tú, dejarías de verla sin poder
                volver atrás, así que pasa a ser tuya. */
-            if (privadaAhora && U.normalizar(x.autor) !== U.normalizar(Tablon.quienSoy())) {
+            if (privadaAhora && !Tablon.mismaPersona(x.autor, Tablon.quienSoy())) {
               x.autor = Tablon.quienSoy();
             }
           });
@@ -102336,6 +102513,9 @@ var Perfil = (function () {
   function correo() { return correoDe(usuario); }
   function textoDeEntrada() { return 'Entras como ' + textoDe(organo()) + '. Ves los asuntos de tu órgano.'; }
 
+  /* Fila 814: un nombre unido a otro es la misma persona (js/usuarios.js). */
+  function mismaPersona(a, b) { return window.Usuarios ? Usuarios.esLaMisma(a, b) : a === b; }
+
   /* ¿Lo ve quien entra? Administración, todo; un directivo, los de su órgano y los que nacieron de un encargo suyo.
      Los tipos de «Varios» o sin asignar no entran, salvo por un encargo. */
   function veAsunto(a) {
@@ -102343,7 +102523,7 @@ var Perfil = (function () {
     var o = window.TiposOrgano && window.App && App.tipoDeAsunto ? TiposOrgano.deNombre(App.tipoDeAsunto(a)) : '';
     if (o && o === organo()) return true;
     var enc = a && a.ficha && a.ficha.encargos;
-    return Array.isArray(enc) && enc.some(function (e) { return e && e.de === usuario; });
+    return Array.isArray(enc) && enc.some(function (e) { return e && mismaPersona(e.de, usuario); });
   }
 
   /* ---------- guardar (solo Administración, desde Ajustes) ---------- */
@@ -104123,6 +104303,11 @@ window.Esperas = Esperas;
    (opcional). Se guarda al cambiar, sin botón «Guardar». «+ Añadir persona»
    escribe un nombre nuevo en `usuarios.json`. Solo la ve Administración (un
    directivo no tiene Ajustes). Como js/hitos-ajustes.js: se cuelga solo.
+
+   Fila 814 (docs/814-NOMBRE-FIJO-DE-CADA-USUARIO.md): cada nombre lleva un «⋮»
+   con «Es la misma persona que…» (une el nombre a otro de la lista; el repetido
+   deja de salir aquí y al entrar) y, si ya tiene nombres unidos, «Separar <nombre>».
+   Debajo del nombre, en gris, «También: …».
    ============================================================ */
 var PerfilAjustes = (function () {
 
@@ -104161,7 +104346,8 @@ var PerfilAjustes = (function () {
     var g = window.Gestor && Gestor.carpetaGestor();
     if (!g) return;
     await Perfil.cargar();
-    var nombres = await Usuarios.cargar(g);
+    await Usuarios.cargar(g);
+    var nombres = Usuarios.nombresParaEntrar();
     var caja = $('tabla-perfiles');
     if (!caja) return;
     $('perfiles-pie').textContent = Perfil.resumen(nombres);
@@ -104171,7 +104357,12 @@ var PerfilAjustes = (function () {
       var f = document.createElement('div');
       f.className = 'fila-tipo perfil-fila';
       f.dataset.nombre = n;
-      f.innerHTML = '<span class="nombre-tipo">' + U.escapar(n) + '</span>' +
+      var tambien = Usuarios.repetidosDe(n);
+      f.innerHTML = '<span class="nombre-tipo perfil-nombre" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">' +
+          '<span>' + U.escapar(n) +
+            (tambien.length ? '<span class="suave perfil-tambien" style="display:block;font-size:12px;font-weight:400">También: ' + U.escapar(tambien.join(', ')) + '</span>' : '') + '</span>' +
+          '<button type="button" class="boton perfil-mas" title="Más opciones de ' + U.escapar(n) + '" aria-label="Más opciones de ' + U.escapar(n) + '">⋮</button>' +
+        '</span>' +
         '<select class="campo perfil-elegir" data-ayuda-clave="perfil">' + Perfil.PERFILES.map(function (p) {
           return '<option value="' + p.valor + '"' + (Perfil.perfilDe(n) === p.valor ? ' selected' : '') + '>' + U.escapar(p.texto) + '</option>';
         }).join('') + '</select>' +
@@ -104180,7 +104371,44 @@ var PerfilAjustes = (function () {
       sel.onchange = function () { cambiar(n, { perfil: sel.value }); };
       cor.onchange = function () { cambiar(n, { correo: cor.value }); };
       caja.appendChild(f);
+      if (window.FichaMenus) {
+        var opciones = [{ texto: 'Es la misma persona que…', alPulsar: function () { unir(n, nombres); } }];
+        tambien.forEach(function (r) { opciones.push({ texto: 'Separar ' + r, alPulsar: function () { separar(r); } }); });
+        FichaMenus.montar(f.querySelector('.perfil-mas'), opciones);
+      }
     });
+  }
+
+  /* «Es la misma persona que…»: pregunta cuál es el bueno, entre los demás nombres de la lista. */
+  async function unir(repetido, nombres) {
+    var g = window.Gestor && Gestor.carpetaGestor();
+    var otros = nombres.filter(function (x) { return x !== repetido; });
+    if (!g) return;
+    if (!otros.length) { U.aviso('No hay otro nombre en la lista con el que unir «' + repetido + '».', 'ambar'); return; }
+    var ok = await U.preguntar('Es la misma persona que…',
+      '<p>«' + U.escapar(repetido) + '» es la misma persona que… (escribe para buscar y elige el nombre bueno). ' +
+      '«' + U.escapar(repetido) + '» dejará de salir al entrar y en esta lista; lo que hizo con ese nombre seguirá siendo suyo.</p>' +
+      '<input id="unir-persona-bueno" class="campo" list="unir-persona-lista" placeholder="Nombre bueno" autocomplete="off">' +
+      '<datalist id="unir-persona-lista">' + otros.map(function (x) { return '<option value="' + U.escapar(x) + '">'; }).join('') + '</datalist>',
+      'Unir');
+    if (!ok) return;
+    var escrito = U.normalizar(($('unir-persona-bueno').value || '').trim());
+    var bueno = otros.filter(function (x) { return U.normalizar(x) === escrito; })[0];
+    if (!bueno) { U.aviso('Ese nombre no está en la lista. Elige uno de los que salen al escribir.', 'ambar'); return; }
+    try {
+      var hecho = await Usuarios.unir(g, repetido, bueno);
+      if (hecho) U.aviso('«' + repetido + '» queda unido a «' + hecho + '».', 'bueno');
+      else U.aviso('No se ha podido unir: «' + repetido + '» y «' + bueno + '» ya no están en la lista como antes. Mira la lista y vuelve a probar.', 'ambar');
+    } catch (e) { U.fallo('No he podido unirlos', e); }
+    pintar();
+  }
+
+  async function separar(repetido) {
+    var g = window.Gestor && Gestor.carpetaGestor();
+    if (!g) return;
+    try { await Usuarios.separar(g, repetido); U.aviso('«' + repetido + '» vuelve a salir en la lista.', 'bueno'); }
+    catch (e) { U.fallo('No he podido separarlo', e); }
+    pintar();
   }
 
   async function cambiar(nombre, cambios) {
@@ -104317,7 +104545,7 @@ var Encargos = (function () {
   function sinAtender() { return datos.encargos.filter(function (e) { return e.estado === 'sin-atender'; }); }
   /* Los de un directivo, sin los retirados, del más nuevo al más viejo. */
   function deDirectivo(nombre) {
-    return datos.encargos.filter(function (e) { return e.de === nombre && e.estado !== 'retirado'; })
+    return datos.encargos.filter(function (e) { return (window.Usuarios ? Usuarios.esLaMisma(e.de, nombre) : e.de === nombre) && e.estado !== 'retirado'; })   /* fila 814: también los hechos con un nombre unido al suyo */
       .sort(function (x, y) { return String(y.cuando).localeCompare(String(x.cuando)); });
   }
 
@@ -137125,7 +137353,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -143222,7 +143450,7 @@ window.PorLiquidarLiquidar = (function () {
 
   async function nombresDeEntrada() {
     var nombres = [];
-    try { if (window.Usuarios && App.E.gestor) nombres = await Usuarios.cargar(App.E.gestor); } catch (e) { nombres = []; }
+    try { if (window.Usuarios && App.E.gestor) { await Usuarios.cargar(App.E.gestor); nombres = Usuarios.nombresParaEntrar(); } }   /* fila 814: sin los nombres unidos a otro */ catch (e) { nombres = []; }
     if (App.E.usuario && nombres.indexOf(App.E.usuario) === -1) nombres.unshift(App.E.usuario);
     return nombres;
   }
