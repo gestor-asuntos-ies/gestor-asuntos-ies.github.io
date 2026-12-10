@@ -20473,7 +20473,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '07-dic-2026 · 15:48';
+App.VERSION = '10-dic-2026 · 15:32';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20626,6 +20626,7 @@ App.VERSION = '07-dic-2026 · 15:48';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '910', fecha: '2026-12-10', texto: 'El robot de Séneca ya entra desde cualquier «Registrar», no solo desde la tarea de papel: la tarea «Registrar» de las guías antiguas, el «⋯» del documento en la mesa del hito y «Registrar» en la lista de documentos de la ficha. Con el robot en ese Chrome, el asiento se rellena en Séneca (Libro de entrada o de salida según la tarea o el tipo de documento; si no se sabe, te pregunta «¿Entrada o salida?») y el sellado llega solo. Sin el robot, todo sigue como siempre.' },
   { id: '870', fecha: '2026-12-07', texto: 'En Etiquetas, pestaña «Tutores legales», el buscador encuentra también a un padre, madre o tutor por su nombre («tutora de Marina y Pablo Aguilar Ponce») y saca su etiqueta solo a su nombre, como la de los padres elegidos al Consejo Escolar. Elegir a un alumno sigue dando la etiqueta de la familia con los dos tutores.' },
   { id: '903', fecha: '2026-12-07', texto: 'Nueva extensión de Chrome «Robot de Séneca»: con ella instalada y Séneca abierto, «Registrar» de una tarea de papel rellena el asiento del libro que toca (clase, destino o procedencia, extracto, modo de envío); tú lo repasas y pulsas «Guardar» en Séneca, y entonces la extensión adjunta el PDF y trae el sellado a la tarea. En el recorrido de cada tipo de documento hay un desplegable nuevo, «Clase en Séneca». Sin la extensión, «Registrar» funciona como siempre.' },
   { id: '902', fecha: '2026-12-07', texto: 'Al poner a la firma o registrar un PDF, si el texto ocupa el sitio donde Séneca pone el sello (arriba a la derecha en el registro de entrada, arriba a la izquierda en el de salida), la app hace el hueco sola y avisa. Ya no hace falta pulsar «Ajustar tamaño». El original queda en versiones previas.' },
@@ -52747,8 +52748,12 @@ var FichaDocumentosFila = (function () {
 
       var reg = entrada('Registrar', 'ficha-documento-registrar', 'Dar registro de entrada o salida a este documento', async function () {
         reg.disabled = true;
-        if (window.HuecoSelloSolo) await HuecoSelloSolo.alRegistrar(a, f.nombre);   /* fila 902 */
-        await Registro.abrirCuadro(a, f.nombre, function () { I.pintar(a); });
+        var hueco = function () { return window.HuecoSelloSolo ? HuecoSelloSolo.alRegistrar(a, f.nombre) : null; };   /* fila 902 */
+        var viaRobot = window.RegistrarConRobot ? await RegistrarConRobot.intentar(a, f.nombre, { antes: hueco }) : { robot: false, cancelado: false };   /* fila 910: el robot de Séneca, si está en este Chrome */
+        if (!viaRobot.robot && !viaRobot.cancelado) {
+          await hueco();
+          await Registro.abrirCuadro(a, f.nombre, function () { I.pintar(a); });
+        }
         reg.disabled = false;
       });
       enMenu.push(reg);
@@ -84891,8 +84896,14 @@ window.HitosDocumentoMenu = (function () {
     if (window.FichaDocumentos) { try { FichaDocumentos.pintar(a); } catch (e) { /* no crítico */ } }
   }
 
-  async function accionRegistrar(a, hito, nombre) {
-    if (window.HuecoSelloSolo) await HuecoSelloSolo.alRegistrar(a, nombre);   /* fila 902 */
+  async function accionRegistrar(a, hito, nombre, sentido) {
+    var hueco = function () { return window.HuecoSelloSolo ? HuecoSelloSolo.alRegistrar(a, nombre) : null; };   /* fila 902 */
+    /* Fila 910: con el robot de Séneca en este Chrome, el asiento va allí y el sellado llega solo (RegistroSellado.asociar marca la tarea). `sentido`: el de la tarea de la guía. */
+    if (window.RegistrarConRobot) {
+      var r = await RegistrarConRobot.intentar(a, nombre, { sentido: sentido || '', antes: hueco });
+      if (r.robot || r.cancelado) return;
+    }
+    await hueco();
     var antesNombres = await ficherosDeLaCarpeta(a);
     await Registro.abrirCuadro(a, nombre, function () {
       trasElCambio(a, hito, antesNombres);
@@ -102789,7 +102800,7 @@ var HitoMesaRecetas = (function () {
   async function registrarPaso(a, h, g) {
     var doc = await documentoColgado(a, h, g);
     if (!doc) { U.aviso('Esta tarea aún no tiene documento.', 'ambar'); return; }
-    if (window.HitosDocumentoMenu) await HitosDocumentoMenu.registrar(a, h, doc);
+    if (window.HitosDocumentoMenu) await HitosDocumentoMenu.registrar(a, h, doc, window.RegistrarConRobot ? RegistrarConRobot.sentidoDeReceta(g) : '');   /* fila 910: el sentido de la tarea, para el robot de Séneca */
   }
 
   /* Firmar: lo que se hace es llevar el documento a firmar, que empieza con «Ruta» (js/documentos-firmados.js reconoce el firmado). */
@@ -141043,12 +141054,12 @@ var RobotSeneca = (function () {
   }
 
   /* «Registrar» con la extensión. Devuelve true si se ha mandado al robot (si no, quien llama hace lo de siempre). */
-  async function registrar(a, nombre, rec, paso, alTerminar) {
+  async function registrar(a, nombre, rec, paso, alTerminar, sentidoFijo) {   /* fila 910: `sentidoFijo` ('E' o 'S') si quien llama ya lo ha decidido */
     if (!window.RecorridoTipo || !(await hayExtension())) return false;
     try {
       var h = await a.handle.getFileHandle(nombre);
       var bytes = new Uint8Array(await (await h.getFile()).arrayBuffer());
-      var sentido = sentidoDe(rec, paso);
+      var sentido = sentidoFijo === 'E' || sentidoFijo === 'S' ? sentidoFijo : sentidoDe(rec, paso);
       var valores = await Plantillas.valoresDeAsunto(a);
       var categoria = (a.ficha && a.ficha.categoria) || (a.leido && a.leido.categoria) || '';
       var extracto = '';
@@ -141068,6 +141079,90 @@ var RobotSeneca = (function () {
   return { contraparteDe: contraparteDe, modoDe: modoDe, camposDe: camposDe, sentidoDe: sentidoDe, hayExtension: hayExtension, registrar: registrar };
 })();
 window.RobotSeneca = RobotSeneca;
+
+;
+/* ---- js/registrar-con-robot.js ---- */
+/* ============================================================
+   registrar-con-robot.js — «Registrar» con el robot de Séneca desde cualquier sitio
+   (10-dic-2026, fila 910, docs/910-ROBOT-EN-TODOS-LOS-REGISTRAR.md).
+
+   La fila 903 puso el robot solo en la tarea de papel. Aquí está la función común que llaman los otros «Registrar»:
+   la tarea «Registrar» de una guía antigua (mesa del hito), el «⋯» del documento en la mesa y el «Registrar» de la lista
+   de documentos de la ficha. `intentar` devuelve true si el asiento ha ido al robot; si devuelve false (sin robot en ese
+   Chrome, «solo consultar», o se ha cancelado la pregunta de entrada o salida), quien llama hace lo de siempre
+   (`Registro.abrirCuadro`) salvo que `cancelado` sea true: entonces no se hace nada.
+   El sentido (entrada o salida): el de la tarea de la guía si lo trae; si no, el recorrido guardado del tipo de
+   documento; si tampoco, una sola pregunta «¿Entrada o salida?». Nunca se inventa.
+   ============================================================ */
+var RegistrarConRobot = (function () {
+
+  /* Función pura. El sentido de la receta de una tarea de la guía: 'E', 'S' o '' (sin elegir). */
+  function sentidoDeReceta(g) {
+    var s = g && g.receta && g.receta.sentido;
+    return s === 'entrada' ? 'E' : (s === 'salida' ? 'S' : '');
+  }
+
+  /* Función pura. El sentido que dice el recorrido guardado del tipo; '' si no se sabe.
+     `tiene`: ¿el tipo tiene recorrido guardado? (sin él, `RecorridoTipo.de` da «nos llega», que aquí NO cuenta como entrada).
+     `yaEntrada`: ¿el documento ya tiene registro de entrada? (para «nos llega y lo devolvemos») */
+  function sentidoDeTipo(tiene, rec, yaEntrada) {
+    if (!tiene || !rec) return '';
+    if (rec.entra && rec.devuelve) return yaEntrada ? 'S' : 'E';
+    return rec.entra ? 'E' : 'S';
+  }
+
+  /* La pregunta de siempre de la app, con «Entrada» dentro del cuadro y «Salida» y «Cancelar» abajo. Devuelve 'E', 'S' o '' (cancelado). */
+  async function preguntarSentido() {
+    var elegido = '';
+    var cuerpo = '<p>No sé si este documento se registra de entrada o de salida.</p>' +
+      '<p><button type="button" class="boton" id="reg-robot-entrada">Entrada</button></p>';
+    var promesa = U.preguntar('¿Entrada o salida?', cuerpo, 'Salida');
+    var b = document.getElementById('reg-robot-entrada');
+    if (b) b.onclick = function () { elegido = 'E'; document.getElementById('cuadro-aceptar').click(); };
+    var ok = await promesa;
+    if (elegido) return elegido;
+    return ok ? 'S' : '';
+  }
+
+  async function sentidoDelDocumento(a, nombre, tipoYDatos) {
+    var l = Documentos.leerNombre(nombre, a.ficha), tipo = l.tipo || '';
+    var tiene = !!tipo && window.RecorridoTipo && RecorridoTipo.tiene(tipo);
+    var rec = tiene ? RecorridoTipo.de(tipo) : null;
+    var yaEntrada = false;
+    if (tiene && rec.devuelve && l.numero && window.DocumentosDatos) {
+      var d = DocumentosDatos.de(a.ficha, l.numero);
+      yaEntrada = !!d && (d.registros || []).some(function (r) { return r && r.sentido !== 'S'; });
+    }
+    tipoYDatos.rec = rec || { entra: true };
+    return sentidoDeTipo(tiene, rec, yaEntrada);
+  }
+
+  /* `o`: { sentido: 'E' | 'S' | '' (el de la tarea de la guía), alTerminar, antes (lo que va antes de mandarlo) }. Devuelve { robot, cancelado } (los dos true o false). */
+  async function intentar(a, nombre, o) {
+    o = o || {};
+    var no = { robot: false, cancelado: false };
+    if (!window.RobotSeneca || (window.SoloConsulta && SoloConsulta.activo()) || !(await RobotSeneca.hayExtension())) return no;
+    var datos = {}, sentido = o.sentido || '';
+    var deTipo = await sentidoDelDocumento(a, nombre, datos);
+    if (!sentido) sentido = deTipo;
+    if (!sentido) {
+      sentido = await preguntarSentido();
+      if (!sentido) return { robot: false, cancelado: true };
+    }
+    if (o.antes) await o.antes();   /* fila 902: el hueco para el sello, solo si ya se sabe que se va a registrar */
+    if (window.RutaCopia) await RutaCopia.alCopiarRuta(a, RutaCarpetas.modoDe(a), { nombre: nombre, subcarpeta: '' });   /* la copia de seguridad que necesita el sellado al llegar, como en la tarea de papel */
+    var alLlegar = function () {
+      if (window.HitosPanel) HitosPanel.programarRepintado();
+      if (window.FichaDocumentos) { try { FichaDocumentos.pintar(a); } catch (e) { /* no crítico */ } }
+      if (o.alTerminar) o.alTerminar();
+    };
+    var ok = await RobotSeneca.registrar(a, nombre, datos.rec, '', alLlegar, sentido);
+    return { robot: ok, cancelado: false };
+  }
+
+  return { sentidoDeReceta: sentidoDeReceta, sentidoDeTipo: sentidoDeTipo, intentar: intentar };
+})();
+window.RegistrarConRobot = RegistrarConRobot;
 
 ;
 /* ---- js/tarea-papel-firmante.js ---- */
