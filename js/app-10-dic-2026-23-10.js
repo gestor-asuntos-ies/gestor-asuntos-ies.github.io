@@ -7158,7 +7158,7 @@ var RecorridoTipo = (function () {
 
   var FICHERO = 'recorridos-tipos.json';
   var FIRMAS = ['Nadie', 'Administración', 'Secretaría', 'Secretaría, con visto bueno de Dirección', 'Dirección', 'Jefatura de Estudios'];
-  var AQUIEN = ['Familia', 'Interesado', 'Quien lo pide', 'Tutor/a del grupo', 'Personas relacionadas', 'Otro centro u organismo'];   /* fila 782: el último */
+  var AQUIEN = ['Familia', 'Interesado', 'Quien lo pide', 'Tutor/a del grupo', 'Personas relacionadas', 'Otro centro u organismo', 'Proveedor'];   /* fila 782: «Otro centro u organismo»; fila 881: «Proveedor», el último */
   /* Fila 782: la Ventanilla Electrónica es una vía más de «Por dónde» (no es un sitio de la lista del centro). */
   var VIA_VENTANILLA = 'Ventanilla Electrónica';
   /* Las vías de envío de `Sitios` (js/sitios.js): por si no está cargado, y para saber cuáles lo son. */
@@ -20499,7 +20499,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '10-dic-2026 · 23:00';
+App.VERSION = '10-dic-2026 · 23:10';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20652,6 +20652,7 @@ App.VERSION = '10-dic-2026 · 23:00';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '881', fecha: '2026-12-10', texto: 'En el recorrido de un tipo de documento, «A quién» ofrece ahora «Proveedor», para los papeles que se envían a un proveedor (por ejemplo, un pedido). Donde la app dice a quién se envió el papel, escribe «el proveedor».' },
   { id: '840', fecha: '2026-12-10', texto: 'En Ajustes, la pantalla de un tipo tiene ahora un solo bloque, «Datos del asunto», con dos tablas: «Los que usan sus plantillas» (salen solos de las plantillas y la guía) y «Añadidos a mano», con la casilla «Pedir al crear el asunto» y «+ Añadir dato». Ya no existe «Obligatorio»: lo que se pide al crear se puede dejar vacío. En la ficha del asunto, los datos de las plantillas salen solos y lo que falta sale en amarillo, para escribirlo ahí mismo («Guardado en el asunto.»). «Pedirlo antes» ya no está en «Faltan datos».' },
   { id: '910', fecha: '2026-12-10', texto: 'El robot de Séneca ya entra desde cualquier «Registrar», no solo desde la tarea de papel: la tarea «Registrar» de las guías antiguas, el «⋯» del documento en la mesa del hito y «Registrar» en la lista de documentos de la ficha. Con el robot en ese Chrome, el asiento se rellena en Séneca (Libro de entrada o de salida según la tarea o el tipo de documento; si no se sabe, te pregunta «¿Entrada o salida?») y el sellado llega solo. Sin el robot, todo sigue como siempre.' },
   { id: '870', fecha: '2026-12-07', texto: 'En Etiquetas, pestaña «Tutores legales», el buscador encuentra también a un padre, madre o tutor por su nombre («tutora de Marina y Pablo Aguilar Ponce») y saca su etiqueta solo a su nombre, como la de los padres elegidos al Consejo Escolar. Elegir a un alumno sigue dando la etiqueta de la familia con los dos tutores.' },
@@ -141660,7 +141661,7 @@ var PapelEnviado = (function () {
 
   /* El papel con el que el correo entiende a quién va (js/correo-para.js) y cómo se dice en el Registro. */
   var PAPEL = { 'Familia': 'legales', 'Interesado': 'interesado', 'Quien lo pide': 'pide', 'Tutor/a del grupo': 'tutor', 'Personas relacionadas': 'relac' };
-  var A_QUIEN = { 'Familia': 'la familia', 'Interesado': 'el interesado', 'Quien lo pide': 'quien lo pide', 'Tutor/a del grupo': 'el tutor o tutora del grupo', 'Personas relacionadas': 'las personas relacionadas', 'Otro centro u organismo': 'otro centro u organismo' };
+  var A_QUIEN = { 'Familia': 'la familia', 'Interesado': 'el interesado', 'Quien lo pide': 'quien lo pide', 'Tutor/a del grupo': 'el tutor o tutora del grupo', 'Personas relacionadas': 'las personas relacionadas', 'Otro centro u organismo': 'otro centro u organismo', 'Proveedor': 'el proveedor' };
   var POR = { 'en mano': 'en mano', 'correo postal': 'por correo postal', 'tablon': 'en el tablón', 'ipasen': 'por iPasen', 'correo electronico': 'por correo electrónico', 'ventanilla electronica': 'por la Ventanilla Electrónica' };
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
