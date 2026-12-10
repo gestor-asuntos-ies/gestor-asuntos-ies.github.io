@@ -15126,7 +15126,7 @@ var CamposNucleo = CamposNucleo || {};
   /* Fila 838: los grupos en los que se guarda un campo («De este tipo» no es uno: se calcula) y las materias de partida de «Del trámite». */
   var GRUPOS_GUARDABLES = ['Persona', 'Tutores', 'Asunto', 'Documento', 'Fechas', 'Centro', 'Firmantes', 'Del trámite'];
   var MATERIAS_DE_PARTIDA = ['Actividades extraescolares', 'Certificados', 'Compras y facturas', 'Convivencia', 'Matrícula'];
-  var CLAVES_CONOCIDAS = ['propios', 'calculados', 'porTipo', 'datosAlCrear', 'porTipoDocumento', 'textoPorTipoDocumento', 'materias'];
+  var CLAVES_CONOCIDAS = ['propios', 'calculados', 'porTipo', 'datosAlCrear', 'datosAnadidos', 'porTipoDocumento', 'textoPorTipoDocumento', 'materias'];
 
   /* Las claves que esta versión no conoce se dejan tal cual: al guardar no se pierden (fila 838). */
   function conservarDesconocidas(origen, salida) {
@@ -15210,6 +15210,9 @@ var CamposNucleo = CamposNucleo || {};
     if (sinPedir) salida.sinPedirAlCrear = true;
     salida.obligatorio = !!(c && c.obligatorio) && !hito && !sinPedir;   /* un campo de un hito, o sin pedirlo al crear, no se pide al crear */
     salida.enNombre = !!(c && c.enNombre);
+    /* Fila 840: `aMano` (añadido a mano en «Datos del asunto») y `dePlantilla` (marcado «Pedir al crear» desde un dato que usan las plantillas). */
+    if (c && c.aMano) salida.aMano = true;
+    if (c && c.dePlantilla) salida.dePlantilla = true;
     return salida;
   }
 
@@ -15284,6 +15287,9 @@ var CamposNucleo = CamposNucleo || {};
     /* Solo si hay alguno, para no cambiar la forma del fichero de nadie que no lo use. */
     var datosAlCrear = normalizarDatosAlCrear(c.datosAlCrear);
     if (Object.keys(datosAlCrear).length) salida.datosAlCrear = datosAlCrear;
+    /* Fila 840: los de siempre que un tipo tiene añadidos a mano pero no pide al crear (misma forma que `datosAlCrear`). */
+    var datosAnadidos = normalizarDatosAlCrear(c.datosAnadidos);
+    if (Object.keys(datosAnadidos).length) salida.datosAnadidos = datosAnadidos;
 
     /* Fila 96: solo si hay alguno, para no cambiar la forma del
        fichero de nadie que no lo use. */
@@ -15464,6 +15470,24 @@ var CamposNucleo = CamposNucleo || {};
     return actual;
   }
 
+  /* Fila 840: los datos de UN tipo de una sola escritura (`campos.json`): su lista de `porTipo`, lo que pide al crear de los cinco de siempre
+     (`datosAlCrear`) y los que tiene añadidos sin pedirlos (`datosAnadidos`). Relee antes de escribir y solo toca el trozo de ese tipo. Como
+     `guardarConfigDeTipo`, quien lo llame se pone en la cola de `campos.json`. `datos`: { lista, pide, anadidos } (los dos últimos, listas de claves). */
+  async function guardarDatosDelTipo(gestor, claveTipo, datos) {
+    var actual = await leer(gestor);
+    actual.porTipo = actual.porTipo || {};
+    if (datos.lista && datos.lista.length) actual.porTipo[claveTipo] = datos.lista.map(normalizarCampoDeTipo);
+    else delete actual.porTipo[claveTipo];
+    ['datosAlCrear', 'datosAnadidos'].forEach(function (k) {
+      var mapa = Object.assign({}, actual[k] || {});
+      mapa[claveTipo] = (k === 'datosAlCrear' ? datos.pide : datos.anadidos) || [];
+      mapa = I.normalizarDatosAlCrear(mapa);
+      if (Object.keys(mapa).length) actual[k] = mapa; else delete actual[k];
+    });
+    await Copias.guardar(gestor, FICHERO, actual);
+    return actual;
+  }
+
   /* Los campos de UN tipo de documento (fila 96). Relee antes de
      escribir y solo toca su trozo, como guardarConfigDeTipo. */
   async function guardarCamposDeDocumento(gestor, tipoDoc, listaCampos) {
@@ -15548,6 +15572,7 @@ var CamposNucleo = CamposNucleo || {};
   I.guardarCalculados = guardarCalculados;
   I.guardarConfigDeTipo = guardarConfigDeTipo;
   I.guardarDatosAlCrear = guardarDatosAlCrear;
+  I.guardarDatosDelTipo = guardarDatosDelTipo;
   I.datosAlCrearDe = datosAlCrearDe;
   I.moverDatosAlCrear = moverDatosAlCrear;
   I.guardarCamposDeDocumento = guardarCamposDeDocumento;
@@ -15819,6 +15844,7 @@ var Campos = (function () {
   function guardarCalculados() { return I.guardarCalculados.apply(this, arguments); }
   function guardarConfigDeTipo() { return I.guardarConfigDeTipo.apply(this, arguments); }
   function guardarDatosAlCrear() { return I.guardarDatosAlCrear.apply(this, arguments); }
+  function guardarDatosDelTipo() { return I.guardarDatosDelTipo.apply(this, arguments); }
   function datosAlCrearDe() { return I.datosAlCrearDe.apply(this, arguments); }
   function moverDatosAlCrear() { return I.moverDatosAlCrear.apply(this, arguments); }
   function guardarCamposDeDocumento() { return I.guardarCamposDeDocumento.apply(this, arguments); }
@@ -15908,7 +15934,7 @@ var Campos = (function () {
     normalizar: normalizar, leer: leer,
     guardarPropios: guardarPropios, guardarCalculados: guardarCalculados,
     guardarConfigDeTipo: guardarConfigDeTipo,
-    guardarDatosAlCrear: guardarDatosAlCrear, datosAlCrearDe: datosAlCrearDe, moverDatosAlCrear: moverDatosAlCrear,
+    guardarDatosDelTipo: guardarDatosDelTipo, guardarDatosAlCrear: guardarDatosAlCrear, datosAlCrearDe: datosAlCrearDe, moverDatosAlCrear: moverDatosAlCrear,
     DATOS_AL_CREAR: I.DATOS_AL_CREAR,
     guardarCamposDeDocumento: guardarCamposDeDocumento, camposDeDocumento: camposDeDocumento,
     guardarTextoPorDefectoDeDocumento: guardarTextoPorDefectoDeDocumento,
@@ -20473,7 +20499,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '10-dic-2026 · 15:32';
+App.VERSION = '10-dic-2026 · 23:00';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20626,6 +20652,7 @@ App.VERSION = '10-dic-2026 · 15:32';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '840', fecha: '2026-12-10', texto: 'En Ajustes, la pantalla de un tipo tiene ahora un solo bloque, «Datos del asunto», con dos tablas: «Los que usan sus plantillas» (salen solos de las plantillas y la guía) y «Añadidos a mano», con la casilla «Pedir al crear el asunto» y «+ Añadir dato». Ya no existe «Obligatorio»: lo que se pide al crear se puede dejar vacío. En la ficha del asunto, los datos de las plantillas salen solos y lo que falta sale en amarillo, para escribirlo ahí mismo («Guardado en el asunto.»). «Pedirlo antes» ya no está en «Faltan datos».' },
   { id: '910', fecha: '2026-12-10', texto: 'El robot de Séneca ya entra desde cualquier «Registrar», no solo desde la tarea de papel: la tarea «Registrar» de las guías antiguas, el «⋯» del documento en la mesa del hito y «Registrar» en la lista de documentos de la ficha. Con el robot en ese Chrome, el asiento se rellena en Séneca (Libro de entrada o de salida según la tarea o el tipo de documento; si no se sabe, te pregunta «¿Entrada o salida?») y el sellado llega solo. Sin el robot, todo sigue como siempre.' },
   { id: '870', fecha: '2026-12-07', texto: 'En Etiquetas, pestaña «Tutores legales», el buscador encuentra también a un padre, madre o tutor por su nombre («tutora de Marina y Pablo Aguilar Ponce») y saca su etiqueta solo a su nombre, como la de los padres elegidos al Consejo Escolar. Elegir a un alumno sigue dando la etiqueta de la familia con los dos tutores.' },
   { id: '903', fecha: '2026-12-07', texto: 'Nueva extensión de Chrome «Robot de Séneca»: con ella instalada y Séneca abierto, «Registrar» de una tarea de papel rellena el asiento del libro que toca (clase, destino o procedencia, extracto, modo de envío); tú lo repasas y pulsas «Guardar» en Séneca, y entonces la extensión adjunta el PDF y trae el sellado a la tarea. En el recorrido de cada tipo de documento hay un desplegable nuevo, «Clase en Séneca». Sin la extensión, «Registrar» funciona como siempre.' },
@@ -23316,7 +23343,7 @@ App.pintarCamposEditar = function (tipo, guardados, ficha, nombreAsunto) {
     /* Fila 244: el control según la clase (lista, fecha, importe, número o texto). */
     var control = CamposClases.htmlControl(idBase, it.clase, it.cfg.valores, it.valor);
     return '<div class="campo-fila">' +
-      '<label class="etiqueta">' + U.escapar(it.nombre) + (it.cfg.obligatorio ? ' *' : '') +
+      '<label class="etiqueta">' + U.escapar(it.nombre) +
         (it.soloAqui ? ' <span class="marca-solo-aqui">solo aquí</span>' : '') +
         (it.cfg.hito ? ' <span class="marca-hito">' + U.escapar(tituloDeHito(nombreAsunto, it.cfg.hito)) + '</span>' : '') + '</label>' +
       control +
@@ -23559,14 +23586,7 @@ async function abrirCuadroDeEdicion(a, p, base) {
   if (pedirTipoPendiente) return { pedirTipo: pedirTipoPendiente, snapshot: snapshotPendiente };
   if (!ok) return { ok: false };
 
-  /* Obligatorio quiere decir que el asunto no se guarda sin él, igual
-     que al crearlo. */
-  for (var i = 0; i < itemsCampos.length; i++) {
-    if (itemsCampos[i].cfg.obligatorio && !valorEditado(itemsCampos[i], i)) {
-      U.aviso('Hace falta rellenar "' + itemsCampos[i].nombre + '".', 'malo');
-      return { ok: false };
-    }
-  }
+  /* Fila 840: ya no hay «Obligatorio»: un dato vacío se escribe después (en amarillo en «Datos»); se avisa, no se impide. */
 
   /* Fila 244: un importe, número o fecha que no se entiende no se guarda hasta corregirlo. */
   for (var j = 0; j < itemsCampos.length; j++) {
@@ -26561,7 +26581,7 @@ App.filaCampoNuevo = function (item) {
 
   var etiqueta = document.createElement('label');
   etiqueta.className = 'etiqueta';
-  etiqueta.textContent = item.nombre + (cfg.obligatorio ? ' *' : '');
+  etiqueta.textContent = item.nombre;   /* fila 840: ya no hay «Obligatorio»: lo que se pide al crear se puede dejar vacío y escribir después */
   fila.appendChild(etiqueta);
 
   /* Fila 244: el control según la clase del campo (lista, fecha, importe, número o texto). */
@@ -26658,21 +26678,16 @@ App.valoresCamposActuales = function () {
        `texto`, lo que se ve y va al nombre (`1.234,50 €`, `01/10/2026`). */
     var lc = CamposClases.leerControl(item.entradaEl, item.clase || 'texto');
     return { clave: item.clave, nombre: item.nombre, valor: lc.valor, texto: lc.texto, ok: lc.ok,
-             enNombre: false, obligatorio: !!item.cfg.obligatorio };
+             enNombre: false, obligatorio: false };
   }).concat(deHito);
 };
 
-/* Antes de crear: si falta un campo obligatorio, no se crea, se dice
-   cuál es y se enfoca. */
+/* Antes de crear: un importe, número o fecha que no se entiende no se guarda hasta corregirlo. Fila 840: ya no hay «Obligatorio»; un dato
+   que se pide al crear y se deja vacío se escribe después en el asunto (en amarillo en «Datos»): se avisa, no se impide. */
 App.validarCamposObligatorios = function () {
   var items = App.E.nuevo.configCampos || [];
   for (var i = 0; i < items.length; i++) {
     var item = items[i];
-    if (item.cfg.obligatorio && !(item.entradaEl.value || '').trim()) {
-      U.aviso('Hace falta rellenar "' + item.nombre + '".', 'malo');
-      item.entradaEl.focus();
-      return false;
-    }
     /* Fila 244: un importe, número o fecha que no se entiende no se guarda hasta corregirlo. */
     if (!CamposClases.leerControl(item.entradaEl, item.clase || 'texto').ok) {
       U.aviso('Revisa "' + item.nombre + '": ' + CamposClases.avisoDeAmbar(item.clase) + '.', 'malo');
@@ -49928,6 +49943,7 @@ window.RepartirFicheros = RepartirFicheros;
       if (f.rotulo) return '<div class="ficha-dato ficha-dato-hito"><span class="ficha-rotulo-hito">' + U.escapar(f.rotulo) + '</span><span></span></div>';
       if (f.calidad && window.PersonaCalidad) return PersonaCalidad.filaHtml(f);   /* fila 773: «En calidad de» de la persona elegida */
       if (f.elegir && window.FichaCamposListaVacia) return FichaCamposListaVacia.filaHtml(f);   /* fila 592 */
+      if ((f.falta || f.delPlantilla) && window.AsuntoDatosFilas) return AsuntoDatosFilas.filaHtml(f);   /* fila 840: el vacío que se escribe aquí y lo que viene solo */
       if (f.soloAqui) {
         return '<div class="ficha-dato ficha-dato-aqui"><span>' + U.escapar(f.titulo) +
           ' <span class="marca-solo-aqui">solo aquí</span></span><span>' +
@@ -50958,8 +50974,13 @@ window.RepartirFicheros = RepartirFicheros;
       /* Fila 859: un valor de una lista que ya no es una de sus opciones (al cambiar la clase de un campo) sale igual en ámbar. */
       var deLista = (clase === 'lista' && cfg.origen === 'propio' && g && g.valor && window.CamposCambiarPlan) ? Campos.propioDe(cfg.id, App.E.campos) : null;
       if (deLista && CamposCambiarPlan.noEncaja('lista', g.valor, deLista.valores)) { ambar = true; ayuda = 'No es una de las opciones: corrígelo'; }
+      /* Fila 840: un dato vacío que se escribe en el asunto sale en amarillo con su casilla; uno que usan las plantillas del tipo ya no se marca «solo aquí». */
+      var AD = window.AsuntoDatosFilas;
+      var rell = AD && !visto ? AD.paraRellenar(cfg, clase) : null;
       if (cfg.soloAqui) {
-        salida.push({ titulo: Campos.nombreDeCampo(cfg, App.E.campos), valor: visto, soloAqui: true, clave: clave, ambar: ambar, ayuda: ayuda, hito: cfg.hito,
+        var delTipoPorPlantilla = !!(AD && AD.esDePlantilla(a, Campos.nombreDeCampo(cfg, App.E.campos)));
+        salida.push({ titulo: Campos.nombreDeCampo(cfg, App.E.campos), valor: visto, soloAqui: !delTipoPorPlantilla, clave: clave, ambar: ambar, ayuda: ayuda, hito: cfg.hito,
+          nombre: Campos.nombreDeCampo(cfg, App.E.campos), falta: !!rell, clase: rell && rell.clase, valores: rell && rell.valores,
           personaCambiar: clase === 'personaAsunto' && !!visto,   /* fila 747: la persona elegida lleva «Cambiar» */
           cambiarDato: window.CambiarDato && visto ? CambiarDato.marcaDeFila(cfg, clase, g.valor) : null });   /* fila 837 */
       } else if (g && g.valor) {
@@ -50969,13 +50990,16 @@ window.RepartirFicheros = RepartirFicheros;
         salida.push(conValor || { titulo: Campos.nombreDeCampo(cfg, App.E.campos), valor: visto, ambar: ambar, ayuda: ayuda, hito: cfg.hito,
           cambiarDato: window.CambiarDato ? CambiarDato.marcaDeFila(cfg, clase, g.valor) : null });   /* fila 837 */
       }
-      else if (window.FichaCamposListaVacia) {   /* fila 592: un dato de lista vacío sale con su desplegable */
-        var vacia = FichaCamposListaVacia.fila(cfg, a);
-        if (vacia) salida.push(vacia);
+      else if (window.FichaCamposListaVacia && FichaCamposListaVacia.fila(cfg, a)) {   /* fila 592: un dato de lista vacío sale con su desplegable */
+        salida.push(FichaCamposListaVacia.fila(cfg, a));
+      } else if (rell) {   /* fila 840: el vacío que se escribe aquí mismo */
+        salida.push({ titulo: Campos.nombreDeCampo(cfg, App.E.campos), nombre: Campos.nombreDeCampo(cfg, App.E.campos), falta: true, clase: rell.clase, valores: rell.valores, clave: clave });
       }
       /* Fila 773: debajo de la persona elegida, «En calidad de» con su «Cambiar». */
       if (clase === 'personaAsunto' && g && g.valor && window.PersonaCalidad) salida.push(PersonaCalidad.fila(a, Campos.nombreDeCampo(cfg, App.E.campos), g, cfg.hito));
     });
+    /* Fila 840: los datos de las plantillas del tipo que el asunto aún no tiene salen solos, con su valor o vacíos para escribirlos. */
+    if (window.AsuntoDatosFilas) salida = salida.concat(AsuntoDatosFilas.filasDePlantillas(a, salida.map(function (f) { return f.titulo; })));
     if (window.PersonaCalidad) salida = PersonaCalidad.sinDato(salida);
     Object.keys(guardados).forEach(function (clave) {
       if (vistos[clave]) return;
@@ -51021,13 +51045,14 @@ window.RepartirFicheros = RepartirFicheros;
     /* Fila 637: «Quién lo pide» y «Por qué vía» salen aquí, con los demás campos, si están rellenos o si el tipo los pide al
        crear; en un asunto abierto, con «Cambiar» (la ventana de siempre). «El encargo» ya no es un botón de la cabecera. */
     var pide = (window.Campos && Campos.datosAlCrearDe) ? (Campos.datosAlCrearDe(App.E.campos, N.tipoDe(a)) || []) : [];
+    var anadidos = ((App.E.campos && App.E.campos.datosAnadidos) || {})[N.tipoDe(a)] || [];   /* fila 840: añadidos a mano en el tipo, aunque no se pidan al crear */
     var puedeCambiar = N.modoActual === 'abierto' && !!window.LoPide;
     var buenas = conRotulosDeHito(a, filasDeCampos(a)).concat([
-      { titulo: 'Quién lo pide', valor: window.LoPide ? LoPide.texto(f) : '', encargo: puedeCambiar, pide: pide.indexOf('lopide') !== -1 },
-      { titulo: 'Por qué vía', valor: App.textoVia(f), encargo: puedeCambiar, pide: pide.indexOf('via') !== -1 },
+      { titulo: 'Quién lo pide', valor: window.LoPide ? LoPide.texto(f) : '', encargo: puedeCambiar, pide: pide.indexOf('lopide') !== -1 || anadidos.indexOf('lopide') !== -1 },
+      { titulo: 'Por qué vía', valor: App.textoVia(f), encargo: puedeCambiar, pide: pide.indexOf('via') !== -1 || anadidos.indexOf('via') !== -1 },
       { titulo: 'Departamento', valor: (f.departamento && f.departamento.nombre) || '' },   /* fila 167 */
       { titulo: 'Cerrado', valor: a.ruta || '' }
-    ]).filter(function (x) { return x && (x.valor || x.soloAqui || x.rotulo || x.elegir || x.pide); });
+    ]).filter(function (x) { return x && (x.valor || x.soloAqui || x.rotulo || x.elegir || x.pide || x.falta); });
     /* "Impresos" (20-sep-2026, fila 82, docs/FORMULARIOS-OFICIALES.md):
        se rellena aparte, después de pintar (js/formularios.js, que
        envuelve App.abrirFicha), porque hace falta leer los hitos del
@@ -78791,7 +78816,12 @@ window.ExportarInforme = ExportarInforme;
   async function pintarDeTipo(contenedor, tipo) {
     if (!contenedor) return;
     if (App.E.gestor) datosDeAjustes = await Plantillas.cargar(App.E.gestor);
-    refrescarSeccionActual = function () { pintarDeTipo(contenedor, tipo); };
+    refrescarSeccionActual = function () {
+      pintarDeTipo(contenedor, tipo);
+      /* Fila 840: un campo nuevo en la plantilla sale ya en «Datos del asunto» (Los que usan sus plantillas). */
+      var datos = document.querySelector('#pantalla-tipo-asunto details[data-seccion="campos"]');
+      if (datos && datos.repintarCampos) datos.repintarCampos();
+    };
 
     var lista = (datosDeAjustes ? datosDeAjustes.documentos : [])
       .filter(function (p) { return p.tipo === tipo.tipo; })
@@ -98490,6 +98520,8 @@ var FichaDatosBloque = (function () {
     pintarCuerpo(a);
     if (datos) pintarLinea();
     var mio = ++turno;
+    /* Fila 840: los datos de las plantillas del tipo se leen aparte y, si son otros, se repinta «Campos de este asunto». */
+    if (window.AsuntoDatosFilas) AsuntoDatosFilas.cargar(a, function () { if (mio === turno && asuntoClave === a.nombre) U.conservandoLoEscrito($('ficha-datos-bloque'), function () { pintarCuerpo(a); }); });
     var siempre = FichaTercero.datosBasicos(a).then(async function (d) {
       if (mio !== turno || !d.persona) return;
       var cargado = window.FichaDatosFavoritos ? await FichaDatosFavoritos.cargar(a) : { fuente: null };
@@ -114332,7 +114364,7 @@ var CamposListaDatos = (function () {
     } catch (e) { return ''; }
   }
 
-  return { entrada: entrada, lista: lista, personas: personas, ejemplo: ejemplo, fechaDelFichero: fechaDelFichero };
+  return { entrada: entrada, lista: lista, camposDeSoloSi: camposDeSoloSi, personas: personas, ejemplo: ejemplo, fechaDelFichero: fechaDelFichero };
 })();
 window.CamposListaDatos = CamposListaDatos;
 
@@ -117450,7 +117482,7 @@ window.CampoDesdeElAsunto = (function () {
   function botonTituloHtml() {
     var N = window.FichaNucleo;
     if (N && N.modoActual !== 'abierto') return '';
-    return ' <button type="button" class="boton ficha-campo-anadir" id="ficha-campo-anadir">+ Añadir campo</button>';
+    return ' <button type="button" class="boton ficha-campo-anadir" id="ficha-campo-anadir">+ Añadir dato</button>';
   }
 
   /* Tras pintar la ficha: engancha el botón y los «⋮». */
@@ -117459,6 +117491,7 @@ window.CampoDesdeElAsunto = (function () {
     /* Fila 530: «+ Añadir campo» abre la ventana de elegir (js/campo-elegir-en-asunto.js). */
     if (b) b.onclick = function () { if (window.CampoElegirEnAsunto) CampoElegirEnAsunto.abrir(a); else abrir(a); };
     if (window.FichaCamposListaVacia) FichaCamposListaVacia.alPintar(caja, a);   /* fila 592 */
+    if (window.AsuntoDatosFilas) AsuntoDatosFilas.alPintar(caja, a);   /* fila 840: los vacíos que se escriben aquí */
     if (window.CambiarDato) CambiarDato.alPintar(caja, a);   /* fila 837 */
     Array.prototype.forEach.call(caja.querySelectorAll('.campo-aqui-menu'), function (boton) {
       var clave = boton.dataset.clave;
@@ -117790,7 +117823,7 @@ window.DatosDePlantilla = DatosDePlantilla;
    asunto, y decir si vale también para los siguientes (fila 530,
    docs/530-DATOS-EN-EL-ASUNTO.md, puntos 7 y 8).
 
-   Lo usan «Pedirlo antes» (js/datos-del-asunto-vista.js) y «+ Añadir campo»
+   Lo usa «+ Añadir campo»
    (js/campo-elegir-en-asunto.js). Dónde:
 
      'crear'    la parte general, pedido al crear el asunto (porTipo de siempre)
@@ -117869,15 +117902,13 @@ window.CampoColocar = CampoColocar;
    puntos 3, 4, 5 y 7; pantalla docs/pantallas/518.html, «En un asunto»).
 
    Una fila por dato (`DatosDePlantilla`): el que existe, con su valor; el
-   que falta, con una caja para escribirlo y «Pedirlo antes». Lo escrito se
+   que falta, con una caja para escribirlo. Lo escrito se
    guarda en el asunto al salir de la caja (`DatosDelAsunto.guardar`) y
    ninguna otra plantilla lo vuelve a pedir. Un dato ya escrito en el asunto
    se puede cambiar: los documentos ya generados no cambian, el siguiente
    que se genere usa el valor nuevo.
 
-   «Pedirlo antes» abre debajo dos desplegables: dónde se pide (al crear el
-   asunto, la parte general sin pedirlo al crear, o un hito) y para quién
-   (este asunto y los siguientes, o solo este asunto) (js/campo-colocar.js).
+   Fila 840: «Pedirlo antes» ya no está; para pedir un dato al crear el asunto, la casilla del tipo (Ajustes › el tipo › Datos del asunto).
 
    Lo usan la tarea de generar o comunicar (js/datos-de-la-tarea.js), el
    cuadro de Correo y el de Séneca (js/datos-del-asunto-cuadro.js) y la ventana
@@ -117911,7 +117942,7 @@ var DatosDelAsuntoVista = (function () {
     return '<div class="dap-fila' + (d.falta ? ' dap-falta' : '') + '" data-nombre="' + esc(d.nombre) + '">' +
       '<label class="dap-nombre" for="' + id + '">' + esc(d.nombre) + '</label>' +
       (editable ? '<span class="dap-valor">' + controlHtml(d, id) + '</span>' : '<span class="dap-valor dap-fijo">' + esc(d.valor) + '</span>') +
-      (d.falta && !o.soloLectura && o.pedirAntes !== false ? '<button type="button" class="boton boton-chico dap-antes-boton" data-nombre="' + esc(d.nombre) + '">Pedirlo antes</button>' : '<span></span>') +
+      '<span></span>' +
       '</div>';
   }
 
@@ -117932,43 +117963,6 @@ var DatosDelAsuntoVista = (function () {
       (o.sinResumen ? '' : '<div class="pequeno suave dap-resumen">' + resumenHtml(datos, o.titulo) + '</div>') +
       datos.map(function (d, i) { return filaHtml(d, prefijo, i, o); }).join('') +
       '<div class="dap-antes-caja"></div></div>';
-  }
-
-  /* ---------- «Pedirlo antes» ---------- */
-
-  function opcionesPara(sitio, a) {
-    var s = CampoColocar.sitiosPara(a).filter(function (x) { return x.valor === sitio; })[0];
-    var lista = [];
-    if (s && s.guia) lista.push('<option value="guia">Este asunto y los siguientes (en la guía)</option>');
-    lista.push('<option value="aqui">Solo este asunto</option>');
-    return lista.join('');
-  }
-
-  function abrirAntes(raiz, a, d, o) {
-    var caja = raiz.querySelector('.dap-antes-caja');
-    if (!caja) return;
-    var sitios = CampoColocar.sitiosPara(a);
-    caja.innerHTML = '<div class="dap-antes"><div><label class="etiqueta" for="dap-donde">Pedir «' + esc(d.nombre) + '» en</label>' +
-      '<select id="dap-donde" class="campo">' + sitios.map(function (s) { return '<option value="' + esc(s.valor) + '">' + esc(s.texto) + '</option>'; }).join('') + '</select></div>' +
-      '<div><label class="etiqueta" for="dap-para">Para</label><select id="dap-para" class="campo">' + opcionesPara('crear', a) + '</select></div>' +
-      '<div class="fila-botones"><button type="button" class="boton boton-principal boton-chico" id="dap-aplicar">Aplicar</button>' +
-      '<button type="button" class="boton boton-chico" id="dap-cancelar">Cancelar</button></div></div>';
-    var donde = caja.querySelector('#dap-donde'), para = caja.querySelector('#dap-para');
-    donde.onchange = function () { para.innerHTML = opcionesPara(donde.value, a); };
-    caja.querySelector('#dap-cancelar').onclick = function () { caja.innerHTML = ''; };
-    caja.querySelector('#dap-aplicar').onclick = async function () {
-      var boton = this;
-      try {
-        await U.mientrasGuarda(boton, async function () {
-          var r = await DatosDelAsunto.entradaDe(d.nombre, a, d.info && d.info.valores);
-          var sitio = CampoColocar.dondeDe(a, donde.value);
-          await CampoColocar.colocar(a, r.entrada, sitio, para.value);
-          U.aviso(CampoColocar.aviso(d.nombre, sitio, para.value), 'bueno');
-        });
-      } catch (e) { U.fallo('No he podido cambiar dónde se pide «' + d.nombre + '»', e); return; }
-      caja.innerHTML = '';
-      if (o.alCambiar) o.alCambiar(d.nombre);
-    };
   }
 
   /* ---------- guardar lo escrito ---------- */
@@ -118003,15 +117997,9 @@ var DatosDelAsuntoVista = (function () {
         finally { delete el.dataset.guardando; }
       };
     });
-    Array.prototype.forEach.call(raiz.querySelectorAll('.dap-antes-boton'), function (b) {
-      b.onclick = function () {
-        var d = datos.filter(function (x) { return x.nombre === b.dataset.nombre; })[0];
-        if (d) abrirAntes(b.closest('.dap'), a, d, o);
-      };
-    });
   }
 
-  return { alGuardarAlgo: alGuardarAlgo, html: html, enganchar: enganchar, resumenHtml: resumenHtml, filaHtml: filaHtml };
+  return { alGuardarAlgo: alGuardarAlgo, controlHtml: controlHtml, html: html, enganchar: enganchar, resumenHtml: resumenHtml, filaHtml: filaHtml };
 })();
 window.DatosDelAsuntoVista = DatosDelAsuntoVista;
 
@@ -118057,7 +118045,9 @@ var CampoElegirEnAsunto = (function () {
     var donde = hito ? { hito: hito.marca, titulo: hito.titulo || '' } : (paraElegido === 'general' ? 'general' : 'crear');
     var para = paraElegido === 'aqui' || !paraElegido ? 'aqui' : 'guia';
     await CampoColocar.colocar(a, entrada, donde, para);
-    U.aviso(CampoColocar.aviso(campo.nombre, donde, para), 'bueno');
+    /* Fila 840: en un asunto de lista de tareas el dato queda apuntado para repasarlo en la guía (fila 824). */
+    if (!hito && window.CambiosAsuntos && CambiosAsuntos.esDeLista(a)) U.aviso('Añadido a este asunto. Queda apuntado para repasarlo en la guía.', 'bueno');
+    else U.aviso(CampoColocar.aviso(campo.nombre, donde, para), 'bueno');
   }
 
   /* `hito` (como en js/campos-de-hito.js): { marca, titulo, enGuia } si se abre desde un hito. */
@@ -118073,6 +118063,659 @@ var CampoElegirEnAsunto = (function () {
   return { abrir: abrir, opcionesPara: opcionesPara };
 })();
 window.CampoElegirEnAsunto = CampoElegirEnAsunto;
+
+;
+/* ---- js/datos-del-tipo.js ---- */
+/* ============================================================
+   datos-del-tipo.js — «Datos del asunto» de un tipo: qué datos usan las plantillas del tipo y cómo se reparten en las dos tablas
+   (fila 840, docs/840-DATOS-DEL-TIPO-Y-DEL-ASUNTO.md; pantalla docs/pantallas/822.html, pestaña «2 · En el tipo de asunto»).
+
+   Todo lo de aquí es PURO (no lee ni escribe nada; lo que lee de disco está en js/datos-del-tipo-leer.js y lo que escribe, en
+   js/datos-del-tipo-guardar.js). Dos tablas:
+
+     «Los que usan sus plantillas»  `usos`: los campos de la lista única (CamposLista.reunir) cuya marca sale en una plantilla del tipo
+                                    (Word, correo o Séneca), o que nombra un «Solo si» de su guía. No se editan: cambian solas.
+     «Añadidos a mano»              los que el tipo quiere aunque ninguna plantilla los use (para consultar, sumar o exportar).
+
+   «Pedir al crear el asunto» = el dato tiene entrada en `porTipo` sin `sinPedirAlCrear` (y sin hito). Las entradas llevan una marca de dónde
+   salen: `dePlantilla` (se marcó la casilla de un dato de plantilla) o `aMano` (añadido a mano o ya estaba antes de esta fila). Los cinco
+   «datos de siempre» (año académico, descripción corta, fecha límite, quién lo pide, por qué vía) no son campos de `porTipo`: se piden con
+   `datosAlCrear` (lo que ya leen «Nuevo asunto» y la ficha) y, si el tipo los tiene sin pedirlos, con `datosAnadidos`.
+
+     usos(lista, plantillas, soloSi)           [{ campo, usadoPor: [nombres] }], en el orden en que salen en las plantillas
+     clasificar(o)                             { plantillas: [fila], aMano: [fila] } (cada fila, con su casilla y de dónde sale)
+     migrar(lista, usadas)                     { lista, cambio }: marca las entradas de antes (una sola vez, sin cambiar lo que se pide)
+     ponerPide / anadir / quitar               lo que se hace con el estado { lista, pide, anadidos } de un tipo (devuelven uno nuevo)
+     filasDeAsunto(datos, vistos, abierto)     las filas de «Datos» de un asunto que salen solas de las plantillas del tipo
+   ============================================================ */
+var DatosDelTipo = (function () {
+
+  /* Los cinco de siempre: clave de `datosAlCrear`, nombre, id en la lista única de campos y si se escribe en el asunto (el año académico sale solo). */
+  var CINCO = [
+    { k: 'curso', nombre: 'Año académico', lista: 'h:curso', manual: false },
+    { k: 'descripcion', nombre: 'Descripción corta', lista: 'h:descripcion', manual: true },
+    { k: 'limite', nombre: 'Fecha límite', lista: 'h:limite', manual: true },
+    { k: 'lopide', nombre: 'Quién lo pide', lista: 'h:quienlopide', manual: true },
+    { k: 'via', nombre: 'Por qué vía', lista: 'h:quienlopidevia', manual: true }
+  ];
+
+  function norm(t) { return U.normalizar(String(t === undefined || t === null ? '' : t)); }
+  function copia(x) { return JSON.parse(JSON.stringify(x)); }
+  function escaparRe(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function cincoDeLista(id) { return CINCO.filter(function (x) { return x.lista === id; })[0] || null; }
+  function cincoDeClave(k) { return CINCO.filter(function (x) { return x.k === k; })[0] || null; }
+
+  /* ---------- qué datos usan las plantillas ---------- */
+
+  /* `plantillas`: [{ nombre, texto }] (una por Word, por correo y por Séneca del tipo). `soloSi`: [{ campo, donde }] de la guía del tipo. */
+  function usos(lista, plantillas, soloSi) {
+    var salida = [];
+    var textos = (plantillas || []).map(function (p) { return { nombre: p.nombre, n: norm(p.texto) }; });
+    (lista || []).forEach(function (c) {
+      if (!c || !c.nombre || String(c.id).indexOf('l:') === 0) return;
+      var marca = norm(c.marca), nombre = norm(c.nombre);
+      var reSi = nombre ? new RegExp('\\{si:\\s*' + escaparRe(nombre) + '\\s*=') : null;
+      var por = [], primera = -1;
+      textos.forEach(function (t, i) {
+        if (((marca && t.n.indexOf(marca) !== -1) || (reSi && reSi.test(t.n))) && por.indexOf(t.nombre) === -1) { por.push(t.nombre); if (primera === -1) primera = i; }
+      });
+      var enGuia = (soloSi || []).some(function (x) { return nombre && norm(x.campo) === nombre; });
+      if (enGuia) { por.push('La guía'); if (primera === -1) primera = textos.length; }
+      if (por.length) salida.push({ campo: c, usadoPor: por, orden: primera });
+    });
+    /* Por el orden en que salen en las plantillas; a igual sitio, el de la lista única. */
+    return salida.map(function (x, i) { x.i = i; return x; })
+      .sort(function (a, b) { return a.orden - b.orden || a.i - b.i; })
+      .map(function (x) { return { campo: x.campo, usadoPor: x.usadoPor }; });
+  }
+
+  /* ---------- las dos tablas ---------- */
+
+  /* La entrada de `porTipo` de un campo de la lista única (null si no se puede guardar en un tipo: huecos, tablas de datos, etc.). */
+  function entradaDe(c) {
+    if (c.propioId) return { origen: 'propio', id: c.propioId };
+    if (c.calculadoId) return { origen: 'calculado', id: c.calculadoId };
+    if (String(c.id).indexOf('f:') === 0) return { origen: 'fichero', columna: c.columna };
+    return null;
+  }
+
+  function claveDe(e) { return window.Campos ? Campos.claveDeCampo(e) : (e.origen + ':' + (e.id || e.columna)); }
+
+  function deDonde(c) {
+    if (c.origen === 'Manual') return 'Se escribe en el asunto';
+    if (c.origen === 'Centro de datos' || c.origen === 'Tabla de datos') return 'Centro de datos' + (c.tabla ? ' · ' + c.tabla : '');
+    return c.origen || 'El asunto';
+  }
+
+  function deDondeEntrada(e) {
+    return e.origen === 'propio' ? 'Se escribe en el asunto' : (e.origen === 'fichero' ? 'Centro de datos' : 'Calculado');
+  }
+
+  /* `o`: { usados (lo de `usos`), lista (`porTipo` del tipo), pide ([claves de datosAlCrear]), anadidos ([claves]), config (campos.json), tituloDeHito(id) }.
+     Cada fila: { clave, nombre, de, vieneSolo, usadoPor, entrada, cinco, escritoAMano, pide, hito, tituloHito, casilla }. */
+  function clasificar(o) {
+    var lista = o.lista || [], pide = o.pide || [], anadidos = o.anadidos || [], config = o.config || {};
+    var porClave = {};
+    lista.forEach(function (e) { var k = claveDe(e); if (!porClave[k]) porClave[k] = e; });
+    var titulo = o.tituloDeHito || function () { return ''; };
+    var vistas = {}, usadasCinco = {};
+    var plantillas = (o.usados || []).map(function (u) {
+      var c = u.campo, cinco = cincoDeLista(c.id), entrada = cinco ? null : entradaDe(c);
+      var e = entrada ? porClave[claveDe(entrada)] : null;
+      var vieneSolo = cinco ? !cinco.manual : c.origen !== 'Manual';
+      var hito = (e && e.hito) || '';
+      var guardable = !!(cinco || entrada || c.escritoAMano);
+      if (entrada) vistas[claveDe(entrada)] = true;
+      if (cinco) usadasCinco[cinco.k] = true;
+      return {
+        clave: cinco ? 'cinco:' + cinco.k : (entrada ? claveDe(entrada) : 'a:' + norm(c.nombre)),
+        nombre: c.nombre, de: cinco ? (cinco.manual ? 'Se escribe en el asunto' : 'El asunto') : deDonde(c), vieneSolo: vieneSolo, usadoPor: u.usadoPor,
+        entrada: entrada, cinco: cinco ? cinco.k : '', escritoAMano: !!c.escritoAMano,
+        pide: cinco ? pide.indexOf(cinco.k) !== -1 : !!(e && !e.sinPedirAlCrear && !e.hito),
+        hito: hito, tituloHito: hito ? titulo(hito) : '',
+        casilla: !hito && guardable && (!vieneSolo || !!e || !!cinco)
+      };
+    });
+    var aMano = [];
+    CINCO.forEach(function (x) {
+      if (usadasCinco[x.k] || (pide.indexOf(x.k) === -1 && anadidos.indexOf(x.k) === -1)) return;
+      aMano.push({ clave: 'cinco:' + x.k, nombre: x.nombre, de: x.manual ? 'Se escribe en el asunto' : 'El asunto', vieneSolo: false, usadoPor: [], entrada: null,
+        cinco: x.k, escritoAMano: false, pide: pide.indexOf(x.k) !== -1, hito: '', tituloHito: '', casilla: true });
+    });
+    lista.forEach(function (e) {
+      var k = claveDe(e);
+      if (vistas[k]) return;
+      vistas[k] = true;
+      aMano.push({ clave: k, nombre: window.Campos ? Campos.nombreDeCampo(e, config) : k, de: deDondeEntrada(e), vieneSolo: false, usadoPor: [], entrada: { origen: e.origen, id: e.id, columna: e.columna },
+        cinco: '', escritoAMano: false, pide: !e.sinPedirAlCrear && !e.hito, hito: e.hito || '', tituloHito: e.hito ? titulo(e.hito) : '', casilla: !e.hito });
+    });
+    return { plantillas: plantillas, aMano: aMano };
+  }
+
+  /* ---------- la migración de lo que ya había (solo marca; lo que se pide al crear no cambia) ---------- */
+
+  /* `usadas`: [claves de porTipo que usan las plantillas]. Una entrada sin marca y sin hito pasa a `dePlantilla` si una plantilla la usa y a `aMano` si no. */
+  function migrar(lista, usadas) {
+    var cambio = false;
+    var salida = (lista || []).map(function (e) {
+      if (e.aMano || e.dePlantilla || e.hito) return e;
+      var n = Object.assign({}, e);
+      if ((usadas || []).indexOf(claveDe(e)) !== -1) n.dePlantilla = true; else n.aMano = true;
+      cambio = true;
+      return n;
+    });
+    return { lista: ordenar(salida, usadas), cambio: cambio };
+  }
+
+  /* Primero los de las plantillas (en su orden), después los demás, cada uno en su orden de antes. El orden es el de «Nuevo asunto». */
+  function ordenar(lista, usadas) {
+    var us = usadas || [];
+    var con = [], sin = [];
+    (lista || []).forEach(function (e) { (!e.hito && us.indexOf(claveDe(e)) !== -1 ? con : sin).push(e); });
+    con.sort(function (a, b) { return us.indexOf(claveDe(a)) - us.indexOf(claveDe(b)); });
+    return con.concat(sin);
+  }
+
+  /* ---------- lo que se hace con un tipo: estado { lista, pide, anadidos } ---------- */
+
+  function estadoNuevo(est) { return { lista: copia(est.lista || []), pide: (est.pide || []).slice(), anadidos: (est.anadidos || []).slice() }; }
+  function sin(arr, k) { return arr.filter(function (x) { return x !== k; }); }
+  function mas(arr, k) { return arr.indexOf(k) === -1 ? arr.concat([k]) : arr; }
+
+  /* La casilla «Pedir al crear el asunto» de una fila de las tablas. `entrada`: la de la fila si hay que crearla (un {campo:…} escrito a mano). */
+  function ponerPide(est, fila, valor, usadas, entrada) {
+    var n = estadoNuevo(est);
+    if (fila.cinco) {
+      n.pide = valor ? mas(n.pide, fila.cinco) : sin(n.pide, fila.cinco);
+      n.anadidos = valor ? sin(n.anadidos, fila.cinco) : mas(n.anadidos, fila.cinco);
+      return n;
+    }
+    var en = fila.entrada || entrada;
+    if (!en) return n;
+    var clave = claveDe(en), i = -1;
+    n.lista.forEach(function (e, k) { if (claveDe(e) === clave) i = k; });
+    var marca = fila.usadoPor && fila.usadoPor.length ? 'dePlantilla' : 'aMano';
+    if (valor) {
+      if (i === -1) { var nueva = { origen: en.origen, obligatorio: false, enNombre: false }; if (en.origen === 'fichero') nueva.columna = en.columna; else nueva.id = en.id; nueva[marca] = true; n.lista.push(nueva); }
+      else { delete n.lista[i].sinPedirAlCrear; }
+    } else if (i !== -1) {
+      var e = n.lista[i];
+      if (e.dePlantilla && !e.aMano && !e.hito) n.lista.splice(i, 1); else e.sinPedirAlCrear = true;
+    }
+    n.lista = ordenar(n.lista, (usadas || []).indexOf(clave) === -1 && fila.usadoPor && fila.usadoPor.length ? (usadas || []).concat([clave]) : usadas);
+    return n;
+  }
+
+  /* «+ Añadir dato»: un dato más en «Añadidos a mano», sin pedirlo al crear. { estado, yaEstaba }. */
+  function anadir(est, entrada, cinco, usadas) {
+    var n = estadoNuevo(est);
+    if (cinco) {
+      if (n.pide.indexOf(cinco) !== -1 || n.anadidos.indexOf(cinco) !== -1) return { estado: n, yaEstaba: true };
+      n.anadidos.push(cinco);
+      return { estado: n, yaEstaba: false };
+    }
+    var clave = claveDe(entrada);
+    if (n.lista.some(function (e) { return claveDe(e) === clave; })) return { estado: n, yaEstaba: true };
+    var nueva = { origen: entrada.origen, obligatorio: false, enNombre: false, sinPedirAlCrear: true, aMano: true };
+    if (entrada.origen === 'fichero') nueva.columna = entrada.columna; else nueva.id = entrada.id;
+    n.lista.push(nueva);
+    n.lista = ordenar(n.lista, usadas);
+    return { estado: n, yaEstaba: false };
+  }
+
+  /* La ✕ de «Añadidos a mano»: sale del tipo (los asuntos que ya lo tienen conservan su valor). */
+  function quitar(est, fila) {
+    var n = estadoNuevo(est);
+    if (fila.cinco) { n.pide = sin(n.pide, fila.cinco); n.anadidos = sin(n.anadidos, fila.cinco); return n; }
+    n.lista = n.lista.filter(function (e) { return claveDe(e) !== fila.clave; });
+    return n;
+  }
+
+  /* ---------- en un asunto ---------- */
+
+  /* Las filas de «Datos» de un asunto que salen solas de las plantillas del tipo. `datos`: [{ nombre, valor, falta, info }] (js/datos-de-plantilla.js);
+     `vistos`: nombres que el bloque ya tiene (el tipo y los «solo aquí»); `abierto`: el asunto se puede cambiar. Cada fila: la de un dato que viene solo,
+     la de un valor ya escrito o la de uno vacío que se escribe ahí mismo (`falta`, con su clase y sus opciones). Uno vacío con el asunto cerrado no sale. */
+  function filasDeAsunto(datos, vistos, abierto) {
+    var ya = {};
+    (vistos || []).forEach(function (n) { ya[norm(n)] = true; });
+    var salida = [];
+    (datos || []).forEach(function (d) {
+      var k = norm(d.nombre);
+      if (!k || ya[k]) return;
+      ya[k] = true;
+      var info = d.info || {};
+      if (d.falta) {
+        if (abierto) salida.push({ titulo: d.nombre, falta: true, nombre: d.nombre, clase: info.clase || 'texto', valores: info.valores || null, delPlantilla: true });
+        return;
+      }
+      if (!String(d.valor === undefined || d.valor === null ? '' : d.valor).trim()) return;
+      salida.push({ titulo: d.nombre, valor: String(d.valor), vieneSolo: !info.guardado, delPlantilla: true });
+    });
+    return salida;
+  }
+
+  return { CINCO: CINCO, cincoDeClave: cincoDeClave, cincoDeLista: cincoDeLista, usos: usos, entradaDe: entradaDe, claveDe: claveDe, clasificar: clasificar, migrar: migrar,
+    ordenar: ordenar, ponerPide: ponerPide, anadir: anadir, quitar: quitar, filasDeAsunto: filasDeAsunto };
+})();
+window.DatosDelTipo = DatosDelTipo;
+
+;
+/* ---- js/datos-del-tipo-leer.js ---- */
+/* ============================================================
+   datos-del-tipo-leer.js — lo que se lee de disco para «Datos del asunto» de un tipo y de sus asuntos (fila 840,
+   docs/840-DATOS-DEL-TIPO-Y-DEL-ASUNTO.md). El cálculo está en js/datos-del-tipo.js (puro); aquí solo se juntan los textos.
+
+     plantillas(tipo)       [{ nombre, texto }]: una por cada plantilla de Word, de correo y de Séneca del tipo (solo las que dicen su tipo y
+                            están en uso), con el texto del Word leído de su fichero; un Word que no se lee no cuenta
+     soloSi(tipo)           [{ campo, donde }]: los datos que nombra algún «Solo si» de la guía del tipo
+     leerDelTipo(tipo)      { lista, usados }: la lista única de campos y los que usan las plantillas y la guía de este tipo
+     datosDelAsunto(a)      los datos de las plantillas y de la guía del tipo de este asunto, con su valor o «falta» (para «Datos» del asunto)
+   ============================================================ */
+var DatosDelTipoLeer = (function () {
+
+  function objetoDeTipo(tipo) {
+    return ((window.App && App.E && App.E.tipos) || []).filter(function (t) { return t.tipo === tipo; })[0] || null;
+  }
+
+  function categoriasDe(tipo) {
+    var t = objetoDeTipo(tipo);
+    return window.Nombres ? Nombres.categoriasDe(t || { categoria: 'OTROS' }) : ['OTROS'];
+  }
+
+  function nombreDe(p) { return String(p.nombre || p.tipo || 'Sin nombre').trim(); }
+
+  async function plantillas(tipo) {
+    var salida = [];
+    if (!tipo || !window.Plantillas || !window.App || !App.E || !App.E.gestor) return salida;
+    try {
+      var datos = await Plantillas.cargar(App.E.gestor);
+      var cats = categoriasDe(tipo);
+      var vistas = {};
+      cats.forEach(function (cat) {
+        Plantillas.deTipo(datos, cat, tipo).filter(function (p) { return !!p.tipo; }).forEach(function (p) {
+          var k = 'c|' + (p.id || nombreDe(p));
+          if (vistas[k]) return;
+          vistas[k] = true;
+          salida.push({ nombre: nombreDe(p), texto: (p.asunto || '') + '\n' + (p.texto || '') + '\n' + (p.textoSeneca || '') });
+        });
+      });
+      for (var c = 0; c < cats.length; c++) {
+        var docs = Plantillas.documentosDeTipo(datos, cats[c], tipo);
+        for (var i = 0; i < docs.length; i++) {
+          var k = 'd|' + (docs[i].id || nombreDe(docs[i]));
+          if (vistas[k]) continue;
+          vistas[k] = true;
+          var texto = docs[i].texto || '';
+          if (docs[i].fichero && window.DatosDePlantilla) {
+            try { texto += '\n' + await DatosDePlantilla.textoDeWord(docs[i]); } catch (e) { /* un Word que no se lee no cuenta */ }
+          }
+          salida.push({ nombre: nombreDe(docs[i]), texto: texto });
+        }
+      }
+    } catch (e) { /* sin plantillas, sin datos de plantilla */ }
+    return salida;
+  }
+
+  function soloSi(tipo) {
+    try {
+      var guia = window.GuiasDelCentro ? (GuiasDelCentro.todas() || {})[tipo] : null;
+      return guia && window.CamposListaDatos ? CamposListaDatos.camposDeSoloSi(guia, 'La guía', []) : [];
+    } catch (e) { return []; }
+  }
+
+  async function leerDelTipo(tipo) {
+    var entrada = await CamposListaDatos.entrada();
+    var lista = CamposLista.reunir(entrada);
+    var usados = DatosDelTipo.usos(lista, await plantillas(tipo), soloSi(tipo));
+    return { lista: lista, usados: usados, entrada: entrada };
+  }
+
+  /* Los datos de las plantillas y de la guía del tipo del asunto, con los valores de este asunto: [{ nombre, valor, falta, info }]. */
+  async function datosDelAsunto(a) {
+    var tipo = window.DatosDelAsunto ? DatosDelAsunto.tipoDe(a) : '';
+    if (!tipo || !window.DatosDePlantilla) return [];
+    var textos = (await plantillas(tipo)).map(function (p) { return p.texto; });
+    var valores = await Plantillas.valoresDeAsunto(a, { conLoQueFalta: false });
+    var datos = DatosDePlantilla.datosDeTextos(textos, valores, a);
+    soloSi(tipo).forEach(function (x) {
+      var n = DatosDelAsunto.norm(x.campo);
+      if (!n || datos.some(function (d) { return DatosDelAsunto.norm(d.nombre) === n; })) return;
+      var clave = Object.keys((valores && valores.campos) || {}).filter(function (k) { return DatosDelAsunto.norm(k) === n; })[0];
+      var valor = clave === undefined ? '' : String(valores.campos[clave] || '');
+      if (/^(clase del tercero|ensenanza del alumno)$/.test(n)) return;   /* salen solos de la clase del tercero y de la unidad */
+      datos.push({ nombre: x.campo, valor: valor, falta: !valor.trim(), info: DatosDelAsunto.infoDe(x.campo, a, valores) });
+    });
+    return datos;
+  }
+
+  return { plantillas: plantillas, soloSi: soloSi, leerDelTipo: leerDelTipo, datosDelAsunto: datosDelAsunto, objetoDeTipo: objetoDeTipo };
+})();
+window.DatosDelTipoLeer = DatosDelTipoLeer;
+
+;
+/* ---- js/datos-del-tipo-guardar.js ---- */
+/* ============================================================
+   datos-del-tipo-guardar.js — escribir los datos de un tipo en `campos.json` (fila 840, docs/840-DATOS-DEL-TIPO-Y-DEL-ASUNTO.md).
+
+   Todo pasa por la cola de `campos.json` (`App.enFila`), relee el fichero justo antes de escribir, toca solo el trozo de ese tipo y deja
+   como están las claves que esta versión no conoce (`Campos.guardarDatosDelTipo`). Antes del primer cambio se guarda una copia del fichero
+   tal como estaba (`campos-antes-de-datos-del-tipo.json`, una sola vez: nunca se pisa).
+
+     estadoDe(config, tipo)          { lista, pide, anadidos } del tipo, leído de `campos.json`
+     cambiar(tipo, mutar)            aplica `mutar(estado)` (devuelve el estado nuevo) y lo guarda; sin cambios, no escribe
+     migrar(tipo, usadas)            marca las entradas de antes (DatosDelTipo.migrar); true si cambió algo
+   ============================================================ */
+var DatosDelTipoGuardar = (function () {
+
+  var COPIA = 'campos-antes-de-datos-del-tipo.json';
+
+  function estadoDe(config, tipo) {
+    return {
+      lista: JSON.parse(JSON.stringify(((config && config.porTipo) || {})[tipo] || [])),
+      pide: ((config && config.datosAlCrear) || {})[tipo] || [],
+      anadidos: ((config && config.datosAnadidos) || {})[tipo] || []
+    };
+  }
+
+  /* La copia de antes del primer cambio de forma: una sola vez (si ya existe, no se toca). Un fallo al copiar no impide guardar, pero se avisa. */
+  async function copiaPrevia(gestor, actual) {
+    try {
+      var hay = await Carpetas.leerJson(gestor, COPIA);
+      if (!hay) await Carpetas.guardarJson(gestor, COPIA, actual);
+    } catch (e) { U.accesorio('No he podido guardar la copia de los datos de los tipos antes del cambio', e); }
+  }
+
+  async function cambiar(tipo, mutar) {
+    var guardado = false;
+    var config = await App.enFila('campos.json', async function () {
+      var actual = await Campos.leer(App.E.gestor);
+      var antes = estadoDe(actual, tipo);
+      var despues = mutar(antes);
+      if (!despues || JSON.stringify(despues) === JSON.stringify(estadoDe(actual, tipo))) return actual;
+      await copiaPrevia(App.E.gestor, actual);
+      guardado = true;
+      return Campos.guardarDatosDelTipo(App.E.gestor, tipo, despues);
+    });
+    App.E.campos = config;
+    return guardado;
+  }
+
+  function migrar(tipo, usadas) {
+    return cambiar(tipo, function (est) {
+      var m = DatosDelTipo.migrar(est.lista, usadas);
+      return m.cambio ? { lista: m.lista, pide: est.pide, anadidos: est.anadidos } : null;
+    });
+  }
+
+  return { estadoDe: estadoDe, cambiar: cambiar, migrar: migrar, COPIA: COPIA };
+})();
+window.DatosDelTipoGuardar = DatosDelTipoGuardar;
+
+;
+/* ---- js/asunto-datos-filas.js ---- */
+/* ============================================================
+   asunto-datos-filas.js — «Datos» de un asunto: salen solos los datos de las plantillas del tipo y lo vacío se escribe ahí mismo
+   (fila 840, docs/840-DATOS-DEL-TIPO-Y-DEL-ASUNTO.md; pantalla docs/pantallas/822.html, pestaña «3 · En el asunto»).
+
+   - Un dato vacío que se escribe en el asunto sale en amarillo con su casilla («Falta: escríbelo aquí»): un dato del tipo, uno de las plantillas
+     y uno «solo aquí» (que conserva su ⋮). Al terminar de escribir se guarda en el asunto (`DatosDelAsunto.guardar`, aviso «Guardado en el asunto.»)
+     y el registro del asunto lo apunta. Una lista cerrada lleva su desplegable y una fecha su calendario (`U.alTerminarFecha`).
+   - Un dato que viene solo enseña su valor y «· viene solo».
+   - No llevan casilla los de un hito (se rellenan en su hito), los calculados, los de «Una persona del asunto», ni nada en solo consulta o en el archivo.
+   - Los datos de las plantillas del tipo se leen aparte (`DatosDelTipoLeer.datosDelAsunto`) y se guardan en memoria; cuando cambian, se repinta «Datos».
+
+     paraRellenar(cfg, clase)       { clase, valores } si ese campo del asunto vacío lleva casilla; null si no
+     filasDePlantillas(a, vistos)   las filas que salen de las plantillas y no están ya en el bloque
+     esDePlantilla(a, nombre)       el dato lo usan las plantillas del tipo (no se enseña como «solo aquí»)
+     cargar(a, alCambiar)           lee los datos de las plantillas; si cambian, llama a `alCambiar`
+     filaHtml(f) / alPintar(caja, a)
+   ============================================================ */
+var AsuntoDatosFilas = (function () {
+
+  var cache = {};    /* nombre del asunto -> { json, datos } */
+  var turnos = {};
+  var contador = 0;
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function norm(t) { return DatosDelAsunto.norm(t); }
+
+  function abierto() {
+    var N = window.FichaNucleo;
+    return !!N && N.modoActual === 'abierto' && !(window.SoloConsulta && SoloConsulta.activo());
+  }
+
+  /* Un campo propio del asunto, con valor vacío y en un asunto abierto: lleva casilla. Lo de un hito, los calculados, los de un fichero y las personas, no. */
+  function paraRellenar(cfg, clase) {
+    if (!cfg || !abierto() || cfg.hito || cfg.origen !== 'propio' || clase === 'personaAsunto') return null;
+    var propio = window.Campos ? Campos.propioDe(cfg.id, App.E.campos) : null;
+    return { clase: clase || 'texto', valores: (propio && propio.valores) || null };
+  }
+
+  function esDePlantilla(a, nombre) {
+    var c = a && cache[a.nombre];
+    return !!(c && c.datos.some(function (d) { return norm(d.nombre) === norm(nombre); }));
+  }
+
+  function filasDePlantillas(a, vistos) {
+    var c = a && cache[a.nombre];
+    if (!c || !window.DatosDelTipo) return [];
+    var nombres = (vistos || []).concat(DatosDelAsunto.camposDelAsunto(a).map(function (x) { return x.nombre; }));
+    return DatosDelTipo.filasDeAsunto(c.datos, nombres, abierto());
+  }
+
+  /* Lee los datos de las plantillas y la guía del tipo; si no son los mismos que ya había, los guarda y llama a `alCambiar` (una sola vez por cambio). */
+  async function cargar(a, alCambiar) {
+    if (!a || !window.DatosDelTipoLeer) return;
+    var k = a.nombre, mio = turnos[k] = (turnos[k] || 0) + 1;
+    var datos = [];
+    try { datos = await DatosDelTipoLeer.datosDelAsunto(a); }
+    catch (e) { U.accesorio('No he podido leer los datos de las plantillas de este asunto', e); return; }
+    if (mio !== turnos[k]) return;
+    var compactos = datos.map(function (d) { return { nombre: d.nombre, valor: d.valor, falta: !!d.falta, info: d.info }; });
+    var json = JSON.stringify(compactos);
+    if (cache[k] && cache[k].json === json) return;
+    cache[k] = { json: json, datos: compactos };
+    if (alCambiar) alCambiar();
+  }
+
+  /* ---------- la fila ---------- */
+
+  function controlHtml(f) {
+    var d = { nombre: f.nombre, valor: '', falta: true, info: { clase: f.clase || 'texto', valores: f.valores || null } };
+    var id = 'adf-' + (++contador);
+    var html = DatosDelAsuntoVista.controlHtml(d, id).replace('dap-control', 'adf-control');
+    return html.replace('class="campo adf-control"', 'class="campo adf-control" data-clase="' + esc(d.info.clase) + '" data-valores="' + esc(JSON.stringify(d.info.valores || [])) + '"')
+      .replace('placeholder="Escríbelo aquí"', 'placeholder="Falta: escríbelo aquí"');
+  }
+
+  function filaHtml(f) {
+    if (!f.falta) {
+      return '<div class="ficha-dato"><span>' + esc(f.titulo) + '</span><span>' + esc(f.valor) + ' <span class="suave">· viene solo</span></span></div>';
+    }
+    var marca = f.soloAqui ? ' <span class="marca-solo-aqui">solo aquí</span>' : '';
+    var menu = f.soloAqui ? ' <button type="button" class="campo-aqui-menu" data-clave="' + esc(f.clave || '') + '" data-nombre="' + esc(f.titulo) + '" data-ayuda-clave="mas-opciones">⋮</button>' : '';
+    return '<div class="ficha-dato ficha-dato-falta' + (f.soloAqui ? ' ficha-dato-aqui' : '') + '" title="Falta: escríbelo aquí"><span>' + esc(f.titulo) + marca + '</span><span>' + controlHtml(f) + menu + '</span></div>';
+  }
+
+  /* ---------- escribir lo que falta ---------- */
+
+  async function guardar(a, el, valor) {
+    var nombre = el.dataset.nombre;
+    var opciones = [];
+    try { opciones = JSON.parse(el.dataset.valores || '[]'); } catch (e) { opciones = []; }
+    var r = await DatosDelAsunto.guardar(a, nombre, valor, opciones.length ? opciones : undefined);
+    if (!r.ok) { el.classList.add('campo-ambar'); U.aviso(r.aviso, 'ambar'); return false; }
+    el.classList.remove('campo-ambar');
+    if (r.sinCambio) return true;
+    U.aviso('Guardado en el asunto.', 'bueno');
+    if (window.Notas && r.valor) {
+      try { await Notas.anadirAuto(a, nombre + ': ' + r.valor); }
+      catch (e2) { U.accesorio('Guardado, pero no he podido anotarlo en el registro', e2); }
+    }
+    if (window.DatosDelAsuntoVista) DatosDelAsuntoVista.alGuardarAlgo(a);
+    return true;
+  }
+
+  function alPintar(caja, a) {
+    Array.prototype.forEach.call(caja.querySelectorAll('.adf-control'), function (el) {
+      var clase = el.dataset.clase || 'texto';
+      if (window.CamposClases) CamposClases.engancharControl(el, clase);
+      if (clase === 'fecha' && U.alTerminarFecha) {
+        U.alTerminarFecha(el, function (v) { return guardar(a, el, v).catch(function (e) { U.fallo('No he podido guardar «' + el.dataset.nombre + '»', e); return false; }); });
+        return;
+      }
+      el.onkeydown = function (ev) { if (ev.key === 'Enter' && el.tagName === 'INPUT') { ev.preventDefault(); el.blur(); } };
+      el.onchange = async function () {
+        if (el.dataset.guardando || !String(el.value || '').trim()) return;
+        el.dataset.guardando = '1';
+        try { await guardar(a, el, el.value); }
+        catch (e) { U.fallo('No he podido guardar «' + el.dataset.nombre + '»', e); }
+        finally { delete el.dataset.guardando; }
+      };
+    });
+  }
+
+  return { paraRellenar: paraRellenar, filasDePlantillas: filasDePlantillas, esDePlantilla: esDePlantilla, cargar: cargar, filaHtml: filaHtml, alPintar: alPintar, _cache: cache };
+})();
+window.AsuntoDatosFilas = AsuntoDatosFilas;
+
+;
+/* ---- js/ajustes-tipo-datos.js ---- */
+/* ============================================================
+   ajustes-tipo-datos.js — el bloque «Datos del asunto» de la pantalla de un tipo (fila 840, docs/840-DATOS-DEL-TIPO-Y-DEL-ASUNTO.md;
+   pantalla docs/pantallas/822.html, pestaña «2 · En el tipo de asunto»). Sustituye a «Campos» y a «Datos de siempre que pide al crear el asunto».
+
+   Dos tablas: «Los que usan sus plantillas» (sale sola de las plantillas y la guía del tipo, no se edita; la casilla «Pedir al crear el asunto»
+   solo en los datos que se escriben en el asunto) y «Añadidos a mano» (con su ✕ y «+ Añadir dato», que abre la ventana de elegir un campo).
+   El cálculo es de js/datos-del-tipo.js; lo que se escribe, de js/datos-del-tipo-guardar.js. Nada lleva botón «Guardar»: cada cambio se guarda solo.
+   Lo que ya había se marca solo la primera vez que se abre el tipo (DatosDelTipo.migrar): lo que se pedía al crear se sigue pidiendo.
+   ============================================================ */
+var AjustesTipoDatos = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+
+  function tituloDeHito(tipo) {
+    var pasos = [];
+    try { pasos = window.CamposDeHito ? CamposDeHito.pasosDeLaGuia(tipo) : []; } catch (e) { pasos = []; }
+    return function (id) {
+      var p = pasos.filter(function (x) { return x.id === id; })[0];
+      return p ? p.titulo : '';
+    };
+  }
+
+  function lineaDeHito(f) { return f.hito ? '<div class="suave pequeno">en el hito ' + (f.tituloHito ? '«' + esc(f.tituloHito) + '»' : 'de la guía') + '</div>' : ''; }
+
+  function filaPlantilla(f, i) {
+    return '<tr data-clave="' + esc(f.clave) + '"><td>' + esc(f.nombre) + lineaDeHito(f) + '</td><td class="suave">' + esc(f.de) + '</td><td class="suave">' + esc(f.usadoPor.join(', ')) + '</td><td>' +
+      (f.casilla ? '<input type="checkbox" class="dt-pide" data-t="p" data-i="' + i + '" aria-label="Pedir «' + esc(f.nombre) + '» al crear el asunto"' + (f.pide ? ' checked' : '') + '>'
+        : (f.vieneSolo ? '<span class="suave">viene solo</span>' : '')) + '</td></tr>';
+  }
+
+  function filaMano(f, i) {
+    return '<tr data-clave="' + esc(f.clave) + '"><td>' + esc(f.nombre) + lineaDeHito(f) + '</td><td class="suave">' + esc(f.de) + '</td><td>' +
+      (f.casilla ? '<input type="checkbox" class="dt-pide" data-t="m" data-i="' + i + '" aria-label="Pedir «' + esc(f.nombre) + '» al crear el asunto"' + (f.pide ? ' checked' : '') + '>' : '') +
+      '</td><td><button type="button" class="dt-quitar" data-i="' + i + '" title="Quitar del tipo" aria-label="Quitar «' + esc(f.nombre) + '» del tipo">✕</button></td></tr>';
+  }
+
+  async function construir(tipo, seccion) {
+    var b = seccion('campos', 'Datos del asunto', 'Los que usan las plantillas de este tipo salen solos. Debajo, los que añadas para consultar o sumar.');
+    var cuerpo = b.cuerpo;
+    var turno = 0;
+    var tablas = null, usadas = [];
+
+    function claveDeUsado(u) { var e = DatosDelTipo.entradaDe(u.campo); return e ? DatosDelTipo.claveDe(e) : ''; }
+
+    async function pintar() {
+      var mio = ++turno;
+      var hay = null;
+      try { hay = await DatosDelTipoLeer.leerDelTipo(tipo.tipo); }
+      catch (e) { U.accesorio('No he podido leer las plantillas de ' + tipo.tipo, e); hay = { lista: [], usados: [] }; }
+      if (mio !== turno) return;
+      usadas = hay.usados.map(claveDeUsado).filter(Boolean);
+      try { await DatosDelTipoGuardar.migrar(tipo.tipo, usadas); }
+      catch (e2) { U.accesorio('No he podido poner al día los datos de ' + tipo.tipo, e2); }
+      if (mio !== turno) return;
+      var est = DatosDelTipoGuardar.estadoDe(App.E.campos, tipo.tipo);
+      tablas = DatosDelTipo.clasificar({ usados: hay.usados, lista: est.lista, pide: est.pide, anadidos: est.anadidos, config: App.E.campos, tituloDeHito: tituloDeHito(tipo.tipo) });
+      b.sec.datosContados = tablas.plantillas.length + tablas.aMano.length;   /* el resumen «N campos» cuenta las filas de las dos tablas */
+      U.conservandoLoEscrito(cuerpo, function () { dibujar(); });
+      if (window.AjustesPlegado && document.body.contains(cuerpo)) AjustesPlegado.resumirTipo();
+    }
+
+    function dibujar() {
+      cuerpo.innerHTML =
+        '<h4 class="dt-titulo">Los que usan sus plantillas</h4>' +
+        '<table class="dt-tabla" id="dt-plantillas"><thead><tr><th>Dato</th><th>De dónde sale</th><th>Lo usa</th><th>Pedir al crear el asunto</th></tr></thead><tbody>' +
+        (tablas.plantillas.length ? tablas.plantillas.map(filaPlantilla).join('') : '<tr><td colspan="4" class="suave">Ninguna plantilla ni la guía de este tipo usa todavía ningún dato.</td></tr>') + '</tbody></table>' +
+        '<h4 class="dt-titulo">Añadidos a mano</h4>' +
+        '<table class="dt-tabla" id="dt-mano"><thead><tr><th>Dato</th><th>De dónde sale</th><th>Pedir al crear el asunto</th><th></th></tr></thead><tbody>' +
+        (tablas.aMano.length ? tablas.aMano.map(filaMano).join('') : '<tr><td colspan="4" class="suave">Ninguno.</td></tr>') + '</tbody></table>' +
+        '<p style="margin-top:10px"><button type="button" class="boton" id="dt-anadir">+ Añadir dato</button></p>' +
+        '<p class="nota">Un dato que viene solo (de Séneca, del centro o de la propia app) no se pide: se rellena solo.</p>';
+      Array.prototype.forEach.call(cuerpo.querySelectorAll('.dt-pide'), function (c) {
+        c.onchange = function () { alMarcar(c.dataset.t === 'p' ? tablas.plantillas[c.dataset.i] : tablas.aMano[c.dataset.i], c.checked, c); };
+      });
+      Array.prototype.forEach.call(cuerpo.querySelectorAll('.dt-quitar'), function (x) {
+        x.onclick = function () { alQuitar(tablas.aMano[x.dataset.i]); };
+      });
+      cuerpo.querySelector('#dt-anadir').onclick = alAnadir;
+    }
+
+    async function alMarcar(fila, valor, caja) {
+      caja.disabled = true;
+      try {
+        var entrada = fila.entrada;
+        if (!entrada && !fila.cinco && fila.escritoAMano) entrada = (await DatosDelAsunto.entradaDe(fila.nombre, null)).entrada;   /* un {campo:…} escrito a mano: se crea el campo */
+        await DatosDelTipoGuardar.cambiar(tipo.tipo, function (est) { return DatosDelTipo.ponerPide(est, fila, valor, usadas, entrada); });
+        U.aviso(valor ? 'Se pedirá «' + fila.nombre + '» al crear un asunto de ' + tipo.tipo + '.' : '«' + fila.nombre + '» ya no se pide al crear el asunto: se escribe después en su ficha.', 'bueno');
+      } catch (e) { U.aviso('No he podido guardarlo: ' + U.mensajeDeError(e), 'malo'); }
+      pintar();
+    }
+
+    async function alQuitar(fila) {
+      try {
+        await DatosDelTipoGuardar.cambiar(tipo.tipo, function (est) { return DatosDelTipo.quitar(est, fila); });
+        U.aviso('Quitado del tipo. Los asuntos que ya lo tienen lo conservan.', 'bueno');
+      } catch (e) { U.aviso('No he podido quitarlo: ' + U.mensajeDeError(e), 'malo'); }
+      pintar();
+    }
+
+    /* La ventana de elegir un campo (fila 838). Uno de los cinco de siempre se añade a su sitio; uno de un fichero, calculado o propio, a `porTipo`;
+       uno que viene solo (un hueco, una tabla de datos) ya está en todas las plantillas y no se añade. */
+    function alAnadir() {
+      CamposElegir.abrir({
+        tipo: tipo.tipo, textoCrear: 'Crear y añadir',
+        alElegir: function (campo) { poner(campo).catch(function (e) { U.fallo('No he podido añadir el dato', e); }); }
+      });
+    }
+
+    async function poner(campo) {
+      var cinco = DatosDelTipo.cincoDeLista(campo.id);
+      var entrada = cinco ? null : DatosDelTipo.entradaDe(campo);
+      if (!cinco && !entrada) {
+        if (campo.escritoAMano) entrada = (await DatosDelAsunto.entradaDeCampoDeLista(campo, null));
+        else { U.aviso('«' + campo.nombre + '» viene solo: ya sale en las plantillas sin añadirlo.', 'ambar'); return; }
+      }
+      var ya = false;
+      await DatosDelTipoGuardar.cambiar(tipo.tipo, function (est) {
+        var r = DatosDelTipo.anadir(est, entrada, cinco ? cinco.k : '', usadas);
+        ya = r.yaEstaba;
+        return r.yaEstaba ? null : r.estado;
+      });
+      if (ya) U.aviso('Ese dato ya está en el tipo.', 'ambar');
+      else U.aviso('«' + campo.nombre + '» añadido a ' + tipo.tipo + '.', 'bueno');
+      pintar();
+    }
+
+    b.sec.repintarCampos = function () { pintar(); };   /* la casilla «Sin hitos» cambia dónde se ven los datos de un hito */
+    await pintar();
+    return b.sec;
+  }
+
+  return { construir: construir };
+})();
+window.AjustesTipoDatos = AjustesTipoDatos;
 
 ;
 /* ---- js/datos-de-la-tarea.js ---- */
@@ -118161,7 +118804,7 @@ var DatosDeLaTarea = (function () {
     if (!r) { el.innerHTML = ''; return; }
     var editable = !!abierto && !(window.SoloConsulta && SoloConsulta.activo());
     var faltan = r.datos.filter(function (d) { return d.falta; }).length;
-    var html = cabeza(true, 'Datos') + DatosDelAsuntoVista.html(a, r.datos, { titulo: r.titulo, prefijo: 'dat-' + g.id, soloLectura: !editable, pedirAntes: esDePlantilla(g) });
+    var html = cabeza(true, 'Datos') + DatosDelAsuntoVista.html(a, r.datos, { titulo: r.titulo, prefijo: 'dat-' + g.id, soloLectura: !editable });
     if (esDePedir(g)) {
       if (!r.datos.length) html = cabeza(true, 'Datos') + '<p class="vacio pequeno dat-vacio">Sin campos todavía.</p>';
       if (editable) html += '<div class="dat-anadir"><button type="button" class="boton boton-chico dat-anadir-campo">+ Añadir campo</button></div>';
@@ -124852,212 +125495,10 @@ function construirSeccionDatos(tipo) {
   return b.sec;
 }
 
-/* ---------- 2. Campos ----------
+/* ---------- 2. Datos del asunto ----------
 
-   Fila 56, 18-sep-2026, docs/CAMPOS-CATALOGO-Y-CALCULADOS.md: el
-   catálogo entero (antes desplegado aquí mismo, con el buscador y el
-   formulario de campo propio) se ha ido a js/campos-catalogo.js, que
-   pinta un panel de tres pestañas donde estaba la sección al pulsar
-   "+ Añadir campo". Aquí solo queda la lista de campos ya puestos
-   (con sus casillas, las flechas de orden y Quitar) y ese botón:
-   `lista` se sigue mutando en el sitio, y se guarda sola en
-   `campos.json` en cuanto cambia algo (fila 198, apartado 2: una sola
-   forma de guardar en toda la pantalla, sin botón "Guardar campos"). */
-
-async function construirSeccionCampos(tipo) {
-  var b = seccionDeTipo('campos', 'Campos',
-    'Los campos de este tipo, en el orden en que saldrán en el formulario. Sirven para clasificar el asunto: salen en la ficha y al exportar; no entran en ningún nombre.');
-  var cuerpo = b.cuerpo;
-
-  /* `$` global (js/util.js) busca con `document.getElementById`, y
-     esta sección se pinta ANTES de colgarse del documento (se pinta
-     entera y luego el orquestador la añade a su columna): mientras
-     tanto `document.getElementById` no encuentra nada dentro de un
-     trozo de DOM todavía suelto. Aquí se sombrea por uno que busca
-     solo dentro de `cuerpo`, ya esté colgado o no. */
-  function $(id) { return cuerpo.querySelector('#' + id); }
-
-  var lista = ((App.E.campos.porTipo || {})[tipo.tipo] || []).map(function (c) { return Object.assign({}, c); });
-
-  function textoOrigen(c) {
-    return c.origen === 'fichero' ? 'del fichero' : (c.origen === 'calculado' ? 'calculado' : 'propio');
-  }
-
-  function pintarListado() {
-    cuerpo.innerHTML =
-      '<div id="campos-puestos" class="lista"></div>' +
-      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
-      '<button type="button" class="boton" id="campos-btn-anadir">+ Añadir campo</button>' +
-      '</div>' +
-      '<div id="datos-al-crear" class="datos-al-crear"></div>';
-    pintarPuestos();
-    pintarDatosAlCrear();
-    $('campos-btn-anadir').onclick = abrirCatalogo;
-  }
-
-  function pintarPuestos() {
-    var cont = $('campos-puestos');
-    cont.innerHTML = '';
-    if (!lista.length) {
-      cont.innerHTML = '<div class="vacio">Ningún campo puesto todavía.</div>';
-      return;
-    }
-    lista.forEach(function (c, i) {
-      var envoltorio = document.createElement('div');
-
-      var f = document.createElement('div');
-      f.className = 'fila-tipo';
-      f.innerHTML = '<span class="nombre-tipo">' + U.escapar(Campos.nombreDeCampo(c, App.E.campos)) +
-        '</span><span class="suave">' + textoOrigen(c) + '</span>';
-
-      /* Fila 255: el hito del campo («Ninguno» = un campo del asunto). */
-      var pasosGuia = (window.CamposDeHito && !(window.AsuntoSinHitosGuia && AsuntoSinHitosGuia.esLista(tipo.tipo))) ? CamposDeHito.pasosDeLaGuia(tipo.tipo) : [];   /* fila 701: un tipo «sin hitos» no elige hito */
-      if (pasosGuia.length) {
-        var selH = document.createElement('select');
-        selH.className = 'campo campo-hito-select';
-        selH.setAttribute('data-ayuda-clave', 'hito-de-este-campo');
-        selH.innerHTML = '<option value="">Ninguno (del asunto)</option>' + pasosGuia.map(function (p) {
-          return '<option value="' + U.escapar(p.id) + '"' + (c.hito === p.id ? ' selected' : '') + '>' + U.escapar(p.titulo) + '</option>';
-        }).join('');
-        selH.onchange = function () {
-          if (selH.value) { c.hito = selH.value; c.obligatorio = false; } else { delete c.hito; }
-          pintarPuestos();
-          guardarCampos();
-        };
-        f.appendChild(selH);
-      }
-
-      var oblig = document.createElement('label');
-      oblig.className = 'interruptor interruptor-fila' + (c.hito && pasosGuia.length ? ' oculto' : '');
-      var cOblig = document.createElement('input');
-      cOblig.type = 'checkbox';
-      cOblig.checked = !!c.obligatorio;
-      cOblig.onchange = function () { c.obligatorio = cOblig.checked; guardarCampos(); };
-      oblig.appendChild(cOblig);
-      var tOblig = document.createElement('span');
-      tOblig.textContent = 'Obligatorio';
-      oblig.appendChild(tOblig);
-      f.appendChild(oblig);
-
-      var subir = document.createElement('button');
-      subir.type = 'button'; subir.className = 'boton'; subir.textContent = '▲';
-      subir.setAttribute('data-ayuda-clave', 'subirlo-un-puesto'); subir.disabled = (i === 0);
-      subir.onclick = function () { mover(i, -1); };
-      f.appendChild(subir);
-
-      var bajar = document.createElement('button');
-      bajar.type = 'button'; bajar.className = 'boton'; bajar.textContent = '▼';
-      bajar.setAttribute('data-ayuda-clave', 'bajarlo-un-puesto'); bajar.disabled = (i === lista.length - 1);
-      bajar.onclick = function () { mover(i, 1); };
-      f.appendChild(bajar);
-
-      var quitar = document.createElement('button');
-      quitar.type = 'button'; quitar.className = 'boton boton-peligro'; quitar.textContent = 'Quitar';
-      quitar.onclick = function () { lista.splice(i, 1); pintarPuestos(); guardarCampos(); };
-      f.appendChild(quitar);
-
-      envoltorio.appendChild(f);
-
-      /* Lo que se comparte, avisa (17-sep-2026, docs/AJUSTES-POR-TIPO.md):
-         un campo propio o calculado puede estar puesto en otros tipos
-         también. No bloquea nada, solo informa. */
-      var otros = c.origen === 'propio' ? Campos.tiposQueUsanPropio(App.E.campos, c.id)
-        : c.origen === 'calculado' ? Campos.tiposQueUsanCalculado(App.E.campos, c.id)
-        : [];
-      otros = otros.filter(function (t) { return t !== tipo.tipo; });
-      if (otros.length) {
-        var aviso = document.createElement('div');
-        aviso.className = 'aviso-compartido';
-        aviso.textContent = 'También se usa en ' + otros.length +
-          (otros.length === 1 ? ' tipo más: ' : ' tipos más: ') + otros.join(', ');
-        envoltorio.appendChild(aviso);
-      }
-
-      cont.appendChild(envoltorio);
-    });
-  }
-
-  /* Fila 629: los cinco datos de siempre del asunto, que ahora pide al crear solo el tipo que lo marque
-     (por defecto, ninguno). Se guardan solos, en `campos.json` → `datosAlCrear`. */
-  var NOMBRES_AL_CREAR = { curso: 'Año académico', descripcion: 'Descripción corta', limite: 'Fecha límite',
-    lopide: 'Quién lo pide', via: 'Por qué vía' };
-
-  function pintarDatosAlCrear() {
-    var cont = $('datos-al-crear');
-    if (!cont) return;
-    var puestos = Campos.datosAlCrearDe(App.E.campos, tipo.tipo);
-    cont.innerHTML = '<div class="suave" style="margin-top:14px">Datos de siempre que pide al crear el asunto (si no se marca, se pueden escribir después en su ficha):</div>';
-    var fila = document.createElement('div');
-    fila.className = 'datos-al-crear-filas';
-    Campos.DATOS_AL_CREAR.forEach(function (clave) {
-      var et = document.createElement('label');
-      et.className = 'interruptor interruptor-fila';
-      var c = document.createElement('input');
-      c.type = 'checkbox';
-      c.setAttribute('data-dato-al-crear', clave);
-      c.checked = puestos.indexOf(clave) !== -1;
-      c.onchange = function () { guardarDatosAlCrear(); };
-      var t = document.createElement('span');
-      t.textContent = NOMBRES_AL_CREAR[clave];
-      et.appendChild(c);
-      et.appendChild(t);
-      fila.appendChild(et);
-    });
-    cont.appendChild(fila);
-  }
-
-  async function guardarDatosAlCrear() {
-    var claves = Array.prototype.map.call(cuerpo.querySelectorAll('input[data-dato-al-crear]:checked'),
-      function (c) { return c.getAttribute('data-dato-al-crear'); });
-    try {
-      App.E.campos = await App.enFila('campos.json', function () {
-        return Campos.guardarDatosAlCrear(App.E.gestor, tipo.tipo, claves);
-      });
-      U.aviso('Datos que pide ' + tipo.tipo + ' al crear: guardados.', 'bueno');
-    } catch (e) {
-      U.aviso('No he podido guardarlos: ' + U.mensajeDeError(e), 'malo');
-    }
-  }
-
-  function mover(i, salto) {
-    var j = i + salto;
-    if (j < 0 || j >= lista.length) return;
-    var g = lista[i]; lista[i] = lista[j]; lista[j] = g;
-    pintarPuestos();
-    guardarCampos();
-  }
-
-  function abrirCatalogo() {
-    cuerpo.innerHTML = '';
-    if (!window.CamposCatalogo) { pintarListado(); return; }
-    CamposCatalogo.abrir(cuerpo, tipo, lista, {
-      onCambio: function () { guardarCampos(); },
-      onVolver: pintarListado
-    });
-  }
-
-  /* Se guarda sola en cuanto algo cambia (fila 198, apartado 2): la
-     llaman todos los onchange/onclick de arriba, sin botón propio. */
-  /* En fila (fila 99, `App.enFila`/`ColaGuardado`, sobre `campos.json`):
-     un cambio seguido de otro (dos casillas, dos "Quitar") puede
-     disparar dos llamadas casi a la vez, y sin cola una podía leer el
-     fichero a medio escribir de la otra. */
-  async function guardarCampos() {
-    try {
-      App.E.campos = await App.enFila('campos.json', function () {
-        return Campos.guardarConfigDeTipo(App.E.gestor, tipo.tipo, lista);
-      });
-      U.aviso('Campos de ' + tipo.tipo + ' guardados.', 'bueno');
-      AjustesPlegado.resumirTipo();
-    } catch (e) {
-      U.aviso('No he podido guardarlos: ' + U.mensajeDeError(e), 'malo');
-    }
-  }
-
-  b.sec.repintarCampos = function () { if ($('campos-puestos')) pintarPuestos(); };   /* fila 701: la casilla «Sin hitos» quita o pone el hito de cada campo */
-  pintarListado();
-  return b.sec;
-}
+   Fila 840 (docs/840-DATOS-DEL-TIPO-Y-DEL-ASUNTO.md): sustituye a «Campos» (con su catálogo) y a «Datos de siempre que pide al crear el
+   asunto». Vive en js/ajustes-tipo-datos.js: los datos que usan las plantillas del tipo salen solos y, debajo, los añadidos a mano. */
 
 /* ---------- 3. Guía ---------- */
 
@@ -125132,7 +125573,7 @@ App.pintarTipoDeAsunto = async function () {
   col2.innerHTML = '';
 
   col1.appendChild(construirSeccionDatos(tipo));
-  col1.appendChild(await construirSeccionCampos(tipo));
+  col1.appendChild(await AjustesTipoDatos.construir(tipo, seccionDeTipo));
   col1.appendChild(construirSeccionPasos(tipo));
   if (window.AjustesTipoAlTerminar) col1.appendChild(AjustesTipoAlTerminar.construir(tipo));   /* fila 274 */
   col1.appendChild(construirSeccionPlazo(tipo));
@@ -127595,7 +128036,9 @@ var AjustesPlegado = (function () {
       Nombres.categoriasDe(tipo).join(' · ') + (tipo.nombreCorto ? ' · ' + tipo.nombreCorto : ''));
 
     var campos = ((App.E.campos && App.E.campos.porTipo) || {})[tipo.tipo] || [];
-    ponerResumen(seccionDelTipo('campos'), campos.length ? plural(campos.length, 'campo', 'campos') : 'ninguno');
+    var secDatos = seccionDelTipo('campos');
+    var nDatos = secDatos && secDatos.datosContados != null ? secDatos.datosContados : campos.length;   /* fila 840: lo que cuentan las tablas de «Datos del asunto» */
+    ponerResumen(secDatos, nDatos ? plural(nDatos, 'campo', 'campos') : 'ninguno');
 
     var pasos = (window.GuiasDelCentro && GuiasDelCentro.pasosDe(tipo.tipo)) || [];
     var textoPasos = pasos.length ? plural(pasos.length, 'hito', 'hitos') : 'sin guía';
@@ -128959,7 +129402,7 @@ var FichaCamposListaVacia = (function () {
           '" data-valor="' + U.escapar(f.valor) + '" data-valores="' + U.escapar(JSON.stringify(f.elegir.valores)) + (f.elegir.persona ? '" data-persona="1' : '') +
           '" title="Cambiar «' + U.escapar(f.titulo) + '»">Cambiar</button>' : '') + '</span></div>';
     }
-    return '<div class="ficha-dato"><span>' + U.escapar(f.titulo) + '</span><span>' +
+    return '<div class="ficha-dato ficha-dato-falta" title="Falta: elígelo aquí"><span>' + U.escapar(f.titulo) + '</span><span>' +
       '<select class="campo ficha-dato-elegir" data-nombre="' + U.escapar(f.elegir.nombre) + '"' + (abierto() ? '' : ' disabled') + '>' +
       '<option value="">Elegir…</option>' +
       f.elegir.valores.map(function (v) { return '<option value="' + U.escapar(v) + '">' + U.escapar(v) + '</option>'; }).join('') +
