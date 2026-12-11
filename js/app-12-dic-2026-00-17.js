@@ -7249,7 +7249,12 @@ var RecorridoTipo = (function () {
   function de(tipo) { return limpiar(guardado(tipo) || { entra: true }); }
 
   /* Los pasos que tendrá el papel, como en la pantalla de prueba: [{ k, t }]. */
+  /* Fila 923: un recorrido con `soloPaso` (el de una ayuda de la guía, js/ayudas-tarea.js) tiene un solo paso. */
   function pasosDe(r) {
+    var p = pasosCompletos(r);
+    return r.soloPaso ? p.filter(function (x) { return x.k === r.soloPaso; }) : p;
+  }
+  function pasosCompletos(r) {
     var p = [];
     if (r.entra && r.devuelve) {   /* fila 802 */
       p.push({ k: 'recibido', t: 'Recibido' });
@@ -11429,6 +11434,14 @@ var GuiasGuion = (function () {
              clave: String(n.clave || '').trim().replace(/\s+/g, '-'), url: String(n.url || '').trim() };
   }
 
+  /* Fila 923: la ayuda de una tarea, solo con lo que conoce (null si no es una ayuda de las que hay). */
+  function limpiarAyuda(ay) {
+    if (!ay || !window.AyudasTarea || !AyudasTarea.de(String(ay.tipo || ''))) return null;
+    var r = { tipo: String(ay.tipo) };
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
+    return r;
+  }
+
   /* Una tarea sin texto no sobrevive (como un requisito). `dentro`:
      las líneas de una opción, que nunca son pregunta. */
   function normalizar(lista, dentro) {
@@ -11459,6 +11472,9 @@ var GuiasGuion = (function () {
       /* Fila 707: «Cómo se hace» de una tarea de la guía de un tipo «sin hitos» (js/guia-sin-hitos.js): texto libre de varias líneas. */
       var comoSeHace = String((g && g.comoSeHace) || '').replace(/\r\n?/g, '\n').trim();
       if (comoSeHace) base.comoSeHace = comoSeHace;
+      /* Fila 923: la ayuda de la tarea (js/ayudas-tarea.js): solo los campos que conoce, como texto. */
+      var ayuda = window.AyudasTarea ? limpiarAyuda(g && g.ayuda) : null;
+      if (ayuda) base.ayuda = ayuda;
       /* Fila 703: el papel de la tarea (un tipo de documento), solo en la lista de tareas de un tipo «sin hitos». */
       var papel = String((g && g.papel) || '').trim();
       if (papel) base.papel = papel;
@@ -20510,7 +20526,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '11-dic-2026 · 20:04';
+App.VERSION = '12-dic-2026 · 00:17';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20663,6 +20679,7 @@ App.VERSION = '11-dic-2026 · 20:04';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '923', fecha: '2026-12-11', texto: 'Cada tarea de la guía puede llevar una ayuda: recibir un documento, generarlo con una plantilla, añadirlo, ponerlo a la firma, registrarlo, enviarlo, llamar o copiarlo. Con «Guía» encendido, pulsa «+ Ayuda» bajo la tarea y contesta; en el asunto, la tarea enseña el botón de su ayuda y se marca sola cuando llega lo que espera. Las tareas seguidas del mismo documento salen juntas.' },
   { id: '924', fecha: '2026-12-11', texto: 'Con «Guía» encendido, cada tarea de la guía lleva debajo un botón que dice cuándo se hace: «Siempre» o «Solo si…» un dato del asunto. Al pulsarlo eliges el dato escribiendo (sin desplegables enormes): salen los datos del tipo y los de siempre («Por qué vía», «Clase del tercero», «Enseñanza del alumno»), y al escribir los demás datos de lista del centro; si no existe, «+ Crear el dato» te pide sus valores. «Por qué vía» mira la vía apuntada en «Lo pide». Con «＋» escribes una tarea debajo de otra: nace con la misma condición si las de su lado la comparten, y al final de la lista nace en «Siempre».' },
   { id: '922', fecha: '2026-12-11', texto: 'En un asunto de lista de tareas hay un interruptor «Guía», a la derecha del panel. Apagado, todo sigue como siempre. Encendido, ves la guía entera del tipo (las tareas de otros casos, en gris) y puedes escribir la guía sin salir del asunto: cambiar una frase escribiendo en ella, subirla o bajarla con ↑ y ↓, quitarla con ✕ y añadir otra al final. Lo que escribes vale para este asunto y para los que nazcan después; los demás asuntos abiertos no cambian. Un tipo sin tareas en su guía abre sus asuntos con «Guía» encendido.' },
   { id: '881', fecha: '2026-12-10', texto: 'En el recorrido de un tipo de documento, «A quién» ofrece ahora «Proveedor», para los papeles que se envían a un proveedor (por ejemplo, un pedido). Donde la app dice a quién se envió el papel, escribe «el proveedor».' },
@@ -61163,6 +61180,10 @@ window.ArchivoAcortar = ArchivoAcortar;
                faltaAlgo: (!x.hecho && !x.noaplica && x.falta) || null,   /* fila 671: «Falta algo» de una tarea de Comprobar */
                grupo: g.grupo || '',   /* fila 706: el rótulo bajo el que va (copiado de la guía; js/asunto-sin-hitos.js lo pinta) */
                papel: x.papel || '',   /* fila 703: el tipo de documento de una tarea de papel (js/tarea-papel.js) */
+               ayuda: g.ayuda || null,   /* fila 923: la ayuda de la tarea (js/ayudas-tarea.js) y lo elegido en este asunto */
+               ayudaElegida: x.ayudaElegida || null,
+               ayudaBase: x.ayudaBase || null,   /* fila 923: cuántos documentos del tipo había al llegar la ayuda a este asunto */
+               sinMarcaSola: x.sinMarcaSola || '',   /* fila 923: la huella de cuando se desmarcó a mano (no se vuelve a marcar sola mientras sea la misma) */
                papelDoc: x.papelDoc || null,   /* fila 703: su documento y lo marcado a mano, de `guionHecho` */
                como: '' };   /* fila 671: «Cómo se hace» (lo pone Sitios.aplicarDatos) */
       if (g.comun && !propio) salida.comun = g.comun;   /* fila 531: viene de la lista común de tareas */
@@ -131086,6 +131107,7 @@ var EsperaDespues = (function () {
     var t = (tareasGuia || []).filter(function (x) { return x.id === g.origenGuia; })[0];
     if (!t) return '';
     if (t.esperaA) return t.esperaA;
+    if (t.ayuda && t.ayuda.espera === 'Sí') return categoria === 'ALUMNADO' ? 'tutor' : 'tercero';   /* fila 923: «¿Después se espera respuesta? Sí» */
     return t.esperaAlEnviar ? (categoria === 'ALUMNADO' ? 'tutor' : 'tercero') : '';
   }
 
@@ -138350,7 +138372,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -139111,6 +139133,8 @@ var Llamadas = (function () {
   /* Con «He hablado» (o recibida), la tarea de llamar pendiente se marca sola. Devuelve true si la ha marcado. */
   async function marcarSiHablado(a, tarea, resultado) {
     if (!tarea || tarea.g.accion !== 'llamar' || tarea.g.hecho || resultado !== 'si') return false;
+    /* Fila 923: con «¿Después se espera respuesta? Sí» la tarea no queda hecha, queda «Esperando a…» (js/espera-despues.js). */
+    if (window.EsperaDespues && await EsperaDespues.alMarcar(a, tarea.h, tarea.g)) return 'espera';
     await Hitos.marcarGuion(a.nombre, tarea.h.id, tarea.g.id, { hecho: true });
     if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea hecha: ' + tarea.g.texto, tarea.h);
     return true;
@@ -139118,6 +139142,7 @@ var Llamadas = (function () {
 
   /* El aviso de después de apuntar. */
   function avisoDe(tarea, marcada, esDelActual) {
+    if (marcada === 'espera') return 'Llamada apuntada. La tarea «' + tarea.g.texto + '» queda esperando respuesta.';
     if (marcada) return 'Llamada apuntada. La tarea «' + tarea.g.texto + '» queda hecha; si hay que seguir llamando, desmárcala.';
     if (tarea) return 'Llamada apuntada en la tarea «' + tarea.g.texto + '»' + (esDelActual ? '' : ' del hito «' + (tarea.h.titulo || '') + '»') + ' y en el Registro.';
     return 'Llamada apuntada en el Registro.';
@@ -140500,13 +140525,14 @@ var AsuntoSinHitos = (function () {
         (window.AsuntoSinHitosFalta ? AsuntoSinHitosFalta.etiquetaHTML(g) : '') +
         (quien ? '<span class="ash-quien">' + esc(quien) + '</span>' : '') +
         ((g.papel && window.TareaPapelPintar) ? TareaPapelPintar.botonHTML(g, a, puede) : '') +
+        (g.ayuda && window.AyudasTareaAsunto ? AyudasTareaAsunto.filaHTML(g, a, puede) : '') +   /* fila 923: el botón de la ayuda o «Falta: …» */
         (como ? '<button type="button" class="ash-como-boton" aria-expanded="' + comoAbierto + '" aria-label="Cómo se hace" title="Cómo se hace">ⓘ</button>' : '') +
         (notas.length ? '<button type="button" class="ash-notas-boton">💬' + (notas.length > 1 ? ' ' + notas.length : '') + '</button>' : '') +
         (puede ? '<button type="button" class="ash-menu-boton" aria-label="Más de esta tarea">⋮</button>' : '') +
         (gf && gf.id ? AsuntoGuiaEncendida.motivoHTML(gf) + AsuntoGuiaEncendida.mandosHTML(gf) : '') +   /* fila 922 */
       '</div>' + (gf && gf.id && g.papel ? AsuntoGuiaEncendida.fraseAparteHTML(g) : '') +
       (window.AsuntoGuiaCuando ? (gf ? AsuntoGuiaCuando.debajoHTML(g, a, abierto && !soloLectura()) : AsuntoGuiaCuando.apagadaHTML(g)) : '') +   /* fila 924: «Cuándo se hace» */
-      (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) +
+      (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) + (window.AyudasTareaAsunto ? AyudasTareaAsunto.debajoHTML(g, a, abierto) : '') +   /* fila 923 */
       (window.TareaEspera ? TareaEspera.debajoHTML(g, puede) : '') + '</div>';   /* fila 702: la espera de la tarea */
   }
 
@@ -140549,11 +140575,12 @@ var AsuntoSinHitos = (function () {
         anadirHTML(abierto, filas !== lista) + (GE ? GE.pieHTML(a, abierto) : '') + '</div>';
       enganchar(caja, a, h, filas, abierto);
       if (GE) GE.enganchar(caja, a, abierto);
+      if (window.AyudasTareaAsunto) AyudasTareaAsunto.agrupar(caja, filas);   /* fila 923 */
       if (GE && window.AsuntoGuiaCuando) AsuntoGuiaCuando.enganchar(caja, a, abierto);   /* fila 924 */
       if (window.SoltarDocumento && abierto) Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) { SoltarDocumento.enganchar(el, a); });   /* fila 686 */
     });
     /* Fila 703: los papeles que han llegado por otro camino se unen solos y las tareas de papel completas quedan hechas. */
-    if (window.TareaPapel && abierto && tareasDe(a, h).some(function (g) { return g.papel; })) {
+    if (window.TareaPapel && abierto && tareasDe(a, h).some(function (g) { return g.papel || g.ayuda; })) {
       TareaPapel.sincronizar(a, h).then(function (cambio) { if (cambio && window.HitosPanel) HitosPanel.programarRepintado(); });
     }
     return true;
@@ -140600,7 +140627,9 @@ var AsuntoSinHitos = (function () {
         guardar(casilla, 'guardar la tarea', async function () {
           /* Fila 785: si la guía dice «Después se espera a…», la tarea no queda hecha: queda esperando (js/espera-despues.js). */
           if (hecha && window.EsperaDespues && await EsperaDespues.alMarcar(a, h, g)) return;
+          if (!hecha && window.AyudasTareaAsunto) await AyudasTareaAsunto.alCambiarAMano(a, h, g, false);   /* fila 923: lo desmarcado a mano no se vuelve a marcar solo (antes de desmarcar, para que ningún repintado la marque otra vez) */
           await Hitos.marcarGuion(a.nombre, h.id, g.id, { hecho: hecha });
+          if (hecha && window.AyudasTareaAsunto) await AyudasTareaAsunto.alCambiarAMano(a, h, g, true);
           await apuntar(a, g, hecha ? 'hecha' : 'sin hacer');
           if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(a, h, g, hecha);   /* fila 708: la última tarea pasa el asunto a Por liquidar */
           if (hecha && window.PapelEsperaRecibir) await PapelEsperaRecibir.alEnviar(a);   /* fila 785: lo que espera a que esta se haga */
@@ -140624,6 +140653,7 @@ var AsuntoSinHitos = (function () {
       }
       if (window.TareaEspera && g.espera) TareaEspera.enganchar(el, a, h, g, guardar);   /* fila 702 */
       if (g.papel && window.TareaPapelPintar) TareaPapelPintar.enganchar(el, a, h, g, guardar);   /* fila 703: el botón del paso que toca */
+      if (window.AyudasTareaAsunto) AyudasTareaAsunto.enganchar(el, a, h, g, guardar);   /* fila 923: la ayuda de la tarea */
 
       var editar = el.querySelector('.ash-editar-texto');
       if (editar) {
@@ -140774,6 +140804,11 @@ var AsuntoSinHitosGuia = (function () {
     if (g.soloSi) c.soloSi = JSON.parse(JSON.stringify(g.soloSi));
     if (g.papel) c.papel = g.papel;   /* fila 703: la tarea de papel de la guía */
     if (g.grupo) c.grupo = g.grupo;   /* fila 706: el rótulo bajo el que va */
+    if (g.ayuda) {   /* fila 923: la ayuda de la tarea; llamar y copiar usan la acción de siempre */
+      c.ayuda = JSON.parse(JSON.stringify(g.ayuda));
+      if (g.ayuda.tipo === 'llamar') c.accion = 'llamar';
+      if (g.ayuda.tipo === 'copiar') { c.accion = 'copiar'; c.receta = JSON.parse(JSON.stringify(g.receta || {})); }
+    }
     if (g.accion === 'copiar') { c.accion = 'copiar'; c.receta = JSON.parse(JSON.stringify(g.receta || {})); }   /* fila 783: copia el papel de la tarea de encima */
     return c;
   }
@@ -140952,6 +140987,7 @@ var TareaPapel = (function () {
 
   /* El recorrido que vale para esta tarea: el del tipo, salvo que la plantilla diga que alguien firma y el tipo no. */
   function recorridoDe(g) {
+    if (g.ayuda && window.AyudasTarea) return AyudasTarea.recorridoDe(g);   /* fila 923: una ayuda de la guía tiene su recorrido de un paso */
     var rec = RecorridoTipo.de(g.papel), est = g.papelDoc || {};
     if (!rec.entra && rec.firma === 'Nadie' && Number(est.firmas) > 0) rec = Object.assign({}, rec, { firma: 'Dirección' });
     return rec;
@@ -140977,7 +141013,7 @@ var TareaPapel = (function () {
 
   /* El estado de la tarea de papel: { pasos: [{ k, t, hecho, aMano, quien, cuando }], toca: índice del que toca o -1, todos }. */
   function estado(a, g) {
-    var rec = recorridoDe(g), est = g.papelDoc || {}, manual = est.manual || {}, doc = docDe(a, est.numero);
+    var rec = recorridoDe(g), est = (g.ayuda && window.AyudasTarea) ? AyudasTarea.papelDocDe(a, g) : (g.papelDoc || {}), manual = est.manual || {}, doc = docDe(a, est.numero);   /* fila 923: la ayuda usa el documento de su tipo que haya en el asunto */
     var enFirma = !!(g.espera && g.espera.paso === 'firmado');   /* fila 704: puesto a la firma, a la espera del PDF firmado */
     var pasos = RecorridoTipo.pasosDe(rec).map(function (p) {
       var prueba = false;
@@ -141229,8 +141265,9 @@ var TareaPapel = (function () {
     enMarcha = true;
     try {
       var cambio = false;
+      if (window.AyudasTareaAsunto && await AyudasTareaAsunto.sincronizar(a, h)) cambio = true;   /* fila 923: las tareas con ayuda de un documento */
       var fresco = Hitos.buscar(await Hitos.hitosDe(a.nombre), h.id) || h;
-      if (!Hitos.guionDe(a, fresco).some(function (g) { return g.papel; })) return false;
+      if (!Hitos.guionDe(a, fresco).some(function (g) { return g.papel; })) return cambio;
       if (await unirSueltos(a, fresco, preferida)) cambio = true;
       var de = Hitos.buscar(await Hitos.hitosDe(a.nombre), h.id) || fresco;
       if (await acabarEsperasDeFirma(a, de)) { cambio = true; de = Hitos.buscar(await Hitos.hitosDe(a.nombre), h.id) || de; }
@@ -141408,7 +141445,7 @@ var TareaPapelPintar = (function () {
     return lista;
   }
 
-  return { selectorHTML: selectorHTML, centroHTML: centroHTML, botonHTML: botonHTML, siguienteTexto: siguienteTexto, enganchar: enganchar, opcionesMenu: opcionesMenu };
+  return { registrar: registrar, selectorHTML: selectorHTML, centroHTML: centroHTML, botonHTML: botonHTML, siguienteTexto: siguienteTexto, enganchar: enganchar, opcionesMenu: opcionesMenu };
 })();
 window.TareaPapelPintar = TareaPapelPintar;
 
@@ -142276,7 +142313,7 @@ var AsuntoGuiaEncendida = (function () {
 
   /* Pone la guía en este asunto como al nacer, conservando lo hecho: cambia la frase y el rótulo de las sin hacer, quita las
      que ya no están en la guía, añade las que faltan y las ordena como la guía. Lo de «solo aquí» queda detrás. */
-  function ponerAlDia(hh, tareas) {
+  function ponerAlDia(hh, tareas, a) {
     var porId = {}, estado = hh.guionHecho || {};
     tareas.forEach(function (g) { porId[g.id] = g; });
     function hecha(x) { var s = estado[x.id]; return !!(s && (s.hecho || s.noaplica)); }
@@ -142286,6 +142323,9 @@ var AsuntoGuiaEncendida = (function () {
       if (!g || hecha(x)) return;
       x.texto = g.texto;
       if (g.grupo) x.grupo = g.grupo; else delete x.grupo;
+      /* Fila 923: la ayuda de la guía llega a la copia que no está hecha. */
+      if (g.ayuda) { x.ayuda = JSON.parse(JSON.stringify(g.ayuda)); if (g.ayuda.tipo === 'llamar' || g.ayuda.tipo === 'copiar') { x.accion = g.ayuda.tipo; if (g.ayuda.tipo === 'copiar') x.receta = x.receta || {}; } }
+      else if (x.ayuda) { delete x.ayuda; if (x.accion === 'llamar' || x.accion === 'copiar') delete x.accion; }
       if (g.soloSi) x.soloSi = JSON.parse(JSON.stringify(g.soloSi)); else delete x.soloSi;   /* fila 924: «Cuándo se hace» */
     });
     var faltan = tareas.filter(function (g) { return !propio.some(function (x) { return x.origenGuia === g.id; }); });
@@ -142297,6 +142337,7 @@ var AsuntoGuiaEncendida = (function () {
     var resto = hh.guionPropio.filter(function (x) { return deGuia.indexOf(x) === -1; });
     hh.guionPropio = deGuia.concat(resto);
     hh.guionOrden = hh.guionPropio.map(function (x) { return x.id; });
+    if (a && window.AyudasTarea) AyudasTarea.anotarBase(a, hh);   /* fila 923: cuántos documentos había al llegar la ayuda */
   }
 
   function claveDeOtros(tipo, propia) {
@@ -142320,7 +142361,7 @@ var AsuntoGuiaEncendida = (function () {
     var otros = nuevas.length ? claveDeOtros(tipo, a.nombre) : [];
     await Hitos.cambiar(function (d) {
       var e = d.porAsunto[a.nombre], hh = e && AsuntoSinHitos.hitoDe(e.hitos);
-      if (hh) ponerAlDia(hh, tareas);
+      if (hh) ponerAlDia(hh, tareas, a);
       otros.forEach(function (k) {
         var eo = d.porAsunto[k], ho = eo && AsuntoSinHitos.hitoDe(eo.hitos);
         if (ho) ho.tareasConocidas = (ho.tareasConocidas || []).concat(nuevas.filter(function (id) { return (ho.tareasConocidas || []).indexOf(id) === -1; }));
@@ -142391,6 +142432,706 @@ var AsuntoGuiaEncendida = (function () {
            cambiarGuia: cambiarGuia, indiceDe: indiceDe, lineas: lineas, tipoDe: tipoDe };
 })();
 window.AsuntoGuiaEncendida = AsuntoGuiaEncendida;
+
+;
+/* ---- js/ayudas-tarea.js ---- */
+/* ============================================================
+   ayudas-tarea.js — las ayudas de una tarea de la guía (fila 923, docs/923-LA-TAREA-CON-SU-AYUDA.md).
+
+   Una tarea de la guía de un tipo «lista de tareas» puede llevar una AYUDA: lo que la aplicación ya sabe hacer
+   (recibir un documento, generarlo con una plantilla, añadirlo, ponerlo a la firma, registrarlo, enviarlo, llamar,
+   copiarlo). Se guarda en la tarea, en la guía y (copiada) en el asunto:
+     ayuda: { tipo, doc, plantilla, quien, sentido, aquien, via, espera }
+   Aquí está el REGISTRO de ayudas y de preguntas: una ayuda nueva se añade aquí (nombre, línea, preguntas, botón y
+   paso que la marca), sin tocar la pantalla. Nada del centro en el código: los cargos, las vías, las plantillas y los
+   tipos de documento se leen de la aplicación. Lo que se pinta: js/ayudas-tarea-editor.js (en la guía) y
+   js/ayudas-tarea-asunto.js (en el asunto). Una respuesta «Se elige en cada asunto» se pregunta al pulsar el botón y
+   se guarda en `guionHecho[<tarea>].ayudaElegida`.
+   La ayuda de un documento reutiliza las pruebas de js/tarea-papel.js con un recorrido de un solo paso (`soloPaso`).
+   ============================================================ */
+var AyudasTarea = (function () {
+
+  var CADA = 'Se elige en cada asunto';
+  var AQUIEN_LINEAS = {
+    'Quien lo pide': 'Usa el contacto apuntado en «Lo pide» del asunto.',
+    'Familia': 'Usa los tutores legales del alumno.',
+    'Tutor/a del grupo': 'Usa el tutor o tutora que da el Centro de datos.'
+  };
+
+  function norm(t) { return U.normalizar(String(t || '')); }
+
+  /* ---------- las preguntas ---------- */
+  /* titulo: texto o función del tipo de ayuda; falta: lo que se dice si no está contestada; cada: admite «Se elige en cada
+     asunto»; buscar: casilla que se busca escribiendo; opciones(ctx) → [{ valor, linea }]. */
+  var PREGUNTAS = {
+    doc: {
+      campo: 'doc', falta: 'qué documento', buscar: true,
+      titulo: function (tipo) { return { recibir: '¿Qué documento llega?', generar: '¿Qué documento se genera?', fuera: '¿Qué documento se añade?' }[tipo] || '¿De qué documento? (el de ese tipo que haya en el asunto)'; }
+    },
+    plantilla: {
+      campo: 'plantilla', falta: 'la plantilla', cada: true, titulo: '¿Con qué plantilla?',
+      opciones: function (ctx) { return (ctx.plantillas || []).map(function (p) { return { valor: p, linea: 'El botón «Generar» usa siempre esta plantilla.' }; }); },
+      lineaCada: 'Al generar, la aplicación enseña las plantillas del tipo y eliges una.'
+    },
+    quien: {
+      campo: 'quien', falta: 'quién firma', cada: true, titulo: '¿Quién lo firma?',
+      opciones: function () {
+        return RecorridoTipo.FIRMAS.filter(function (f) { return f !== 'Nadie'; }).map(function (f) {
+          return { valor: f, linea: /visto bueno/i.test(f) ? 'Hacen falta dos firmas; la tarea se marca al llegar la segunda.' : 'Se espera y se reclama a ' + f + '; basta una firma.' };
+        });
+      },
+      lineaCada: 'Al pulsar «Poner a la firma», la aplicación pregunta quién.'
+    },
+    sentido: {
+      campo: 'sentido', falta: 'entrada o salida', titulo: '¿En qué libro?',
+      opciones: function () {
+        return [{ valor: 'Entrada', linea: 'El sello va arriba a la derecha; el robot abre el registro de entrada.' },
+                { valor: 'Salida', linea: 'El sello va arriba a la izquierda; el robot abre el registro de salida.' }];
+      }
+    },
+    aquien: {
+      campo: 'aquien', falta: 'a quién', cada: true, titulo: '¿A quién?',
+      opciones: function () { return RecorridoTipo.AQUIEN.map(function (q) { return { valor: q, linea: AQUIEN_LINEAS[q] || 'Usa el contacto de «' + q + '» del asunto.' }; }); },
+      lineaCada: 'La aplicación lo pregunta al pulsar el botón.'
+    },
+    via: {
+      campo: 'via', falta: 'por dónde', cada: true, titulo: '¿Por dónde?',
+      opciones: function () {
+        return RecorridoTipo.vias().map(function (v) {
+          return { valor: v, linea: TareaPapel.viaEsCorreo(v) ? 'La aplicación prepara el correo con el PDF y apunta el envío sola.' :
+            (RecorridoTipo.viaEsVentanilla(v) ? 'Se envía por la Ventanilla y se apunta solo al registrar la salida.' : 'Se hace fuera y aquí se pulsa «Marcar enviado».') };
+        });
+      },
+      lineaCada: 'La aplicación pregunta la vía al pulsar «Enviar».'
+    },
+    espera: {
+      campo: 'espera', falta: 'si se espera respuesta', titulo: '¿Después se espera respuesta?',
+      opciones: function () { return [{ valor: 'No', linea: 'La tarea queda hecha y el asunto sigue.' }, { valor: 'Sí', linea: 'La tarea queda «Esperando a…» con un día para reclamar.' }]; }
+    }
+  };
+
+  /* ---------- las ayudas ---------- */
+  /* paso: el paso del recorrido del documento que la marca (sin paso, la marca otra cosa: la llamada, la copia). */
+  var AYUDAS = [
+    { id: 'recibir', nombre: 'Recibir un documento', linea: 'La tarea espera un papel que llega y se marca sola al guardarlo en el asunto.', preguntas: ['doc'], boton: 'Añadir el que ha llegado', paso: 'recibido' },
+    { id: 'generar', nombre: 'Generar un documento con una plantilla', linea: 'La tarea ofrece «Generar» con la plantilla y se marca al crearlo.', preguntas: ['doc', 'plantilla'], boton: 'Generar', paso: 'generado' },
+    { id: 'fuera', nombre: 'Añadir documento', linea: 'Para lo que sale de Séneca o escribe otra persona. Se marca al añadirlo.', preguntas: ['doc'], boton: 'Añadir uno ya hecho', paso: 'generado' },
+    { id: 'firma', nombre: 'Poner a la firma', linea: 'El asunto queda esperando y la tarea se marca cuando vuelve firmado.', preguntas: ['doc', 'quien'], boton: 'Poner a la firma', paso: 'firmado' },
+    { id: 'registrar', nombre: 'Registrar', linea: 'Manda el apunte al robot de Séneca y se marca al llegar el sellado.', preguntas: ['doc', 'sentido'], boton: 'Registrar', paso: 'registrado' },
+    { id: 'enviar', nombre: 'Enviar', linea: 'Prepara el envío del documento y lo apunta en el Registro del asunto.', preguntas: ['doc', 'aquien', 'via', 'espera'], boton: 'Enviar', paso: 'enviado' },
+    { id: 'llamar', nombre: 'Llamar', linea: 'Abre «Apuntar llamada» y se marca al apuntarla.', preguntas: ['aquien', 'espera'], boton: 'Apuntar la llamada', paso: '' },
+    { id: 'copiar', nombre: 'Copiar a otra carpeta', linea: 'Copia el documento registrado a una carpeta de fuera del asunto.', preguntas: ['doc'], boton: 'Copiar', paso: '' }
+  ];
+
+  function de(id) { return AYUDAS.filter(function (a) { return a.id === id; })[0] || null; }
+  function pregunta(campo) { return PREGUNTAS[campo] || null; }
+  function tituloDe(campo, tipo) { var p = PREGUNTAS[campo]; return typeof p.titulo === 'function' ? p.titulo(tipo) : p.titulo; }
+
+  /* Lo que ya estaba: lo que se marca por el documento (recibir y generar) no se marca por los documentos que el asunto ya tenía cuando
+     la ayuda llegó a él. Se apunta en el asunto, no en la guía (la guía es de todos los asuntos del tipo): `guionHecho[<tarea>].ayudaBase = { doc, n }`. */
+  function seMarcaPorDocumento(ay) { var d = ay && de(ay.tipo); return !!(d && (d.paso === 'recibido' || d.paso === 'generado') && ay.doc); }
+
+  /* Dentro de un cambio de `Hitos.cambiar`: apunta en el hito `h` cuántos documentos del tipo había cuando la ayuda de cada tarea llegó
+     (o cuando cambió su documento). Devuelve true si ha cambiado algo. */
+  function anotarBase(a, h) {
+    var cambio = false;
+    if (!a || !h) return false;
+    h.guionHecho = h.guionHecho || {};
+    (h.guionPropio || []).forEach(function (x) {
+      var e = h.guionHecho[x.id];
+      if (e && (e.hecho || e.noaplica)) return;
+      if (!seMarcaPorDocumento(x.ayuda)) { if (e && e.ayudaBase) { delete e.ayudaBase; cambio = true; } return; }
+      if (e && e.ayudaBase && e.ayudaBase.doc === x.ayuda.doc) return;
+      e = h.guionHecho[x.id] = e || {};
+      e.ayudaBase = { doc: x.ayuda.doc, n: documentosDe(a, x.ayuda.doc).length };
+      cambio = true;
+    });
+    return cambio;
+  }
+  /* Función pura sobre la tarea del asunto (con `ayudaBase` de su `guionHecho`). */
+  function yaEstaba(a, g) {
+    var ay = g && g.ayuda, b = g && g.ayudaBase;
+    return !!(seMarcaPorDocumento(ay) && b && b.doc === ay.doc && documentosDe(a, ay.doc).length <= b.n);
+  }
+  function sinBase(g) { var ay = g && g.ayuda, b = g && g.ayudaBase; return seMarcaPorDocumento(ay) && !(b && b.doc === ay.doc); }
+
+  /* La huella de lo que hay en el asunto para una tarea con ayuda: los documentos del tipo y los pasos hechos. */
+  function huella(a, g) {
+    var est = window.TareaPapel ? TareaPapel.estado(a, g) : { pasos: [] };
+    return documentosDe(a, (g.ayuda && g.ayuda.doc) || '').sort().join(',') + '|' + (est.pasos || []).map(function (p) { return p.k + (p.hecho ? '+' : '-'); }).join(',');
+  }
+  function nueva(tipo) { return { tipo: tipo }; }   /* sin ninguna respuesta: la aplicación no adelanta nada */
+
+  /* Función pura. La primera pregunta sin contestar, escrita para «Falta: …»; '' si está completa. */
+  function falta(ay) {
+    var d = ay && de(ay.tipo);
+    if (!d) return 'la ayuda';
+    for (var i = 0; i < d.preguntas.length; i++) { var q = d.preguntas[i]; if (!String(ay[q] || '').trim()) return PREGUNTAS[q].falta; }
+    return '';
+  }
+
+  /* Función pura. «Registrar en Séneca · CERTIFICADO · Salida». */
+  function resumen(ay) {
+    var d = ay && de(ay.tipo);
+    if (!d) return '';
+    var p = [d.nombre];
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via'].forEach(function (q) { if (d.preguntas.indexOf(q) !== -1 && ay[q]) p.push(ay[q] === CADA ? 'se elige en cada asunto' : ay[q]); });
+    if (ay.espera === 'Sí') p.push('después se espera');
+    return p.join(' · ');
+  }
+
+  /* Función pura. ¿Se hace con un documento del asunto (y se marca por el recorrido de ese documento)? */
+  function conDocumento(ay) { var d = ay && de(ay.tipo); return !!(d && d.paso); }
+
+  /* La ayuda de la tarea del asunto con lo que se eligió en este asunto en lugar de «Se elige en cada asunto». */
+  function efectiva(g) {
+    var ay = g && g.ayuda;
+    if (!ay) return null;
+    var e = g.ayudaElegida || {}, r = Object.assign({}, ay);
+    ['plantilla', 'quien', 'aquien', 'via'].forEach(function (q) { if (r[q] === CADA && e[q]) r[q] = e[q]; });
+    return r;
+  }
+
+  /* Función pura. Lo que todavía se pregunta en este asunto: [campo] de lo que está en «Se elige en cada asunto» sin elegir. */
+  function porElegir(g) {
+    var ay = efectiva(g), d = ay && de(ay.tipo);
+    if (!d) return [];
+    return d.preguntas.filter(function (q) { return PREGUNTAS[q].cada && ay[q] === CADA; });
+  }
+
+  /* El recorrido de un solo paso que usa js/tarea-papel.js para sacar el estado de la tarea. */
+  function recorridoDe(g) {
+    var ay = efectiva(g), d = ay && de(ay.tipo);
+    var r = { entra: false, devuelve: false, firma: 'Nadie', registro: false, registroSalida: false, envia: false, aquien: '', via: '', soloPaso: d ? d.paso : '' };
+    if (!d) return r;
+    if (d.id === 'recibir') r.entra = true;
+    else if (d.id === 'firma') r.firma = (ay.quien && ay.quien !== CADA) ? ay.quien : 'Dirección';
+    else if (d.id === 'registrar') {
+      r.entra = true; r.devuelve = true;
+      if (ay.sentido === 'Salida') { r.registroSalida = true; r.soloPaso = 'registradoSalida'; } else r.registro = true;
+    } else if (d.id === 'enviar') { r.envia = true; r.aquien = ay.aquien === CADA ? '' : ay.aquien || ''; r.via = ay.via === CADA ? '' : ay.via || ''; }
+    return r;
+  }
+
+  /* Los números de documento del asunto cuyo tipo es el de la ayuda. */
+  function documentosDe(a, doc) {
+    var f = (window.TareaPapel && TareaPapel.fichaDe(a)) || {}, docs = f.documentos || {};
+    return Object.keys(docs).filter(function (n) { return docs[n] && norm(docs[n].tipo) === norm(doc); });
+  }
+
+  /* El documento de la tarea: el elegido; si no, el único de ese tipo que haya en el asunto. { numero, varios } */
+  function documentoDe(a, g) {
+    var ay = g.ayuda, ya = g.papelDoc && g.papelDoc.numero;
+    if (ya) return { numero: ya, varios: [] };
+    if (!ay || !ay.doc) return { numero: '', varios: [] };
+    var lista = documentosDe(a, ay.doc);
+    return { numero: lista.length === 1 ? lista[0] : '', varios: lista.length > 1 ? lista : [] };
+  }
+
+  /* El papelDoc con el documento ya resuelto, para sacar el estado. */
+  function papelDocDe(a, g) {
+    var p = g.papelDoc || {};
+    if (p.numero) return p;
+    var n = documentoDe(a, g).numero;
+    /* Recibir, generar y añadir solo necesitan que haya uno: con varios del tipo no se pregunta cuál (cuenta el último). */
+    if (!n && seMarcaPorDocumento(g.ayuda)) { var l = documentosDe(a, g.ayuda.doc); n = l[l.length - 1] || ''; }
+    return n ? Object.assign({}, p, { numero: n }) : p;
+  }
+
+  /* El documento de la tarea, para agrupar: el tipo de la ayuda o '' si no trata de un documento. */
+  function docDeAgrupar(g) { var ay = g && g.ayuda; return ay && ay.doc && (conDocumento(ay) || ay.tipo === 'copiar') ? ay.doc : ''; }
+
+  /* Las plantillas del tipo de asunto para un tipo de documento (nombres). Lee de `_GESTOR/PLANTILLAS`. */
+  async function plantillasDe(a, doc) {
+    if (!window.PlantillasDocumento) return [];
+    try { return (await PlantillasDocumento.plantillasDelAsunto(a)).filter(function (p) { return !doc || norm(p.tipoDocumento) === norm(doc); }).map(function (p) { return p.nombre; }); }
+    catch (e) { return []; }
+  }
+
+  /* Los tipos de documento del centro. */
+  function tiposDeDocumento() { return ((window.App && App.E && App.E.tiposDocumento) || []).slice().sort(function (x, y) { return x.localeCompare(y, 'es'); }); }
+
+  return {
+    CADA: CADA, AYUDAS: AYUDAS, PREGUNTAS: PREGUNTAS, de: de, pregunta: pregunta, tituloDe: tituloDe, nueva: nueva, falta: falta, resumen: resumen,
+    conDocumento: conDocumento, efectiva: efectiva, porElegir: porElegir, recorridoDe: recorridoDe, documentoDe: documentoDe, papelDocDe: papelDocDe,
+    documentosDe: documentosDe, anotarBase: anotarBase, yaEstaba: yaEstaba, sinBase: sinBase, huella: huella, docDeAgrupar: docDeAgrupar, plantillasDe: plantillasDe, tiposDeDocumento: tiposDeDocumento
+  };
+})();
+window.AyudasTarea = AyudasTarea;
+
+;
+/* ---- js/ayudas-tarea-editor.js ---- */
+/* ============================================================
+   ayudas-tarea-editor.js — poner la ayuda a una tarea de la guía, desde el asunto (fila 923, docs/923-LA-TAREA-CON-SU-AYUDA.md).
+
+   Con «Guía» encendida (js/asunto-guia-encendida.js), cada tarea de la guía sin ayuda ni papel lleva «+ Ayuda». El panel va
+   debajo de la tarea, sin ventana: «¿Qué ayuda le pones a esta tarea?» con todas las ayudas a la vista (el registro es
+   js/ayudas-tarea.js) y, elegida, sus preguntas con todas las respuestas y la línea de lo que provocarán. Lo que se
+   contesta se guarda al momento en la guía del tipo (AsuntoGuiaEncendida.cambiarGuia: no llega a los demás asuntos).
+   «No encuentro lo que necesito» avisa por «Soporte» (`Soporte.abrir`, sin tocar soporte-apps).
+   ============================================================ */
+var AyudasTareaEditor = (function () {
+
+  var abiertas = {};     /* id de la tarea de la guía → true: el panel está a la vista */
+  var avisados = {};     /* id → true: ya se mandó el aviso de «No encuentro lo que necesito» */
+  var plantillas = {};   /* «tipo de asunto|documento» → [nombre] ya leídos */
+  var cargando = {};
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function norm(t) { return U.normalizar(String(t || '')); }
+  function tipoDe(a) { return (a.leido && a.leido.tipo) || (a.ficha && a.ficha.tipo) || ''; }
+
+  function estaAbierta(gid) { return !!abiertas[gid]; }
+  function abrir(gid) { abiertas[gid] = true; }
+  function cerrar(gid) { delete abiertas[gid]; }
+
+  /* La tarea de la guía (con su ayuda tal como está guardada en la guía). */
+  function tareaDeGuia(a, gid) {
+    if (!window.GuiasDelCentro || !window.AsuntoSinHitosGuia) return null;
+    return AsuntoSinHitosGuia.tareasDe(GuiasDelCentro.pasosDe(tipoDe(a))).filter(function (t) { return t.id === gid; })[0] || null;
+  }
+
+  /* Las plantillas del tipo para ese documento: ya leídas, o null (y se leen para repintar). */
+  function plantillasLeidas(a, doc) {
+    var k = tipoDe(a) + '|' + norm(doc);
+    if (plantillas[k]) return plantillas[k];
+    if (!cargando[k] && window.AyudasTarea) {
+      cargando[k] = true;
+      AyudasTarea.plantillasDe(a, doc).then(function (l) { plantillas[k] = l; if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); });
+    }
+    return null;
+  }
+  function olvidarPlantillas() { plantillas = {}; cargando = {}; }
+
+  /* ---------- lo que se ve ---------- */
+
+  function listaHTML() {
+    return '<h4>¿Qué ayuda le pones a esta tarea?</h4><div class="ay-ayudas">' + AyudasTarea.AYUDAS.map(function (d) {
+      return '<button type="button" class="ay-eleccion" data-ay-pon="' + esc(d.id) + '"><b>' + esc(d.nombre) + '</b><small>' + esc(d.linea) + '</small></button>';
+    }).join('') + '<button type="button" class="ay-eleccion" data-ay-noesta="1"><b>No encuentro lo que necesito</b>' +
+      '<small>Avisa por «Soporte» con la frase de la tarea, para programar esa ayuda.</small></button></div>';
+  }
+
+  function preguntaHTML(gid, campo, ay, a) {
+    var p = AyudasTarea.pregunta(campo), h = '<h4 class="ay-pregunta-titulo">' + esc(AyudasTarea.tituloDe(campo, ay.tipo)) + '</h4>';
+    if (p.buscar) {
+      var tipos = AyudasTarea.tiposDeDocumento();
+      return h + '<input type="text" class="campo ay-doc" list="ay-docs-' + esc(gid) + '" data-ay-doc="1" value="' + esc(ay.doc || '') + '" placeholder="Escribe para buscar el tipo de documento" aria-label="Tipo de documento">' +
+        '<datalist id="ay-docs-' + esc(gid) + '">' + tipos.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
+    }
+    var ops = campo === 'plantilla' ? ((plantillasLeidas(a, ay.doc) || []).map(function (n) { return { valor: n, linea: 'El botón «Generar» usa siempre esta plantilla.' }; })) : p.opciones({ a: a });
+    if (p.cada) ops = ops.concat([{ valor: AyudasTarea.CADA, linea: p.lineaCada }]);
+    if (campo === 'plantilla' && !ay.doc) return h + '<p class="suave">Primero elige el documento.</p>';
+    return h + ops.map(function (o) {
+      return '<label class="ay-op"><input type="radio" name="ay-q-' + esc(gid + '-' + campo) + '" data-ay-q="' + esc(campo) + '" value="' + esc(o.valor) + '"' + (ay[campo] === o.valor ? ' checked' : '') + '>' +
+        '<span><b>' + esc(o.valor) + '</b> <span class="suave">— ' + esc(o.linea) + '</span></span></label>';
+    }).join('');
+  }
+
+  /* El panel de una tarea de la guía `t` (con su `ayuda` guardada, si la lleva). */
+  function panelHTML(a, t) {
+    var ay = t.ayuda, d = ay && AyudasTarea.de(ay.tipo);
+    if (!d) return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '">' + listaHTML() +
+      (avisados[t.id] ? '<p class="suave ay-aviso">Lo que has pedido: «Falta una ayuda para: ' + esc(t.texto) + ' (' + esc(tipoDe(a)) + ')».</p>' : '') +
+      '<p><button type="button" class="boton boton-chico" data-ay-cerrar="1">Cerrar</button></p></div>';
+    return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '"><h4>' + esc(d.nombre) + '</h4><p class="suave">' + esc(d.linea) + '</p>' +
+      d.preguntas.map(function (q) { return preguntaHTML(t.id, q, ay, a); }).join('') +
+      '<p><button type="button" class="boton boton-chico boton-primario" data-ay-cerrar="1">Hecho</button> <button type="button" class="boton boton-chico" data-ay-quitar="1">Quitar la ayuda</button></p></div>';
+  }
+
+  /* ---------- lo que se guarda ---------- */
+
+  function indiceDe(guion, id) { for (var k = 0; k < guion.length; k++) if (guion[k].id === id) return k; return -1; }
+
+  /* Pone la ayuda de ese tipo, sin contestar: la aplicación no adelanta ninguna respuesta (tampoco el documento). */
+  function ponerAyuda(a, gid, tipo) {
+    return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) {
+      var k = indiceDe(guion, gid);
+      if (k === -1) return false;
+      var ay = AyudasTarea.nueva(tipo);
+      guion[k].ayuda = ay;
+      delete guion[k].papel;
+    });
+  }
+
+  function guardarCampo(a, gid, campo, valor) {
+    return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) {
+      var k = indiceDe(guion, gid), ay = k === -1 ? null : guion[k].ayuda;
+      if (!ay || ay[campo] === valor) return false;
+      ay[campo] = valor;
+      if (campo === 'doc') delete ay.plantilla;   /* otra plantilla es de otro documento */
+    });
+  }
+
+  function quitarAyuda(a, gid) {
+    return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) {
+      var k = indiceDe(guion, gid);
+      if (k === -1 || !guion[k].ayuda) return false;
+      delete guion[k].ayuda;
+    });
+  }
+
+  /* «No encuentro lo que necesito»: un aviso de mejora por «Soporte» con la frase de la tarea y el tipo de asunto. */
+  function avisarFalta(a, t) {
+    var texto = 'Falta una ayuda para: ' + t.texto + ' (' + tipoDe(a) + ')';
+    var abierto = false;
+    try { abierto = !!(window.Soporte && Soporte.abrir({ tipo: 'mejora', texto: texto })); } catch (e) { abierto = false; }
+    avisados[t.id] = true;
+    if (!abierto && window.U && U.aviso) U.aviso('El botón «Soporte» no está disponible aquí. Escribe a Soporte: «' + texto + '».', 'ambar');
+    return abierto;
+  }
+
+  /* ---------- engancharlo ---------- */
+
+  function enganchar(el, a, t, guardar) {
+    var panel = el.querySelector('.ay-panel');
+    if (!panel) return;
+    var cierra = panel.querySelector('[data-ay-cerrar]');
+    if (cierra) cierra.onclick = function () { cerrar(t.id); AsuntoSinHitos.repintar(); };
+    Array.prototype.forEach.call(panel.querySelectorAll('[data-ay-pon]'), function (b) {
+      b.onclick = function () { guardar(b, 'poner la ayuda', function () { return ponerAyuda(a, t.id, b.dataset.ayPon); }); };
+    });
+    var no = panel.querySelector('[data-ay-noesta]');
+    if (no) no.onclick = function () { avisarFalta(a, t); AsuntoSinHitos.repintar(); };
+    var quita = panel.querySelector('[data-ay-quitar]');
+    if (quita) quita.onclick = function () { cerrar(t.id); guardar(quita, 'quitar la ayuda', function () { return quitarAyuda(a, t.id); }); };
+    Array.prototype.forEach.call(panel.querySelectorAll('input[data-ay-q]'), function (r) {
+      r.onchange = function () { guardar(r, 'guardar la ayuda', function () { return guardarCampo(a, t.id, r.dataset.ayQ, r.value); }); };
+    });
+    var doc = panel.querySelector('[data-ay-doc]');
+    if (doc) doc.onchange = function () {
+      var valor = AyudasTarea.tiposDeDocumento().filter(function (x) { return norm(x) === norm(doc.value); })[0];
+      if (!valor) { if (doc.value.trim() && window.U && U.aviso) U.aviso('Ese tipo de documento no está en la lista del centro.', 'ambar'); AsuntoSinHitos.repintar(); return; }
+      guardar(doc, 'guardar la ayuda', function () { return guardarCampo(a, t.id, 'doc', valor); });
+    };
+  }
+
+  return { estaAbierta: estaAbierta, abrir: abrir, cerrar: cerrar, tareaDeGuia: tareaDeGuia, plantillasLeidas: plantillasLeidas, panelHTML: panelHTML, enganchar: enganchar,
+           ponerAyuda: ponerAyuda, guardarCampo: guardarCampo, quitarAyuda: quitarAyuda, avisarFalta: avisarFalta, olvidarPlantillas: olvidarPlantillas };
+})();
+window.AyudasTareaEditor = AyudasTareaEditor;
+
+;
+/* ---- js/ayudas-tarea-asunto.js ---- */
+/* ============================================================
+   ayudas-tarea-asunto.js — la tarea con su ayuda, en el asunto (fila 923, docs/923-LA-TAREA-CON-SU-AYUDA.md).
+
+   Una tarea de la lista del asunto que lleva `ayuda` (js/ayudas-tarea.js; la copia de la de la guía) enseña bajo la frase su
+   resumen y, a la derecha, el botón de su ayuda cuando le toca: Generar, Añadir uno ya hecho, Poner a la firma, Registrar,
+   Enviar, Apuntar la llamada, Copiar, Añadir el que ha llegado. Cada botón hace lo que ya hace la aplicación (js/tarea-papel*.js,
+   js/papel-enviado.js, js/llamadas*.js, js/tarea-copiar.js). Si falta una respuesta, sale «Falta: …» en rojo y no hay botón.
+   Lo «Se elige en cada asunto» y el documento, si hay dos del tipo, se preguntan en una línea bajo la tarea y se recuerdan.
+   Se marca sola con las pruebas del documento (TareaPapel.estado con el recorrido de un paso de la ayuda): `sincronizar`.
+   Tareas seguidas del mismo documento se dibujan agrupadas (`agrupar`). Con «Guía» encendida, «+ Ayuda» y el resumen abren
+   el panel de js/ayudas-tarea-editor.js.
+   ============================================================ */
+var AyudasTareaAsunto = (function () {
+
+  var preguntas = {};   /* id de la tarea → { campo }: la línea «¿…?» que está a la vista */
+  var seguir = {};      /* id de la tarea → true: tras contestar, se vuelve a pulsar su botón */
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function GE() { return window.AsuntoGuiaEncendida; }
+  function repintar() { if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); }
+
+  /* La tarea con el tipo de documento como `papel`, para lo que ya hace la aplicación con una tarea de papel. */
+  function comoPapel(g) { var ay = AyudasTarea.efectiva(g); return Object.assign({}, g, { papel: (ay && ay.doc) || '' }); }
+
+  function guiaDe(g) { return g.guiaFila && g.guiaFila.id ? g.guiaFila : null; }
+
+  /* «Falta: …» de la tarea en este asunto: la respuesta sin contestar o lo que la ayuda necesita y no existe. '' si no falta nada. */
+  function faltaDe(g, a) {
+    var ay = g.ayuda, f = AyudasTarea.falta(ay);
+    if (f) return f;
+    if (ay.tipo === 'generar' && window.AyudasTareaEditor) {
+      var lista = AyudasTareaEditor.plantillasLeidas(a, ay.doc);
+      if (lista && !lista.length) return 'una plantilla de ' + ay.doc;
+      if (lista && ay.plantilla !== AyudasTarea.CADA && lista.indexOf(ay.plantilla) === -1) return 'la plantilla «' + ay.plantilla + '»';
+    }
+    return '';
+  }
+
+  /* Lo que ofrece la tarea a la derecha: { k, texto } (botón), { espera } (espera al documento), { nota } o null. */
+  function ofertaDe(g, a) {
+    if (g.hecho || g.noaplica || g.espera) return null;
+    var ay = AyudasTarea.efectiva(g), d = AyudasTarea.de(ay.tipo);
+    if (ay.tipo === 'llamar') return { k: 'llamar', texto: d.boton };
+    var doc = AyudasTarea.documentoDe(a, g);
+    if (ay.tipo === 'copiar') return doc.numero || doc.varios.length ? { k: 'copiar', texto: d.boton } : { espera: ay.doc };
+    var est = TareaPapel.estado(a, g);
+    if (est.todos || est.toca === -1) return null;
+    var paso = est.pasos[est.toca].k;
+    if (est.enFirma) return null;
+    if (paso === 'registrado' || paso === 'registradoSalida') {
+      if (!doc.numero && !doc.varios.length) return { espera: ay.doc };
+      if (est.pideSello) return { nota: 'Falta guardar el PDF sellado.' };
+    }
+    if ((paso === 'firmado' || paso === 'enviado') && !doc.numero && !doc.varios.length) return { espera: ay.doc };
+    return { k: ay.tipo, texto: d.boton };
+  }
+
+  /* El hueco de la derecha de la fila: el botón, el «Falta: …» o la espera. */
+  function filaHTML(g, a, puede) {
+    if (!g.ayuda || g.hecho || g.noaplica) return '';
+    var f = faltaDe(g, a);
+    if (f) return '<span class="ay-falta">Falta: ' + esc(f) + '</span>';
+    var o = ofertaDe(g, a);
+    if (!o) return '';
+    if (o.espera) return '<span class="ay-espera suave">Espera: ' + esc(o.espera) + '</span>';
+    if (o.nota) return '<span class="ay-espera suave">' + esc(o.nota) + '</span>';
+    return puede ? '<button type="button" class="boton boton-chico ay-boton" data-ay-accion="' + esc(o.k) + '">' + esc(o.texto) + '</button>' : '';
+  }
+
+  /* La pregunta de la línea: lo que falta decidir en este asunto antes de seguir (el documento si hay dos, a quién, por dónde). */
+  function siguientePregunta(g, a) {
+    var ay = AyudasTarea.efectiva(g);
+    if (!ay) return null;
+    if (ay.tipo === 'llamar') {
+      if (AyudasTarea.porElegir(g).indexOf('aquien') !== -1) return { campo: 'aquien', titulo: AyudasTarea.tituloDe('aquien', ay.tipo), opciones: RecorridoTipo.AQUIEN.map(function (v) { return { valor: v, texto: v }; }) };
+      return null;
+    }
+    if (ay.tipo === 'firma' && AyudasTarea.porElegir(g).indexOf('quien') !== -1) {
+      return { campo: 'quien', titulo: AyudasTarea.tituloDe('quien', ay.tipo), opciones: RecorridoTipo.FIRMAS.filter(function (f) { return f !== 'Nadie'; }).map(function (v) { return { valor: v, texto: v }; }) };
+    }
+    if (['firma', 'registrar', 'enviar', 'copiar'].indexOf(ay.tipo) !== -1) {
+      var doc = AyudasTarea.documentoDe(a, g);
+      if (doc.varios.length) return { campo: 'doc', titulo: '¿Cuál de los ' + ay.doc + ' es el de esta tarea?', opciones: doc.varios.map(function (n) { return { valor: n, texto: n }; }) };
+    }
+    if (ay.tipo === 'enviar') {
+      var e = AyudasTarea.porElegir(g);
+      if (e.indexOf('aquien') !== -1) return { campo: 'aquien', titulo: AyudasTarea.tituloDe('aquien', ay.tipo), opciones: RecorridoTipo.AQUIEN.map(function (v) { return { valor: v, texto: v }; }) };
+      if (e.indexOf('via') !== -1) return { campo: 'via', titulo: AyudasTarea.tituloDe('via', ay.tipo), opciones: RecorridoTipo.vias().map(function (v) { return { valor: v, texto: v }; }) };
+    }
+    return null;
+  }
+
+  function preguntaHTML(g, a) {
+    var pr = preguntas[g.id], q = pr && siguientePregunta(g, a);
+    if (!q) return '';
+    return '<div class="ay-pregunta"><b>' + esc(q.titulo) + '</b> ' + q.opciones.map(function (o) {
+      return '<button type="button" class="boton boton-chico ay-resp" data-ay-campo="' + esc(q.campo) + '" data-ay-valor="' + esc(o.valor) + '">' + esc(o.texto) + '</button>';
+    }).join(' ') + '</div>';
+  }
+
+  /* Lo que va bajo la frase: la pregunta, el resumen de la ayuda, el panel y «+ Ayuda». */
+  function debajoHTML(g, a, abierto) {
+    var gf = guiaDe(g), ge = GE(), enc = !!(ge && ge.encendida(a, abierto)), editable = enc && gf && !gf.gris && !gf.resto && abierto && !soloLectura();
+    var h = '';
+    if (g.ayuda) h += preguntaHTML(g, a);
+    var guiaT = editable ? AyudasTareaEditor.tareaDeGuia(a, gf.id) : null;
+    var ay = guiaT ? guiaT.ayuda : g.ayuda;   /* encendida, manda la guía (la copia de una tarea hecha no se pone al día) */
+    if (ay) {
+      var r = AyudasTarea.resumen(ay);
+      h += editable ? '<button type="button" class="ay-resumen ay-resumen-boton" data-ay-abrir="1" title="Cambiar la ayuda">' + esc(r) + '</button>' : '<div class="ay-resumen">' + esc(r) + '</div>';
+    } else if (editable && !g.papel && guiaT) {
+      h += '<button type="button" class="enlace ay-mas" data-ay-abrir="1" data-ay-mas="1">+ Ayuda</button>';
+    }
+    if (editable && guiaT && AyudasTareaEditor.estaAbierta(gf.id)) h += AyudasTareaEditor.panelHTML(a, guiaT);
+    return h;
+  }
+
+  /* ---------- lo que se guarda en el asunto ---------- */
+
+  function editar(a, h, hacer) { return Hitos._guionInterno.editarHito(a.nombre, h.id, hacer); }
+
+  async function guardarElegido(a, h, g, campo, valor) {
+    await editar(a, h, function (hito) {
+      hito.guionHecho = hito.guionHecho || {};
+      var e = hito.guionHecho[g.id] = hito.guionHecho[g.id] || {};
+      e.ayudaElegida = Object.assign({}, e.ayudaElegida, (function () { var o = {}; o[campo] = valor; return o; })());
+    });
+  }
+
+  /* Deja apuntado en la tarea el documento que va a usar (para lo que hace la aplicación con `papelDoc.numero`). */
+  async function fijarDoc(a, h, gp) {
+    var doc = AyudasTarea.documentoDe(a, gp);
+    if (!doc.numero) return false;
+    if (!(gp.papelDoc && gp.papelDoc.numero)) {
+      await TareaPapel.asignar(a, h, gp, { numero: doc.numero, nombre: '' });
+      gp.papelDoc = Object.assign({}, gp.papelDoc, { numero: doc.numero });
+    }
+    return true;
+  }
+
+  /* ---------- los botones ---------- */
+
+  /* Las plantillas del tipo para el documento de la tarea. */
+  async function plantillasDe(a, ay) {
+    try { return (await PlantillasDocumento.plantillasDelAsunto(a)).filter(function (p) { return U.normalizar(p.tipoDocumento || '') === U.normalizar(ay.doc); }); } catch (e) { return []; }
+  }
+
+  function generarCon(a, h, g, p, boton, guardar) {
+    var gp = comoPapel(g);
+    guardar(boton, 'generar el documento', async function () {
+      var r = await PlantillasDocumento.generar(a, p, 'abierto', {});
+      if (r && r.numero) await TareaPapel.asignar(a, h, gp, { numero: r.numero, nombre: r.nombre, firmas: TareaPapel.firmasDePlantilla(p),
+        quienFirma: [p.firmante, p.vistoBueno].map(function (x) { return String(x || '').trim(); }).filter(Boolean).join(' y ') });
+      await TareaPapel.sincronizar(a, h, g.id);
+    });
+  }
+
+  /* «Se elige en cada asunto»: el botón «Generar ▾» deja elegir entre las plantillas del tipo. */
+  async function montarMenuGenerar(a, h, g, boton, guardar) {
+    var ay = AyudasTarea.efectiva(g), lista = await plantillasDe(a, ay);
+    if (!boton.isConnected || !window.FichaMenus) return;
+    boton.textContent = 'Generar ▾';
+    var opciones = lista.map(function (p) { return { texto: p.nombre, alPulsar: function () { generarCon(a, h, g, p, boton, guardar); } }; });
+    if (window.GenerarEnviarCabecera) {
+      opciones.push({ texto: 'Otra plantilla…', alPulsar: function () { GenerarEnviarCabecera.otraPlantilla(a, boton, function (_a, p) { generarCon(a, h, g, p, boton, guardar); }); } });
+      opciones.push({ texto: '+ Nueva plantilla…', alPulsar: function () { GenerarEnviarCabecera.nuevaPlantilla(a, boton, function () { repintar(); }); } });
+    }
+    FichaMenus.montar(boton, opciones);
+  }
+
+  async function accion(a, h, g, boton, guardar) {
+    var ay = AyudasTarea.efectiva(g), gp = comoPapel(g);
+    if (soloLectura()) return;
+    if (siguientePregunta(g, a)) { preguntas[g.id] = { campo: '' }; seguir[g.id] = true; repintar(); return; }
+    if (ay.tipo === 'llamar') { if (window.Llamadas) Llamadas.abrirDeTarea(a, h, g); return; }
+    await fijarDoc(a, h, gp);
+    var doc = gp.papelDoc && gp.papelDoc.numero;
+    if (ay.tipo === 'copiar') { guardar(boton, 'copiar el documento', function () { return TareaCopiar.intentar(a, h, g, doc, true); }); return; }
+    if (ay.tipo === 'recibir' || ay.tipo === 'fuera') {
+      guardar(boton, 'abrir la ventana', async function () { await Documentos.abrir(a, { irDirectoAAnadir: true, tipoDocumento: ay.doc }); await TareaPapel.sincronizar(a, h, g.id); });
+    } else if (ay.tipo === 'generar') {
+      var fija = (await plantillasDe(a, ay)).filter(function (p) { return p.nombre === ay.plantilla; })[0];
+      if (fija) generarCon(a, h, g, fija, boton, guardar); else U.aviso('No encuentro la plantilla «' + ay.plantilla + '».', 'ambar');
+    }
+    else if (ay.tipo === 'firma') {
+      var elegido = ay.quien !== AyudasTarea.CADA ? ay.quien : await TareaPapelFirmante.preguntar(gp);
+      if (elegido === null) return;
+      guardar(boton, 'poner el documento a la firma', function () { return TareaPapel.ponerAFirma(a, h, gp, elegido); });
+    } else if (ay.tipo === 'registrar') TareaPapelPintar.registrar(a, h, gp, boton, guardar);
+    else if (ay.tipo === 'enviar') {
+      var env = TareaPapel.estado(a, gp).envio;
+      if (env && env.correo) {
+        boton.onclick = null;
+        await PapelEnviado.montarEnviarCorreo(a, h, gp, boton);
+        boton.click();
+      } else guardar(boton, 'apuntar el envío', async function () { await PapelEnviado.marcarEnviado(a, h, gp); await TareaPapel.sincronizar(a, h); });
+    }
+  }
+
+  /* ---------- engancharlo ---------- */
+
+  function enganchar(el, a, h, g, guardar) {
+    var gf = guiaDe(g);
+    var boton = el.querySelector('.ay-boton');
+    if (boton && g.ayuda) {
+      var efec = AyudasTarea.efectiva(g);
+      if (efec.tipo === 'generar' && efec.plantilla === AyudasTarea.CADA && !soloLectura()) montarMenuGenerar(a, h, g, boton, guardar);
+      else boton.onclick = function () { accion(a, h, g, boton, guardar); };
+    }
+    Array.prototype.forEach.call(el.querySelectorAll('.ay-resp'), function (b) {
+      b.onclick = function () {
+        guardar(b, 'guardar lo elegido', async function () {
+          if (b.dataset.ayCampo === 'doc') await TareaPapel.asignar(a, h, comoPapel(g), { numero: b.dataset.ayValor, nombre: '' });
+          else await guardarElegido(a, h, g, b.dataset.ayCampo, b.dataset.ayValor);
+          delete preguntas[g.id];
+          if (seguir[g.id]) {   /* sigue con lo que falte decidir, sin otra pulsación */
+            var gn = Object.assign({}, g);
+            if (b.dataset.ayCampo === 'doc') gn.papelDoc = Object.assign({}, g.papelDoc, { numero: b.dataset.ayValor });
+            else { gn.ayudaElegida = Object.assign({}, g.ayudaElegida); gn.ayudaElegida[b.dataset.ayCampo] = b.dataset.ayValor; }
+            if (siguientePregunta(gn, a)) preguntas[g.id] = { campo: '' };
+          }
+        });
+      };
+    });
+    var abrirBoton = el.querySelector('[data-ay-abrir]');
+    if (abrirBoton && gf) abrirBoton.onclick = function () { if (AyudasTareaEditor.estaAbierta(gf.id) && !abrirBoton.dataset.ayMas) AyudasTareaEditor.cerrar(gf.id); else AyudasTareaEditor.abrir(gf.id); repintar(); };
+    if (gf && window.AyudasTareaEditor) {
+      var t = AyudasTareaEditor.tareaDeGuia(a, gf.id);
+      if (t) AyudasTareaEditor.enganchar(el, a, t, guardar);
+    }
+    /* Tras contestar una pregunta, se sigue con el botón. */
+    if (boton && seguir[g.id] && !preguntas[g.id] && !siguientePregunta(g, a)) { delete seguir[g.id]; boton.click(); }
+  }
+
+  /* ---------- marcarse sola ---------- */
+
+  /* Pone hecha la tarea cuando el documento ya tiene lo que su ayuda espera. Devuelve true si ha cambiado algo. */
+  async function sincronizar(a, h) {
+    if (soloLectura() || !a || !h) return false;
+    var cambio = false;
+    function fresco() { return Hitos.hitosDe(a.nombre).then(function (hs) { return Hitos.buscar(hs, h.id) || h; }); }
+    function lista(hito) { return Hitos.guionDe(a, hito).filter(function (g) { return g.ayuda && AyudasTarea.conDocumento(g.ayuda) && !g.noaplica && !AyudasTarea.falta(g.ayuda); }); }
+    var hito = await fresco(), l = lista(hito);
+    if (!l.length) return false;
+    for (var i = 0; i < l.length; i++) {   /* llegado el PDF firmado, deja de esperar */
+      var g0 = l[i];
+      if (g0.espera && g0.espera.paso === 'firmado' && TareaPapel.estado(a, g0).pasos.some(function (p) { return p.k === 'firmado' && p.hecho; })) {
+        await editar(a, h, function (x) { var e = (x.guionHecho || {})[g0.id]; if (e) delete e.espera; });
+        cambio = true;
+      }
+    }
+    hito = await fresco(); l = lista(hito);
+    /* Una tarea que llegó sin apuntar cuántos documentos había: se apunta ahora y no se marca en esta pasada. */
+    var sinBase = l.filter(function (g) { return !g.hecho && AyudasTarea.sinBase(g); });
+    if (sinBase.length) {
+      await editar(a, h, function (x) { AyudasTarea.anotarBase(a, x); });
+      hito = await fresco(); l = lista(hito);
+      cambio = true;
+    }
+    for (var j = 0; j < l.length; j++) {
+      var g = l[j];
+      if (g.hecho || AyudasTarea.sinBase(g) || AyudasTarea.yaEstaba(a, g)) continue;
+      /* Desmarcada a mano: no se vuelve a marcar sola mientras lo que hay en el asunto sea lo mismo. */
+      if (g.sinMarcaSola) {
+        if (g.sinMarcaSola === AyudasTarea.huella(a, g)) continue;
+        await editar(a, h, function (x) { var e = (x.guionHecho || {})[g.id]; if (e) delete e.sinMarcaSola; });
+        cambio = true;
+      }
+      if (!TareaPapel.estado(a, g).todos) continue;
+      if (window.EsperaDespues) {
+        if (EsperaDespues.estaEsperando(g)) continue;
+        if (await EsperaDespues.alMarcar(a, hito, g)) { cambio = true; continue; }
+      }
+      await Hitos.marcarGuion(a.nombre, h.id, g.id, { hecho: true });
+      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea hecha: ' + g.texto);
+      cambio = true;
+    }
+    return cambio;
+  }
+
+  /* La casilla de una tarea con ayuda, marcada o desmarcada a mano (js/asunto-sin-hitos.js): al desmarcar se apunta la huella de lo que hay,
+     para que no se vuelva a marcar sola; al marcar, se borra. */
+  async function alCambiarAMano(a, h, g, hecha) {
+    if (!g.ayuda) return;
+    var huella = hecha ? '' : AyudasTarea.huella(a, g);
+    await editar(a, h, function (x) {
+      x.guionHecho = x.guionHecho || {};
+      var e = x.guionHecho[g.id] = x.guionHecho[g.id] || {};
+      if (huella) e.sinMarcaSola = huella; else delete e.sinMarcaSola;
+    });
+  }
+
+  /* ---------- agrupar por documento ---------- */
+
+  /* Las tareas seguidas cuya ayuda trata del mismo documento van con una raya a la izquierda y el nombre del documento sobre la primera. */
+  function agrupar(caja, lista) {
+    var porId = {};
+    (lista || []).forEach(function (g) { porId[g.id] = g; });
+    var els = Array.prototype.slice.call(caja.querySelectorAll('.ash-tarea')), i = 0;
+    while (i < els.length) {
+      var g = porId[els[i].dataset.id], doc = g ? AyudasTarea.docDeAgrupar(g) : '', j = i + 1;
+      while (doc && j < els.length && porId[els[j].dataset.id] && U.normalizar(AyudasTarea.docDeAgrupar(porId[els[j].dataset.id])) === U.normalizar(doc)) j++;
+      if (doc && j - i > 1) {
+        for (var k = i; k < j; k++) els[k].classList.add('ay-grupo');
+        els[i].classList.add('ay-grupo-ini');
+        els[j - 1].classList.add('ay-grupo-fin');
+        var cab = document.createElement('div');
+        cab.className = 'ay-docgrupo';
+        cab.textContent = '📄 ' + doc;
+        els[i].parentNode.insertBefore(cab, els[i]);
+      }
+      i = Math.max(j, i + 1);
+    }
+  }
+
+  return { filaHTML: filaHTML, debajoHTML: debajoHTML, enganchar: enganchar, sincronizar: sincronizar, alCambiarAMano: alCambiarAMano, agrupar: agrupar, faltaDe: faltaDe, ofertaDe: ofertaDe };
+})();
+window.AyudasTareaAsunto = AyudasTareaAsunto;
 
 ;
 /* ---- js/asunto-guia-cuando.js ---- */
