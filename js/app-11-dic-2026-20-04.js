@@ -1916,6 +1916,7 @@ window.ListaNuevo = (function () {
         '<button type="button" class="boton boton-principal" id="ln-crear">Crear</button></div></div>';
       document.body.appendChild(capa);
       function $(id) { return capa.querySelector('#' + id); }
+      if (o.nombreInicial) $('ln-nombre').value = o.nombreInicial;   /* fila 924: el nombre ya escrito en el buscador */
       var avisado = false, ocupado = false, cerrado = false;
 
       function cerrar(valor) {
@@ -2221,11 +2222,13 @@ window.ListaNuevoListas = (function () {
     }).then(function (config) { App.E.campos = config; });
   }
 
-  async function nuevoCampoDeLista(sel) {
-    var tipo = window.GuiasCuando ? GuiasCuando.tipoActual() : '';
-    if (!tipo) return;
+  /* Fila 924: el cuadro de «Nuevo campo de lista» sin desplegable (lo usa también el buscador de «Cuándo se hace» del asunto,
+     js/asunto-guia-cuando.js, con el nombre ya escrito). Devuelve { nombre, usado } o null si se cancela. */
+  async function pedirCampoDeLista(tipo, nombreInicial) {
+    if (!tipo) return null;
     var r = await LN.pedir({
       titulo: 'Nuevo campo de lista', etiqueta: 'Nombre del campo', conOpciones: true, errorVacio: 'Escribe el nombre del campo.',
+      nombreInicial: nombreInicial || '',
       nota: 'Se añade a la lista de campos y al tipo ' + tipo + '.',
       existentes: listaDeCampos(tipo), propios: nombresDelTipo(tipo),
       textoYaEsta: function (n) { return 'Ya hay un campo «' + n + '» en este tipo.'; },
@@ -2239,10 +2242,16 @@ window.ListaNuevoListas = (function () {
         return { nombre: nombre };
       }
     });
+    if (!r) return null;
+    if (r.usado) { await escribirCampo(tipo, { nuevo: false, id: r.usado.valor, nombre: r.usado.nombre }); return { nombre: r.usado.nombre, usado: true }; }
+    return { nombre: r.creado.nombre, usado: false };
+  }
+
+  async function nuevoCampoDeLista(sel) {
+    var tipo = window.GuiasCuando ? GuiasCuando.tipoActual() : '';
+    var r = await pedirCampoDeLista(tipo, '');
     if (!r) return;
-    var nombre;
-    if (r.usado) { await escribirCampo(tipo, { nuevo: false, id: r.usado.valor, nombre: r.usado.nombre }); nombre = r.usado.nombre; }
-    else nombre = r.creado.nombre;
+    var nombre = r.nombre;
     /* Sale ya en los demás «Cuándo se hace» de la guía, y en este queda elegido. */
     Array.prototype.forEach.call(document.querySelectorAll('select.cuando-campo'), function (s) {
       LN.ponerOpcion(s, nombre, 'Solo si el campo «' + nombre + '» vale…');
@@ -2258,7 +2267,7 @@ window.ListaNuevoListas = (function () {
   LN.registrar('select.cuando-campo', nuevoCampoDeLista);
 
   return { responsablesDeLaGuia: responsablesDeLaGuia, itemDeMenuResponsable: itemDeMenuResponsable,
-           listaDeCampos: listaDeCampos, nombresDelTipo: nombresDelTipo };
+           listaDeCampos: listaDeCampos, nombresDelTipo: nombresDelTipo, escribirCampo: escribirCampo, pedirCampoDeLista: pedirCampoDeLista };
 })();
 
 ;
@@ -10102,11 +10111,13 @@ var GuiasCuando = (function () {
   function camposDelTipo() {
     var lista = window.TextoCondicional ? TextoCondicional.camposDeLista(tipo) : [];
     if (conClase && window.SoloSi) lista = lista.concat([{ nombre: SoloSi.CAMPO_TERCERO, valores: SoloSi.clasesDelTipo(tipo) }]);   /* fila 701 */
+    if (conClase && window.SoloSi) lista = lista.concat([{ nombre: SoloSi.CAMPO_VIA, valores: SoloSi.viasDeLoPide() }]);   /* fila 924 */
     if (conClase && window.SoloSi) lista = lista.concat([{ nombre: SoloSi.CAMPO_ENSENANZA, valores: SoloSi.ENSENANZAS.slice() }]);   /* fila 781 */
     return lista;
   }
 
   function textoDeOpcion(n) {
+    if (window.SoloSi && n === SoloSi.CAMPO_VIA) return 'Solo si la vía por la que llegó es…';   /* fila 924 */
     if (window.SoloSi && n === SoloSi.CAMPO_ENSENANZA) return 'Solo si el alumno es de…';   /* fila 781 */
     return window.SoloSi && n === SoloSi.CAMPO_TERCERO ? 'Solo si el tercero es…' : 'Solo si el campo «' + U.escapar(n) + '» vale…';
   }
@@ -10140,7 +10151,7 @@ var GuiasCuando = (function () {
         return '<label class="cuando-valor-et"><input type="checkbox" class="cuando-valor" value="' + U.escapar(v) + '"' +
           (marcados.indexOf(U.normalizar(v)) !== -1 ? ' checked' : '') + '> ' + U.escapar(v) + '</label>';
       }).join('') + '</div>' +
-        '<p class="nota cuando-nota">' + (window.SoloSi && actual === SoloSi.CAMPO_TERCERO ? 'En el asunto, si el tercero es de otra clase, esto no sale.' : (window.SoloSi && actual === SoloSi.CAMPO_ENSENANZA ? 'En el asunto, si el alumno es de otra enseñanza, esto no sale.' : 'En el asunto, si el campo tiene otro valor, esto no sale.')) + '</p>' +   /* fila 701 y 781 */
+        '<p class="nota cuando-nota">' + (window.SoloSi && actual === SoloSi.CAMPO_TERCERO ? 'En el asunto, si el tercero es de otra clase, esto no sale.' : (window.SoloSi && actual === SoloSi.CAMPO_ENSENANZA ? 'En el asunto, si el alumno es de otra enseñanza, esto no sale.' : (window.SoloSi && actual === SoloSi.CAMPO_VIA ? 'En el asunto, si llegó por otra vía, esto no sale.' : 'En el asunto, si el campo tiene otro valor, esto no sale.'))) + '</p>' +   /* filas 701, 781 y 924 */
         ((soloSi.valores || []).length ? '' : '<p class="nota cuando-nota">Marca al menos un valor; si no, se guardará como «Siempre».</p>') +
         ((soloSi.ademas || []).length ? '<p class="nota cuando-nota">Además, solo si ' + soloSi.ademas.map(function (x) { return U.escapar(x.campo + ': ' + x.valores.join(' o ')); }).join(' y ') + '.</p>' : '');
     }
@@ -20499,7 +20510,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '11-dic-2026 · 18:03';
+App.VERSION = '11-dic-2026 · 20:04';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20652,6 +20663,7 @@ App.VERSION = '11-dic-2026 · 18:03';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '924', fecha: '2026-12-11', texto: 'Con «Guía» encendido, cada tarea de la guía lleva debajo un botón que dice cuándo se hace: «Siempre» o «Solo si…» un dato del asunto. Al pulsarlo eliges el dato escribiendo (sin desplegables enormes): salen los datos del tipo y los de siempre («Por qué vía», «Clase del tercero», «Enseñanza del alumno»), y al escribir los demás datos de lista del centro; si no existe, «+ Crear el dato» te pide sus valores. «Por qué vía» mira la vía apuntada en «Lo pide». Con «＋» escribes una tarea debajo de otra: nace con la misma condición si las de su lado la comparten, y al final de la lista nace en «Siempre».' },
   { id: '922', fecha: '2026-12-11', texto: 'En un asunto de lista de tareas hay un interruptor «Guía», a la derecha del panel. Apagado, todo sigue como siempre. Encendido, ves la guía entera del tipo (las tareas de otros casos, en gris) y puedes escribir la guía sin salir del asunto: cambiar una frase escribiendo en ella, subirla o bajarla con ↑ y ↓, quitarla con ✕ y añadir otra al final. Lo que escribes vale para este asunto y para los que nazcan después; los demás asuntos abiertos no cambian. Un tipo sin tareas en su guía abre sus asuntos con «Guía» encendido.' },
   { id: '881', fecha: '2026-12-10', texto: 'En el recorrido de un tipo de documento, «A quién» ofrece ahora «Proveedor», para los papeles que se envían a un proveedor (por ejemplo, un pedido). Donde la app dice a quién se envió el papel, escribe «el proveedor».' },
   { id: '840', fecha: '2026-12-10', texto: 'En Ajustes, la pantalla de un tipo tiene ahora un solo bloque, «Datos del asunto», con dos tablas: «Los que usan sus plantillas» (salen solos de las plantillas y la guía) y «Añadidos a mano», con la casilla «Pedir al crear el asunto» y «+ Añadir dato». Ya no existe «Obligatorio»: lo que se pide al crear se puede dejar vacío. En la ficha del asunto, los datos de las plantillas salen solos y lo que falta sale en amarillo, para escribirlo ahí mismo («Guardado en el asunto.»). «Pedirlo antes» ya no está en «Faltan datos».' },
@@ -21706,6 +21718,7 @@ App.editarVia = async function (a) {
     });
     App.pintarAbiertos();
     App.pintarArchivo();
+    if (window.HitosPanel) HitosPanel.programarRepintado();   /* fila 924 */
     U.aviso('Vía de comunicación guardada.', 'bueno');
   } catch (e) {
     U.aviso('No he podido guardarla: ' + U.mensajeDeError(e), 'malo');
@@ -51156,6 +51169,7 @@ window.RepartirFicheros = RepartirFicheros;
           via: via.via, viaDato: via.dato, viaEl: U.ahora(), viaPor: App.E.usuario
         });
       });
+      if (window.HitosPanel) HitosPanel.programarRepintado();   /* fila 924: una tarea con «Solo si Por qué vía» sale o no según la vía */
     } catch (e) {
       U.fallo('No he podido guardar el encargo', e);
     }
@@ -68097,6 +68111,11 @@ var SoloSi = (function () {
      el «campo» se llama así y sus valores son las clases de tercero del tipo (con el nombre de la lista de Ajustes). */
   var CAMPO_TERCERO = 'Clase del tercero';
 
+  /* Fila 924: «Solo si por qué vía llegó»: mira la vía apuntada en «Lo pide» de la ficha del asunto (`ficha.via`, js/ficha-bloques.js);
+     sus valores son las vías que ofrece «Lo pide» (Nombres.VIAS), con su texto. */
+  var CAMPO_VIA = 'Por qué vía';
+  function viasDeLoPide() { return window.Nombres && Nombres.VIAS ? Nombres.VIAS.map(function (v) { return v.texto; }) : []; }
+
   /* Fila 781: «Solo si el alumno es de E.S.O.»: la enseñanza sale sola de la unidad del alumno (la de la ficha del asunto
      o la del Centro de datos). La Diversificación (PMAR) cuenta como E.S.O. */
   var CAMPO_ENSENANZA = 'Enseñanza del alumno';
@@ -68231,6 +68250,9 @@ var SoloSi = (function () {
     listas[CAMPO_TERCERO] = clasesDelTipo(tipo);   /* fila 701 */
     var clase = claseDelAsunto(a, tipo);
     if (clase) campos[CAMPO_TERCERO] = clase;
+    listas[CAMPO_VIA] = viasDeLoPide();   /* fila 924 */
+    var via = a.ficha && a.ficha.via && window.Nombres && Nombres.via ? Nombres.via(a.ficha.via) : null;
+    if (via) campos[CAMPO_VIA] = via.texto;
     listas[CAMPO_ENSENANZA] = ENSENANZAS.slice();   /* fila 781 */
     var unidadFicha = a.ficha && typeof a.ficha.grupo === 'string' ? a.ficha.grupo : '';
     var ensenanza = ensenanzaDeUnidad(unidadFicha) || ensenanzas[a.nombre] || '';
@@ -68344,7 +68366,7 @@ var SoloSi = (function () {
   function fuera(x) { return !!x && x.cond === 'quita' && x.estado !== 'hecho'; }
 
   return {
-    CAMPO_TERCERO: CAMPO_TERCERO, clasesDelTipo: clasesDelTipo, CAMPO_ENSENANZA: CAMPO_ENSENANZA, ENSENANZAS: ENSENANZAS, ensenanzaDeUnidad: ensenanzaDeUnidad, cargarEnsenanzas: cargarEnsenanzas,
+    CAMPO_TERCERO: CAMPO_TERCERO, CAMPO_VIA: CAMPO_VIA, viasDeLoPide: viasDeLoPide, clasesDelTipo: clasesDelTipo, CAMPO_ENSENANZA: CAMPO_ENSENANZA, ENSENANZAS: ENSENANZAS, ensenanzaDeUnidad: ensenanzaDeUnidad, cargarEnsenanzas: cargarEnsenanzas,
     normalizar: normalizar, sumar: sumar, estado: estado, detalle: detalle, etiqueta: etiqueta, igual: igual, faltaHTML: faltaHTML,
     tipoDe: tipoDe, valoresDe: valoresDe, asuntoDeClave: asuntoDeClave, marcarLista: marcarLista, marcarTodo: marcarTodo, fuera: fuera, ajustarEnCurso: ajustarEnCurso, recorrer: recorrer
   };
@@ -140482,7 +140504,9 @@ var AsuntoSinHitos = (function () {
         (notas.length ? '<button type="button" class="ash-notas-boton">💬' + (notas.length > 1 ? ' ' + notas.length : '') + '</button>' : '') +
         (puede ? '<button type="button" class="ash-menu-boton" aria-label="Más de esta tarea">⋮</button>' : '') +
         (gf && gf.id ? AsuntoGuiaEncendida.motivoHTML(gf) + AsuntoGuiaEncendida.mandosHTML(gf) : '') +   /* fila 922 */
-      '</div>' + (gf && gf.id && g.papel ? AsuntoGuiaEncendida.fraseAparteHTML(g) : '') + (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) +
+      '</div>' + (gf && gf.id && g.papel ? AsuntoGuiaEncendida.fraseAparteHTML(g) : '') +
+      (window.AsuntoGuiaCuando ? (gf ? AsuntoGuiaCuando.debajoHTML(g, a, abierto && !soloLectura()) : AsuntoGuiaCuando.apagadaHTML(g)) : '') +   /* fila 924: «Cuándo se hace» */
+      (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) +
       (window.TareaEspera ? TareaEspera.debajoHTML(g, puede) : '') + '</div>';   /* fila 702: la espera de la tarea */
   }
 
@@ -140525,6 +140549,7 @@ var AsuntoSinHitos = (function () {
         anadirHTML(abierto, filas !== lista) + (GE ? GE.pieHTML(a, abierto) : '') + '</div>';
       enganchar(caja, a, h, filas, abierto);
       if (GE) GE.enganchar(caja, a, abierto);
+      if (GE && window.AsuntoGuiaCuando) AsuntoGuiaCuando.enganchar(caja, a, abierto);   /* fila 924 */
       if (window.SoltarDocumento && abierto) Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) { SoltarDocumento.enganchar(el, a); });   /* fila 686 */
     });
     /* Fila 703: los papeles que han llegado por otro camino se unen solos y las tareas de papel completas quedan hechas. */
@@ -142064,7 +142089,10 @@ var AsuntoSinHitosFalta = (function () {
     return '<button type="button" class="solo-si-etiqueta ash-falta" data-campo="' + esc(g.falta) + '"' + (rellenable ? '' : ' disabled') + '>Falta: ' + esc(g.falta) + '</button>';
   }
 
+  function esVia(campo) { return !!(window.SoloSi && campo === SoloSi.CAMPO_VIA); }   /* fila 924: «Por qué vía» es de «Lo pide», no un dato del tipo */
+
   function opcionesDe(a, campo) {
+    if (esVia(campo)) return window.Nombres ? Nombres.VIAS.map(function (v) { return v.texto; }) : [];
     var tipo = SoloSi.tipoDe(a);
     var listas = window.TextoCondicional ? TextoCondicional.listasPorNombre(tipo, a.ficha) : {};
     var k = Object.keys(listas).filter(function (n) { return U.normalizar(n) === U.normalizar(campo); })[0];
@@ -142081,6 +142109,13 @@ var AsuntoSinHitosFalta = (function () {
 
   /* Escribe el valor en la ficha del asunto, por el camino de «Rellenar». */
   async function guardar(a, campo, valor) {
+    if (esVia(campo)) {   /* fila 924: la vía se apunta como en «Lo pide» (App.editarVia) */
+      var v = Nombres.VIAS.filter(function (x) { return x.texto === valor; })[0];
+      if (!v) throw new Error('No conozco la vía «' + valor + '».');
+      await App.anotar(a.nombre, { via: v.clave, viaDato: '', viaEl: U.ahora(), viaPor: App.E.usuario });
+      if (App.pintarAbiertos) App.pintarAbiertos();
+      return;
+    }
     var tipo = SoloSi.tipoDe(a);
     var config = (App.E.campos && App.E.campos.porTipo && App.E.campos.porTipo[tipo]) || [];
     var ficha = (App.E.registro && App.E.registro.asuntos && App.E.registro.asuntos[a.nombre]) || a.ficha;
@@ -142205,7 +142240,7 @@ var AsuntoGuiaEncendida = (function () {
       var pos = tareas.indexOf(l);
       var g = porGuia[l.id];
       var cond = window.SoloSi ? SoloSi.normalizar(l.soloSi) : null;
-      var gf = { id: l.id, primero: pos === 0, ultimo: pos === tareas.length - 1 };
+      var gf = { id: l.id, primero: pos === 0, ultimo: pos === tareas.length - 1, cond: cond };
       if (g) { usadas[g.id] = true; g.grupo = grupo; g.guiaFila = gf; g.guiaTexto = l.texto; salida.push(g); return; }
       var quita = cond && v && SoloSi.detalle(cond, v).estado === 'quita';
       gf.gris = true;
@@ -142232,6 +142267,7 @@ var AsuntoGuiaEncendida = (function () {
   function mandosHTML(gf) {
     return '<span class="agi-mandos"><button type="button" class="agi-subir" title="Subir en la guía" aria-label="Subir"' + (gf.primero ? ' disabled' : '') + '>↑</button>' +
       '<button type="button" class="agi-bajar" title="Bajar en la guía" aria-label="Bajar"' + (gf.ultimo ? ' disabled' : '') + '>↓</button>' +
+      '<button type="button" class="agi-debajo" title="Escribir una tarea debajo de esta" aria-label="Añadir una tarea debajo">＋</button>' +   /* fila 924 */
       '<button type="button" class="agi-quitar" title="Quitar de la guía" aria-label="Quitar de la guía">✕</button></span>';
   }
   function motivoHTML(gf) { return gf.motivo ? '<span class="ash-etq agi-motivo">' + esc(gf.motivo) + '</span>' : ''; }
@@ -142250,6 +142286,7 @@ var AsuntoGuiaEncendida = (function () {
       if (!g || hecha(x)) return;
       x.texto = g.texto;
       if (g.grupo) x.grupo = g.grupo; else delete x.grupo;
+      if (g.soloSi) x.soloSi = JSON.parse(JSON.stringify(g.soloSi)); else delete x.soloSi;   /* fila 924: «Cuándo se hace» */
     });
     var faltan = tareas.filter(function (g) { return !propio.some(function (x) { return x.origenGuia === g.id; }); });
     hh.guionPropio = propio;
@@ -142350,9 +142387,288 @@ var AsuntoGuiaEncendida = (function () {
   }
 
   return { disponible: disponible, encendida: encendida, conInterruptor: conInterruptor, notaHTML: notaHTML, pieHTML: pieHTML, filas: filas, centroHTML: centroHTML,
-           fraseAparteHTML: fraseAparteHTML, mandosHTML: mandosHTML, motivoHTML: motivoHTML, enganchar: enganchar, ponerAlDia: ponerAlDia };
+           fraseAparteHTML: fraseAparteHTML, mandosHTML: mandosHTML, motivoHTML: motivoHTML, enganchar: enganchar, ponerAlDia: ponerAlDia,
+           cambiarGuia: cambiarGuia, indiceDe: indiceDe, lineas: lineas, tipoDe: tipoDe };
 })();
 window.AsuntoGuiaEncendida = AsuntoGuiaEncendida;
+
+;
+/* ---- js/asunto-guia-cuando.js ---- */
+/* ============================================================
+   asunto-guia-cuando.js — «Cuándo se hace» de cada tarea, desde el asunto
+   (fila 924, docs/924-CUANDO-SE-HACE-DESDE-EL-ASUNTO.md; tema 921, docs/921-LA-GUIA-DESDE-EL-ASUNTO.md;
+   pantalla de prueba docs/pantallas/921.html).
+
+   Con «Guía» encendido (js/asunto-guia-encendida.js), bajo la frase de cada tarea de la guía hay un botón con su condición:
+   «Siempre» o «Solo si <dato>: <valores>». Pulsarlo abre, sin ventana, «¿Cuándo se hace esta tarea?»:
+     - Siempre: sale en todos los asuntos del tipo.
+     - Solo si…: sale solo cuando un dato del asunto vale lo que se marque. El dato se BUSCA ESCRIBIENDO: sin escribir se ofrecen
+       los del tipo y tres de siempre («Por qué vía», «Clase del tercero», «Enseñanza del alumno»); al escribir, también los demás
+       datos de lista del centro que coinciden; y, si no existe, «+ Crear el dato «…»» (con el cuadro de siempre de
+       js/lista-nuevo-listas.js, que avisa de los parecidos). Elegido el dato, sus valores salen como casillas.
+   La condición se guarda en la guía del tipo y se pone al día en este asunto (AsuntoGuiaEncendida.cambiarGuia). Con «Guía» apagado
+   se ve la condición, sin botón, solo si no es «Siempre». «＋» de cada tarea escribe una debajo: nace con la condición de las dos de
+   su lado si es la misma; al final de la lista, en «Siempre». Condiciones con dos datos a la vez: las que ya hay se enseñan y se
+   respetan; ponerlas sigue en la pantalla grande de la guía.
+   ============================================================ */
+var AsuntoGuiaCuando = (function () {
+
+  var panel = {};     /* clave -> { modo: 'siempre' | 'solo', dato, q } mientras el panel está a la vista (vista, no se guarda) */
+  var debajo = {};    /* clave -> true: la línea de «escribir una tarea debajo» está a la vista */
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function norm(t) { return U.normalizar(String(t == null ? '' : t)); }
+  function clave(a, id) { return a.nombre + '|' + id; }
+  function GE() { return window.AsuntoGuiaEncendida; }
+  function puedeEscribir(a, abierto) { return !!(abierto && GE() && GE().encendida(a, abierto)); }
+
+  /* ---------- los datos que se pueden elegir ---------- */
+
+  function delTipo(tipo) { return window.TextoCondicional ? TextoCondicional.camposDeLista(tipo) : []; }
+
+  function fijos(tipo) {
+    return [{ nombre: SoloSi.CAMPO_VIA, valores: SoloSi.viasDeLoPide() },
+            { nombre: SoloSi.CAMPO_TERCERO, valores: SoloSi.clasesDelTipo(tipo) },
+            { nombre: SoloSi.CAMPO_ENSENANZA, valores: SoloSi.ENSENANZAS.slice() }];
+  }
+
+  /* Los demás datos de lista del centro (los que este tipo aún no tiene), con el id para ponerlos en el tipo. */
+  function delCentro(tipo) {
+    if (!window.ListaNuevoListas) return [];
+    var propios = delTipo(tipo).map(function (c) { return norm(c.nombre); });
+    return ListaNuevoListas.listaDeCampos(tipo).filter(function (c) { return propios.indexOf(norm(c.nombre)) === -1; })
+      .map(function (c) { return { nombre: c.nombre, valores: c.valores, id: c.valor }; });
+  }
+
+  function buscarDato(tipo, nombre) {
+    return delTipo(tipo).concat(fijos(tipo), delCentro(tipo)).filter(function (c) { return norm(c.nombre) === norm(nombre); })[0] || null;
+  }
+
+  /* Los que llevan lo escrito en el nombre, y los que se le parecen (palabras enteras, como avisa «Nuevo campo de lista»). */
+  function filtrar(lista, q) {
+    var n = norm(q);
+    return lista.filter(function (c) { return !n || norm(c.nombre).indexOf(n) !== -1 || (window.ListaNuevo && ListaNuevo.parecido(q, c.nombre)); });
+  }
+
+  function boton(c) {
+    return '<button type="button" class="boton boton-chico agc-dato" data-dato="' + esc(c.nombre) + '">' + esc(c.nombre) +
+      ' <span class="suave">(' + esc(c.valores.join(', ')) + ')</span></button>';
+  }
+  function grupo(titulo, lista) { return lista.length ? '<div class="suave agc-grupo">' + titulo + '</div>' + lista.map(boton).join('') : ''; }
+
+  /* Lo que ofrece el buscador para lo escrito: { html, n (cuántos datos), primero }. */
+  function sugerencias(tipo, q) {
+    q = String(q || '').trim();
+    var tipos = filtrar(delTipo(tipo), q);
+    var nombresTipo = delTipo(tipo).map(function (c) { return norm(c.nombre); });
+    var siempre = filtrar(fijos(tipo), q).filter(function (c) { return nombresTipo.indexOf(norm(c.nombre)) === -1; });
+    var otros = q ? filtrar(delCentro(tipo), q) : [];
+    var html = grupo('De este tipo de asunto', tipos) + grupo('Siempre disponibles', siempre) + grupo('Otros datos de lista del centro', otros);
+    if (!q) html += '<div class="suave agc-grupo">Los demás datos del centro salen al escribir.</div>';
+    var n = tipos.length + siempre.length + otros.length;
+    if (q && !buscarDato(tipo, q)) {
+      html += '<div class="agc-crear"><button type="button" class="boton boton-chico agc-crear-boton">+ Crear el dato «' + esc(q) + '»</button>' +
+        (n ? ' <span class="suave">Mira antes si alguno de los de arriba ya sirve.</span>' : '') + '</div>';
+    }
+    return { html: html, n: n, primero: tipos[0] || siempre[0] || otros[0] || null };
+  }
+
+  /* ---------- lo que se pinta ---------- */
+
+  function condDe(g) { return g && g.guiaFila ? g.guiaFila.cond || null : null; }
+
+  /* Con «Guía» apagado: la condición, sin botón, solo si no es «Siempre». */
+  function apagadaHTML(g) {
+    var c = g && g.soloSi && window.SoloSi ? SoloSi.etiqueta(g.soloSi) : '';
+    return c ? '<div class="agc-apagada suave">' + esc(c) + '</div>' : '';
+  }
+
+  function ademasHTML(c) {
+    return c && (c.ademas || []).length ? '<p class="nota agc-nota">Además, solo si ' + c.ademas.map(function (x) { return esc(x.campo + ': ' + x.valores.join(' o ')); }).join(' y ') +
+      '. Esto se cambia en la pantalla grande de la guía.</p>' : '';
+  }
+
+  function panelHTML(a, g, st, c) {
+    var id = g.guiaFila.id, tipo = GE().tipoDe(a), nombre = 'agc-' + esc(clave(a, id));
+    var h = '<div class="agc-panel"><h4>¿Cuándo se hace esta tarea?</h4>' +
+      '<label class="agc-op"><input type="radio" name="' + nombre + '" class="agc-modo" value="siempre"' + (st.modo === 'siempre' ? ' checked' : '') + '> <b>Siempre</b> <span class="suave">— sale en todos los asuntos de este tipo.</span></label>' +
+      '<label class="agc-op"><input type="radio" name="' + nombre + '" class="agc-modo" value="solo"' + (st.modo === 'solo' ? ' checked' : '') + '> <b>Solo si…</b> <span class="suave">— sale solo cuando un dato del asunto vale lo que marques; con el dato sin rellenar sale en amarillo.</span></label>';
+    if (st.modo === 'solo') {
+      h += '<div class="agc-solo">';
+      if (st.dato) {
+        var d = buscarDato(tipo, st.dato);
+        var valores = (d ? d.valores : []).slice();
+        var marcados = c && norm(c.campo) === norm(st.dato) ? c.valores : [];
+        marcados.forEach(function (v) { if (!valores.some(function (x) { return norm(x) === norm(v); })) valores.push(v); });   /* un valor que ya no está se sigue enseñando para quitarlo */
+        h += 'Dato: <b>' + esc(st.dato) + '</b> <button type="button" class="boton boton-chico agc-cambiar">Cambiar</button>' +
+          '<div class="agc-valores">Vale: ' + valores.map(function (v) {
+            return '<label class="agc-valor"><input type="checkbox" class="agc-valor-caja" value="' + esc(v) + '"' + (marcados.some(function (x) { return norm(x) === norm(v); }) ? ' checked' : '') + '> ' + esc(v) + '</label>';
+          }).join('') + '</div>' + (marcados.length ? '' : '<p class="nota agc-nota">Marca al menos un valor; si no, la tarea queda en «Siempre».</p>');
+      } else {
+        h += '<input type="text" class="campo agc-buscar" data-clave="agc-buscar-' + esc(clave(a, id)) + '" placeholder="Escribe para buscar el dato (por ejemplo: vía, baja, factura)" autocomplete="off" aria-label="Buscar el dato" value="' + esc(st.q) + '">' +
+          '<div class="agc-sug"></div>';
+      }
+      h += ademasHTML(c) + '</div>';
+    }
+    return h + '<p><button type="button" class="boton boton-chico boton-principal agc-hecho">Hecho</button></p></div>';
+  }
+
+  /* La condición que hereda una tarea escrita después de la de la posición `k`: la de las dos de su lado si es la misma. */
+  function heredada(lista, k) {
+    var antes = lista[k], despues = lista[k + 1];
+    if (!antes || !despues || !antes.soloSi || !despues.soloSi) return null;
+    var x = SoloSi.normalizar(antes.soloSi), y = SoloSi.normalizar(despues.soloSi);
+    return x && y && JSON.stringify(x) === JSON.stringify(y) ? x : null;
+  }
+
+  /* Con «Guía» encendido: el botón de la condición y, si está abierto, su panel y la línea de «escribir una tarea debajo». */
+  function debajoHTML(g, a, abierto) {
+    if (!g || !g.guiaFila || !g.guiaFila.id || !puedeEscribir(a, abierto)) return '';
+    var id = g.guiaFila.id, k = clave(a, id), c = condDe(g), st = panel[k];
+    var h = '<div class="agc" data-guia="' + esc(id) + '"><button type="button" class="agc-boton' + (c ? ' con' : '') + '" aria-expanded="' + !!st + '" title="¿Cuándo se hace esta tarea?">' +
+      esc(c && window.SoloSi ? SoloSi.etiqueta(c) : 'Siempre') + '</button></div>';
+    if (st) h += panelHTML(a, g, st, c);
+    if (debajo[k]) {
+      var lineas = GE().lineas(a);
+      var her = heredada(lineas, lineas.map(function (l) { return l.id; }).indexOf(id));
+      h += '<div class="agc-insertar"><input type="text" class="campo agc-ins-texto" data-clave="agc-ins-' + esc(k) + '" placeholder="Tarea nueva debajo de esta" aria-label="Tarea nueva debajo de esta">' +
+        '<button type="button" class="boton boton-chico agc-ins-boton">Añadir</button><button type="button" class="enlace agc-ins-cancelar">Cancelar</button>' +
+        '<p class="nota agc-nota">' + (her ? 'Nace con la condición de las de su lado: ' + esc(SoloSi.etiqueta(her)) + '.' : 'Nace en «Siempre».') + '</p></div>';
+    }
+    return h;
+  }
+
+  /* ---------- lo que se guarda ---------- */
+
+  function guardarCondicion(a, id, cond, control) {
+    return AsuntoSinHitos.guardar(control, 'cambiar cuándo se hace la tarea', function () {
+      return GE().cambiarGuia(a, function (guion) {
+        var k = GE().indiceDe(guion, id);
+        if (k === -1) return false;
+        if (JSON.stringify(guion[k].soloSi || null) === JSON.stringify(cond || null)) return false;
+        if (cond) guion[k].soloSi = cond; else delete guion[k].soloSi;
+      });
+    });
+  }
+
+  /* El buscador: al escribir solo se rehacen las sugerencias (no la lista entera, que le quitaría el cursor). */
+  function engancharBuscador(el, a, st, tipo, repintar) {
+    var buscar = el.querySelector('.agc-buscar'), sug = el.querySelector('.agc-sug');
+    if (!buscar || !sug) return;
+    function elegir(nombre) {
+      var d = buscarDato(tipo, nombre);
+      if (!d) return;
+      /* Un dato de lista del centro que el tipo aún no tiene se pone en el tipo al elegirlo. */
+      if (d.id && window.ListaNuevoListas && !delTipo(tipo).some(function (x) { return norm(x.nombre) === norm(d.nombre); })) {
+        AsuntoSinHitos.guardar(buscar, 'poner el dato en el tipo', function () {
+          return ListaNuevoListas.escribirCampo(tipo, { nuevo: false, id: d.id, nombre: d.nombre }).then(function () { st.dato = d.nombre; st.q = ''; });
+        });
+        return;
+      }
+      st.dato = d.nombre; st.q = '';
+      repintar();
+    }
+    async function crear() {
+      var r;
+      try { r = await ListaNuevoListas.pedirCampoDeLista(tipo, buscar.value.trim()); }
+      catch (err) { U.fallo('No he podido crear el dato', err); return; }
+      if (!r) return;
+      U.aviso(r.usado ? 'Dato «' + r.nombre + '» añadido a este tipo.' : 'Dato «' + r.nombre + '» creado.', 'bueno');
+      st.dato = r.nombre; st.q = '';
+      repintar();
+    }
+    function ponerSugerencias() {
+      sug.innerHTML = sugerencias(tipo, buscar.value).html;
+      Array.prototype.forEach.call(sug.querySelectorAll('.agc-dato'), function (b) { b.onclick = function () { elegir(b.dataset.dato); }; });
+      var cr = sug.querySelector('.agc-crear-boton');
+      if (cr) cr.onclick = crear;
+    }
+    ponerSugerencias();
+    buscar.oninput = function () { st.q = buscar.value; ponerSugerencias(); };
+    buscar.onkeydown = function (ev) {
+      if (ev.key !== 'Enter') return;
+      ev.preventDefault();
+      var s = sugerencias(tipo, buscar.value);
+      if (s.n === 1 && s.primero) elegir(s.primero.nombre);
+    };
+    if (!buscar.dataset.enfocado) { buscar.dataset.enfocado = '1'; buscar.focus(); }
+  }
+
+  function enganchar(caja, a, abierto) {
+    if (!puedeEscribir(a, abierto)) return;
+    var tipo = GE().tipoDe(a);
+    var lineas = GE().lineas(a);
+    Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) {
+      var marca = el.querySelector('.agc');
+      var id = marca ? marca.dataset.guia : '';
+      if (!id) return;
+      var k = clave(a, id);
+      var c = null;
+      lineas.forEach(function (l) { if (l.id === id) c = SoloSi.normalizar(l.soloSi); });
+      var repintar = function () { AsuntoSinHitos.repintar(); };
+
+      var bt = el.querySelector('.agc-boton');
+      if (bt) bt.onclick = function () {
+        if (panel[k]) delete panel[k]; else panel[k] = { modo: c ? 'solo' : 'siempre', dato: c ? c.campo : '', q: '' };
+        repintar();
+      };
+      var st = panel[k];
+      if (st) {
+        Array.prototype.forEach.call(el.querySelectorAll('.agc-modo'), function (r) {
+          r.onchange = function () {
+            if (r.value === 'siempre') { st.modo = 'siempre'; st.dato = ''; st.q = ''; if (c) guardarCondicion(a, id, null, r); else repintar(); }
+            else { st.modo = 'solo'; if (!st.dato) st.dato = c ? c.campo : ''; repintar(); }
+          };
+        });
+        var hecho = el.querySelector('.agc-hecho');
+        if (hecho) hecho.onclick = function () { delete panel[k]; repintar(); };
+        var cambiar = el.querySelector('.agc-cambiar');
+        if (cambiar) cambiar.onclick = function () { st.dato = ''; st.q = ''; repintar(); };
+        Array.prototype.forEach.call(el.querySelectorAll('.agc-valor-caja'), function (caja2) {
+          caja2.onchange = function () {
+            var valores = Array.prototype.map.call(el.querySelectorAll('.agc-valor-caja:checked'), function (x) { return x.value; });
+            var nueva = valores.length ? { campo: st.dato, valores: valores } : null;
+            if (nueva && c && norm(c.campo) === norm(st.dato) && (c.ademas || []).length) nueva.ademas = c.ademas;   /* lo de dos datos a la vez se respeta */
+            guardarCondicion(a, id, SoloSi.normalizar(nueva), caja2);
+          };
+        });
+        engancharBuscador(el, a, st, tipo, repintar);
+      }
+
+      var mas = el.querySelector('.agi-debajo');
+      if (mas) mas.onclick = function () { if (debajo[k]) delete debajo[k]; else debajo[k] = true; repintar(); };
+      var texto = el.querySelector('.agc-ins-texto');
+      if (texto) {
+        var anadir = function () {
+          var v = texto.value.trim();
+          if (!v) { texto.focus(); return; }
+          AsuntoSinHitos.guardar(texto, 'añadir la tarea a la guía', function () {
+            return GE().cambiarGuia(a, function (guion, nuevas) {
+              var i = GE().indiceDe(guion, id);
+              if (i === -1) return false;
+              var her = heredada(guion, i), nid = GuiasGuion.nuevoId(), n = { id: nid, texto: v };
+              if (her) n.soloSi = JSON.parse(JSON.stringify(her));
+              guion.splice(i + 1, 0, n);
+              nuevas.push(nid);
+            }).then(function () { delete debajo[k]; });
+          });
+        };
+        var bi = el.querySelector('.agc-ins-boton');
+        if (bi) bi.onclick = anadir;
+        var bc = el.querySelector('.agc-ins-cancelar');
+        if (bc) bc.onclick = function () { delete debajo[k]; repintar(); };
+        texto.onkeydown = function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); anadir(); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); delete debajo[k]; repintar(); }
+        };
+        if (!texto.dataset.enfocado) { texto.dataset.enfocado = '1'; texto.focus(); }
+      }
+    });
+  }
+
+  return { debajoHTML: debajoHTML, apagadaHTML: apagadaHTML, enganchar: enganchar, heredada: heredada, sugerencias: sugerencias, _interno: { panel: panel, debajo: debajo } };
+})();
+window.AsuntoGuiaCuando = AsuntoGuiaCuando;
 
 ;
 /* ---- js/guia-sin-hitos-mapa.js ---- */
