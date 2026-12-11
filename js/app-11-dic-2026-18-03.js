@@ -20499,7 +20499,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '11-dic-2026 · 14:40';
+App.VERSION = '11-dic-2026 · 18:03';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20652,6 +20652,7 @@ App.VERSION = '11-dic-2026 · 14:40';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '922', fecha: '2026-12-11', texto: 'En un asunto de lista de tareas hay un interruptor «Guía», a la derecha del panel. Apagado, todo sigue como siempre. Encendido, ves la guía entera del tipo (las tareas de otros casos, en gris) y puedes escribir la guía sin salir del asunto: cambiar una frase escribiendo en ella, subirla o bajarla con ↑ y ↓, quitarla con ✕ y añadir otra al final. Lo que escribes vale para este asunto y para los que nazcan después; los demás asuntos abiertos no cambian. Un tipo sin tareas en su guía abre sus asuntos con «Guía» encendido.' },
   { id: '881', fecha: '2026-12-10', texto: 'En el recorrido de un tipo de documento, «A quién» ofrece ahora «Proveedor», para los papeles que se envían a un proveedor (por ejemplo, un pedido). Donde la app dice a quién se envió el papel, escribe «el proveedor».' },
   { id: '840', fecha: '2026-12-10', texto: 'En Ajustes, la pantalla de un tipo tiene ahora un solo bloque, «Datos del asunto», con dos tablas: «Los que usan sus plantillas» (salen solos de las plantillas y la guía) y «Añadidos a mano», con la casilla «Pedir al crear el asunto» y «+ Añadir dato». Ya no existe «Obligatorio»: lo que se pide al crear se puede dejar vacío. En la ficha del asunto, los datos de las plantillas salen solos y lo que falta sale en amarillo, para escribirlo ahí mismo («Guardado en el asunto.»). «Pedirlo antes» ya no está en «Faltan datos».' },
   { id: '910', fecha: '2026-12-10', texto: 'El robot de Séneca ya entra desde cualquier «Registrar», no solo desde la tarea de papel: la tarea «Registrar» de las guías antiguas, el «⋯» del documento en la mesa del hito y «Registrar» en la lista de documentos de la ficha. Con el robot en ese Chrome, el asiento se rellena en Séneca (Libro de entrada o de salida según la tarea o el tipo de documento; si no se sabe, te pregunta «¿Entrada o salida?») y el sellado llega solo. Sin el robot, todo sigue como siempre.' },
@@ -140464,11 +140465,13 @@ var AsuntoSinHitos = (function () {
   function tareaHTML(g, a, abierto, ahora) {
     var como = comoDe(a, g);
     var comoAbierto = !!(como && e(g.id).comoAbierto);
-    var puede = abierto && !soloLectura();
+    var gf = g.guiaFila || null;   /* fila 922: con «Guía» encendida, la fila lleva lo de la guía (js/asunto-guia-encendida.js) */
+    var puede = abierto && !soloLectura() && !(gf && gf.gris);
     var notas = notasDe(a, g);
     var quien = g.hecho && (g.quien || g.cuando) ? [g.quien || '', fechaCorta(g.cuando)].filter(Boolean).join(' · ') : '';
-    return '<div class="ash-tarea' + (g.falta ? ' falta' : '') + (g.hecho ? ' hecha' : '') + (g.noaplica ? ' noaplica' : '') + (ahora ? ' ahora' : '') + (g.grupo ? ' bajo-rotulo' : '') + '" data-id="' + esc(g.id) + '">' +
+    return '<div class="ash-tarea' + (g.falta ? ' falta' : '') + (g.hecho ? ' hecha' : '') + (g.noaplica ? ' noaplica' : '') + (gf && gf.gris ? ' agi-gris' : '') + (ahora ? ' ahora' : '') + (g.grupo ? ' bajo-rotulo' : '') + '" data-id="' + esc(g.id) + '">' +
       '<div class="ash-fila">' + ((g.papel && window.TareaPapelPintar) ? TareaPapelPintar.centroHTML(g, a) :   /* fila 703: la tarea de papel no lleva casilla */
+        (gf && gf.id) ? AsuntoGuiaEncendida.centroHTML(g, puede) :   /* fila 922: la frase se escribe en la propia fila */
         '<label class="ash-linea"><input type="checkbox" class="ash-casilla"' + (g.hecho ? ' checked' : '') + (puede ? '' : ' disabled') + '>' +
         '<span class="ash-texto-tarea">' + esc(g.texto) + '</span></label>') +
         (g.propio && !g.deGuia ? '<span class="ash-etq">solo aquí</span>' : '') +   /* fila 701: las que vienen de la guía no llevan marca */
@@ -140478,14 +140481,15 @@ var AsuntoSinHitos = (function () {
         (como ? '<button type="button" class="ash-como-boton" aria-expanded="' + comoAbierto + '" aria-label="Cómo se hace" title="Cómo se hace">ⓘ</button>' : '') +
         (notas.length ? '<button type="button" class="ash-notas-boton">💬' + (notas.length > 1 ? ' ' + notas.length : '') + '</button>' : '') +
         (puede ? '<button type="button" class="ash-menu-boton" aria-label="Más de esta tarea">⋮</button>' : '') +
-      '</div>' + (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) +
+        (gf && gf.id ? AsuntoGuiaEncendida.motivoHTML(gf) + AsuntoGuiaEncendida.mandosHTML(gf) : '') +   /* fila 922 */
+      '</div>' + (gf && gf.id && g.papel ? AsuntoGuiaEncendida.fraseAparteHTML(g) : '') + (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) +
       (window.TareaEspera ? TareaEspera.debajoHTML(g, puede) : '') + '</div>';   /* fila 702: la espera de la tarea */
   }
 
-  function anadirHTML(abierto) {
+  function anadirHTML(abierto, aLaGuia) {
     if (!abierto || soloLectura()) return '';
     return '<div class="ash-anadir"><input class="campo ash-anadir-texto" data-clave="ash-anadir" placeholder="+ Añadir tarea: escribe qué hay que hacer" aria-label="Tarea nueva">' +
-      (window.TareaPapelPintar ? TareaPapelPintar.selectorHTML('ash-anadir-papel', '') : '') +   /* fila 703 */
+      (window.TareaPapelPintar && !aLaGuia ? TareaPapelPintar.selectorHTML('ash-anadir-papel', '') : '') +   /* fila 703 */
       '<button type="button" class="boton boton-chico ash-anadir-boton">Añadir</button></div>';
   }
 
@@ -140514,10 +140518,13 @@ var AsuntoSinHitos = (function () {
       var lista = tareasDe(a, h);
       var siguiente = lista.filter(function (g) { return !g.hecho && !g.noaplica; })[0];
       var previoGrupo = { v: '' };
-      caja.innerHTML = '<div class="ash">' + panelHTML(lista, abierto, a) +
-        '<div class="ash-lista">' + lista.map(function (g) { return rotuloHTML(g, previoGrupo) + tareaHTML(g, a, abierto, g === siguiente); }).join('') + '</div>' +
-        anadirHTML(abierto) + '</div>';
-      enganchar(caja, a, h, lista, abierto);
+      var GE = window.AsuntoGuiaEncendida;   /* fila 922: el interruptor «Guía» */
+      var filas = (GE && GE.filas(a, lista, abierto)) || lista;
+      caja.innerHTML = '<div class="ash">' + (GE ? GE.conInterruptor(panelHTML(lista, abierto, a), a, abierto) + GE.notaHTML(a, abierto) : panelHTML(lista, abierto, a)) +
+        '<div class="ash-lista">' + filas.map(function (g) { return rotuloHTML(g, previoGrupo) + tareaHTML(g, a, abierto, g === siguiente); }).join('') + '</div>' +
+        anadirHTML(abierto, filas !== lista) + (GE ? GE.pieHTML(a, abierto) : '') + '</div>';
+      enganchar(caja, a, h, filas, abierto);
+      if (GE) GE.enganchar(caja, a, abierto);
       if (window.SoltarDocumento && abierto) Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) { SoltarDocumento.enganchar(el, a); });   /* fila 686 */
     });
     /* Fila 703: los papeles que han llegado por otro camino se unen solos y las tareas de papel completas quedan hechas. */
@@ -140587,6 +140594,7 @@ var AsuntoSinHitos = (function () {
         ];
         if (window.TareaEspera && !g.hecho && !g.espera) opciones.splice(2, 0, TareaEspera.opcionMenu(a, h, g, guardar, menu));   /* fila 702: «Esperando a…» */
         if (g.papel && window.TareaPapelPintar) TareaPapelPintar.opcionesMenu(a, h, g, guardar, menu).forEach(function (o, k) { opciones.splice(k, 0, o); });   /* fila 703 */
+        if (g.guiaFila && g.guiaFila.id) opciones = opciones.filter(function (o) { return !/ash-cambiar-opcion|ash-borrar-opcion/.test(o.clase); });   /* fila 922: con «Guía» encendida, se cambia escribiendo y se quita con ✕ */
         FichaMenus.montar(menu, opciones);
       }
       if (window.TareaEspera && g.espera) TareaEspera.enganchar(el, a, h, g, guardar);   /* fila 702 */
@@ -140688,7 +140696,7 @@ var AsuntoSinHitos = (function () {
   }
 
   return { es: es, hitoDe: hitoDe, tipoSinHitos: tipoSinHitos, crear: crear, pintar: pintar, avisoAlCerrar: avisoAlCerrar,
-           cambiarLaGuia: cambiarLaGuia, revelarMenu: revelarMenu, repintar: repintar };
+           cambiarLaGuia: cambiarLaGuia, revelarMenu: revelarMenu, repintar: repintar, guardar: guardar };
 })();
 window.AsuntoSinHitos = AsuntoSinHitos;
 
@@ -142107,6 +142115,244 @@ var AsuntoSinHitosFalta = (function () {
   return { etiquetaHTML: etiquetaHTML, debajoHTML: debajoHTML, enganchar: enganchar };
 })();
 window.AsuntoSinHitosFalta = AsuntoSinHitosFalta;
+
+;
+/* ---- js/asunto-guia-encendida.js ---- */
+/* ============================================================
+   asunto-guia-encendida.js — el interruptor «Guía» en el asunto de una lista de tareas
+   (fila 922, docs/922-INTERRUPTOR-GUIA-EN-EL-ASUNTO.md; tema 921, docs/921-LA-GUIA-DESDE-EL-ASUNTO.md;
+   pantalla de prueba docs/pantallas/921.html).
+
+   En la franja del panel de un asunto de lista de tareas (js/asunto-sin-hitos.js) hay un interruptor «Guía»:
+     - APAGADO: el asunto es el de siempre; «+ Añadir tarea» añade una tarea «solo aquí».
+     - ENCENDIDO: la lista enseña la guía entera del tipo, en su orden; las tareas de otros casos (su «Solo si»
+       no se cumple) salen en gris y sin casilla. Cada tarea de la guía se escribe en su sitio, se mueve con ↑ y ↓
+       y se quita con ✕; «+ Añadir tarea» la añade a la guía, al final, sin «Solo si». Lo escrito se guarda en la
+       guía del tipo Y se pone al día en ESTE asunto (sus tareas sin hacer); los demás asuntos abiertos del tipo no
+       cambian (ni reciben las tareas nuevas: se apuntan como ya conocidas, js/asunto-sin-hitos-guia.js).
+   Un tipo sin tareas en su guía abre sus asuntos con «Guía» encendido; los demás, apagado. El estado vive mientras
+   el asunto está abierto (se olvida al volver a entrar). En «solo consultar», para un directivo y en un asunto
+   cerrado, el interruptor no sale.
+   ============================================================ */
+var AsuntoGuiaEncendida = (function () {
+
+  var mapa = {};   /* clave del asunto -> ¿encendida? (vista, no se guarda) */
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function tipoDe(a) { return (a && ((a.leido && a.leido.tipo) || (a.ficha && a.ficha.tipo))) || ''; }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+
+  function pasos(a) { return window.GuiasDelCentro ? GuiasDelCentro.pasosDe(tipoDe(a)) : []; }
+  function lineas(a) { return AsuntoSinHitosGuia.lineasDe(pasos(a)); }
+
+  /* ¿Sale el interruptor? Solo en un asunto abierto de un tipo que hoy es «lista de tareas», sin «solo consultar». */
+  function disponible(a, abierto) {
+    return !!(a && abierto && !soloLectura() && window.GuiasDelCentro && window.AsuntoSinHitosGuia && AsuntoSinHitosGuia.esLista(tipoDe(a)));
+  }
+
+  function encendida(a, abierto) {
+    if (!disponible(a, abierto)) return false;
+    if (!(a.nombre in mapa)) mapa[a.nombre] = !AsuntoSinHitosGuia.tareasDe(pasos(a)).length;   /* sin guía: se abre encendida */
+    return mapa[a.nombre];
+  }
+
+  /* El estado se olvida al volver a entrar en el asunto (no al repintar la ficha que ya está a la vista). */
+  (function () {
+    if (!window.App || !App.abrirFicha) return;
+    U.envolver(App, 'App.abrirFicha', 'asunto-guia-encendida.js', function (comoEra) {
+      return function (a, modo) {
+        if (a && a.nombre && !(App.fichaAbierta && App.fichaAbierta() === a.nombre)) delete mapa[a.nombre];
+        return comoEra.apply(this, arguments);
+      };
+    });
+  })();
+
+  /* ---------- lo que se pinta ---------- */
+
+  /* El panel con el interruptor al final de su franja. */
+  function conInterruptor(panel, a, abierto) {
+    if (!disponible(a, abierto)) return panel;
+    var on = encendida(a, abierto);
+    return panel.replace(/<\/div>$/, '<span class="agi-int"><span>Guía</span><button type="button" class="agi-sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on +
+      '" aria-label="Guía"></button></span></div>');
+  }
+
+  function notaHTML(a, abierto) {
+    if (!disponible(a, abierto)) return '';
+    return '<p class="nota agi-nota">' + (encendida(a, abierto)
+      ? 'Guía encendida: ves la guía entera de ' + esc(tipoDe(a)) + ' y lo que escribas vale para este asunto y para los que nazcan después. Las tareas de otros casos salen en gris.'
+      : 'Guía apagada: ves solo las tareas de este asunto. Lo que añadas se queda en este asunto («solo aquí»).') + '</p>';
+  }
+
+  function pieHTML(a, abierto) {
+    if (!disponible(a, abierto)) return '';
+    return '<p class="nota agi-pie">' + (encendida(a, abierto)
+      ? 'Con la guía encendida, la tarea nueva va a la guía y nace en «Siempre».'
+      : 'Con la guía apagada, la tarea nueva es solo de este asunto.') + '</p>';
+  }
+
+  /* Con la guía encendida, las filas de la lista: las de la guía en su orden (en gris las de otros casos) y, detrás,
+     las del asunto que no son de la guía («solo aquí», o de una guía que cambió). `base`: las tareas que le tocan al asunto. */
+  function filas(a, base, abierto) {
+    if (!encendida(a, abierto)) return null;
+    var v = window.SoloSi ? SoloSi.valoresDe(a) : null;
+    var porGuia = {};
+    base.forEach(function (g) { if (g.origenGuia && !porGuia[g.origenGuia]) porGuia[g.origenGuia] = g; });
+    var usadas = {}, salida = [], grupo = '', tareas = [], i;
+    lineas(a).forEach(function (l) { if (!l.rotulo) tareas.push(l); });
+    lineas(a).forEach(function (l) {
+      if (l.rotulo) { grupo = l.texto; return; }
+      var pos = tareas.indexOf(l);
+      var g = porGuia[l.id];
+      var cond = window.SoloSi ? SoloSi.normalizar(l.soloSi) : null;
+      var gf = { id: l.id, primero: pos === 0, ultimo: pos === tareas.length - 1 };
+      if (g) { usadas[g.id] = true; g.grupo = grupo; g.guiaFila = gf; g.guiaTexto = l.texto; salida.push(g); return; }
+      var quita = cond && v && SoloSi.detalle(cond, v).estado === 'quita';
+      gf.gris = true;
+      gf.motivo = quita ? 'Otro caso: ' + SoloSi.etiqueta(cond) : 'No está en este asunto';
+      salida.push({ id: 'gris-' + l.id, texto: l.texto, guiaTexto: l.texto, hecho: false, noaplica: false, propio: false, deGuia: true, origenGuia: l.id,
+                    grupo: grupo, papel: '', soloSi: cond, quien: '', cuando: '', guiaFila: gf });
+    });
+    base.forEach(function (g) {
+      if (usadas[g.id]) return;
+      g.grupo = ''; g.guiaFila = { id: '', resto: true }; g.guiaTexto = g.texto;
+      salida.push(g);
+    });
+    return salida;
+  }
+
+  /* La frase de una tarea de la guía, escrita ahí mismo (con la casilla, si le toca al asunto). */
+  function centroHTML(g, puedeMarcar) {
+    return '<div class="ash-linea agi-linea"><input type="checkbox" class="ash-casilla"' + (g.hecho ? ' checked' : '') + (puedeMarcar ? '' : ' disabled') + '>' +
+      '<input class="campo agi-frase" data-clave="agi-frase-' + esc(g.guiaFila.id) + '" data-guia="' + esc(g.guiaFila.id) + '" value="' + esc(g.guiaTexto) + '" aria-label="Frase de la tarea"></div>';
+  }
+  function fraseAparteHTML(g) {
+    return '<div class="agi-aparte"><input class="campo agi-frase" data-clave="agi-frase-' + esc(g.guiaFila.id) + '" data-guia="' + esc(g.guiaFila.id) + '" value="' + esc(g.guiaTexto) + '" aria-label="Frase de la tarea"></div>';
+  }
+  function mandosHTML(gf) {
+    return '<span class="agi-mandos"><button type="button" class="agi-subir" title="Subir en la guía" aria-label="Subir"' + (gf.primero ? ' disabled' : '') + '>↑</button>' +
+      '<button type="button" class="agi-bajar" title="Bajar en la guía" aria-label="Bajar"' + (gf.ultimo ? ' disabled' : '') + '>↓</button>' +
+      '<button type="button" class="agi-quitar" title="Quitar de la guía" aria-label="Quitar de la guía">✕</button></span>';
+  }
+  function motivoHTML(gf) { return gf.motivo ? '<span class="ash-etq agi-motivo">' + esc(gf.motivo) + '</span>' : ''; }
+
+  /* ---------- lo que se guarda ---------- */
+
+  /* Pone la guía en este asunto como al nacer, conservando lo hecho: cambia la frase y el rótulo de las sin hacer, quita las
+     que ya no están en la guía, añade las que faltan y las ordena como la guía. Lo de «solo aquí» queda detrás. */
+  function ponerAlDia(hh, tareas) {
+    var porId = {}, estado = hh.guionHecho || {};
+    tareas.forEach(function (g) { porId[g.id] = g; });
+    function hecha(x) { var s = estado[x.id]; return !!(s && (s.hecho || s.noaplica)); }
+    var propio = (hh.guionPropio || []).filter(function (x) { return !(x.deGuia && x.origenGuia && !porId[x.origenGuia] && !hecha(x)); });
+    propio.forEach(function (x) {
+      var g = x.origenGuia && porId[x.origenGuia];
+      if (!g || hecha(x)) return;
+      x.texto = g.texto;
+      if (g.grupo) x.grupo = g.grupo; else delete x.grupo;
+    });
+    var faltan = tareas.filter(function (g) { return !propio.some(function (x) { return x.origenGuia === g.id; }); });
+    hh.guionPropio = propio;
+    hh.tareasConocidas = (hh.tareasConocidas || []).filter(function (id) { return !faltan.some(function (g) { return g.id === id; }); });
+    AsuntoSinHitosGuia.darTareas(hh, faltan);
+    var deGuia = [];
+    tareas.forEach(function (g) { var x = hh.guionPropio.filter(function (y) { return y.origenGuia === g.id; })[0]; if (x) deGuia.push(x); });
+    var resto = hh.guionPropio.filter(function (x) { return deGuia.indexOf(x) === -1; });
+    hh.guionPropio = deGuia.concat(resto);
+    hh.guionOrden = hh.guionPropio.map(function (x) { return x.id; });
+  }
+
+  function claveDeOtros(tipo, propia) {
+    if (!window.Gestor || typeof Gestor.asuntos !== 'function') return [];
+    return Gestor.asuntos().filter(function (x) { return x.nombre !== propia && (App.tipoDeAsunto ? App.tipoDeAsunto(x) : tipoDe(x)) === tipo; }).map(function (x) { return x.nombre; });
+  }
+
+  /* Cambia la guía del tipo con `mutar(guion)` (devuelve false para no guardar) y pone al día este asunto. Los demás no se tocan. */
+  async function cambiarGuia(a, mutar) {
+    var tipo = tipoDe(a), nuevas = [];
+    var hecho = await GuiasDelCentro.cambiarPasos(tipo, function (lista) {
+      var p = AsuntoSinHitosGuia.pasoLista(lista);
+      if (!p) { p = { id: Guias.nuevoId(), titulo: 'Tareas', cuerpo: '', opciones: [], listaDeTareas: true, guion: [] }; lista.push(p); }
+      if (mutar(p.guion, nuevas) === false) return false;
+      var norm = Guias.normalizar(lista);
+      lista.length = 0;
+      norm.forEach(function (x) { lista.push(x); });
+    }, { sinLlevar: true });
+    if (!hecho) return;
+    var tareas = AsuntoSinHitosGuia.tareasDe(GuiasDelCentro.pasosDe(tipo));
+    var otros = nuevas.length ? claveDeOtros(tipo, a.nombre) : [];
+    await Hitos.cambiar(function (d) {
+      var e = d.porAsunto[a.nombre], hh = e && AsuntoSinHitos.hitoDe(e.hitos);
+      if (hh) ponerAlDia(hh, tareas);
+      otros.forEach(function (k) {
+        var eo = d.porAsunto[k], ho = eo && AsuntoSinHitos.hitoDe(eo.hitos);
+        if (ho) ho.tareasConocidas = (ho.tareasConocidas || []).concat(nuevas.filter(function (id) { return (ho.tareasConocidas || []).indexOf(id) === -1; }));
+      });
+      return d;
+    });
+  }
+
+  function indiceDe(guion, id) { for (var k = 0; k < guion.length; k++) if (guion[k].id === id) return k; return -1; }
+
+  function enganchar(caja, a, abierto) {
+    if (!disponible(a, abierto)) return;
+    var sw = caja.querySelector('.agi-sw');
+    if (sw) sw.onclick = function () { mapa[a.nombre] = !encendida(a, abierto); AsuntoSinHitos.repintar(); };
+    if (!encendida(a, abierto)) return;
+    var guardar = AsuntoSinHitos.guardar;
+    Array.prototype.forEach.call(caja.querySelectorAll('.agi-frase'), function (campo) {
+      campo.onchange = function () {
+        var id = campo.dataset.guia, texto = campo.value.trim();
+        if (!texto) { AsuntoSinHitos.repintar(); return; }
+        guardar(campo, 'cambiar la guía', function () {
+          return cambiarGuia(a, function (guion) { var k = indiceDe(guion, id); if (k === -1 || guion[k].texto === texto) return false; guion[k].texto = texto; });
+        });
+      };
+      campo.onkeydown = function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); AsuntoSinHitos.repintar(); } };
+    });
+    Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) {
+      var f = el.querySelector('.agi-frase');
+      if (!f) return;
+      var id = f.dataset.guia;
+      function mover(delta) {
+        return function () {
+          guardar(el.querySelector('.agi-mandos'), 'mover la tarea', function () {
+            return cambiarGuia(a, function (guion) {
+              var k = indiceDe(guion, id), j = k + delta;
+              if (k === -1 || j < 0 || j >= guion.length) return false;
+              var x = guion[k]; guion[k] = guion[j]; guion[j] = x;
+            });
+          });
+        };
+      }
+      var s = el.querySelector('.agi-subir'), b = el.querySelector('.agi-bajar'), q = el.querySelector('.agi-quitar');
+      if (s) s.onclick = mover(-1);
+      if (b) b.onclick = mover(1);
+      if (q) q.onclick = function () {
+        guardar(q, 'quitar la tarea de la guía', function () {
+          return cambiarGuia(a, function (guion) { var k = indiceDe(guion, id); if (k === -1) return false; guion.splice(k, 1); });
+        });
+      };
+    });
+    /* «+ Añadir tarea»: va a la guía, al final, y nace en «Siempre». */
+    var texto = caja.querySelector('.ash-anadir-texto'), boton = caja.querySelector('.ash-anadir-boton');
+    if (texto && boton) {
+      var anadir = function () {
+        var v = texto.value.trim();
+        if (!v) { texto.focus(); return; }
+        guardar(boton, 'añadir la tarea a la guía', function () {
+          return cambiarGuia(a, function (guion, nuevas) { var id = GuiasGuion.nuevoId(); guion.push({ id: id, texto: v }); nuevas.push(id); }).then(function () { texto.value = ''; });
+        });
+      };
+      boton.onclick = anadir;
+      texto.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); anadir(); } };
+    }
+  }
+
+  return { disponible: disponible, encendida: encendida, conInterruptor: conInterruptor, notaHTML: notaHTML, pieHTML: pieHTML, filas: filas, centroHTML: centroHTML,
+           fraseAparteHTML: fraseAparteHTML, mandosHTML: mandosHTML, motivoHTML: motivoHTML, enganchar: enganchar, ponerAlDia: ponerAlDia };
+})();
+window.AsuntoGuiaEncendida = AsuntoGuiaEncendida;
 
 ;
 /* ---- js/guia-sin-hitos-mapa.js ---- */
