@@ -9537,7 +9537,6 @@ window.GuiasEditorAbrir = (function () {
     /* Fila 701: un tipo «sin hitos» se escribe como una lista de tareas (js/guia-sin-hitos.js). */
     if (window.GuiaSinHitos && window.AsuntoSinHitos && AsuntoSinHitos.tipoSinHitos(nombreTipo)) {
       var abierto = GuiaSinHitos.editar(nombreTipo, lista, opciones);
-      if (window.GuiaPropuesta) GuiaPropuesta.franja(nombreTipo);   /* fila 858: «Guía propuesta por Claude · fecha · Verla» */
       return abierto;
     }
     var oculta = (lista || []).filter(function (p) { return p && p.listaDeTareas; }); lista = (lista || []).filter(function (p) { return !(p && p.listaDeTareas); });   /* fila 701 */
@@ -9609,7 +9608,6 @@ window.GuiasEditorAbrir = (function () {
         '</div>' +
       '</div>',
       'Guardar');
-    if (window.GuiaPropuesta) GuiaPropuesta.franja(nombreTipo);   /* fila 858: «Guía propuesta por Claude · fecha · Verla», también en un tipo con hitos */
 
     /* La barra de formato es un solo nodo: vive junto a la explicación del
        hito elegido (colocarBarra) y se va al recuadro donde se escribe. */
@@ -20526,7 +20524,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '12-dic-2026 · 00:17';
+App.VERSION = '12-dic-2026 · 00:29';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20679,6 +20677,7 @@ App.VERSION = '12-dic-2026 · 00:17';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '926', fecha: '2026-12-12', texto: 'Ya no sale «Guía propuesta por Claude» en la tarjeta del tipo ni en el editor de la guía: las guías se montan desde el asunto, con «Guía» encendido. En Ajustes, «Preparado por Claude» sigue para los encargos.' },
   { id: '923', fecha: '2026-12-11', texto: 'Cada tarea de la guía puede llevar una ayuda: recibir un documento, generarlo con una plantilla, añadirlo, ponerlo a la firma, registrarlo, enviarlo, llamar o copiarlo. Con «Guía» encendido, pulsa «+ Ayuda» bajo la tarea y contesta; en el asunto, la tarea enseña el botón de su ayuda y se marca sola cuando llega lo que espera. Las tareas seguidas del mismo documento salen juntas.' },
   { id: '924', fecha: '2026-12-11', texto: 'Con «Guía» encendido, cada tarea de la guía lleva debajo un botón que dice cuándo se hace: «Siempre» o «Solo si…» un dato del asunto. Al pulsarlo eliges el dato escribiendo (sin desplegables enormes): salen los datos del tipo y los de siempre («Por qué vía», «Clase del tercero», «Enseñanza del alumno»), y al escribir los demás datos de lista del centro; si no existe, «+ Crear el dato» te pide sus valores. «Por qué vía» mira la vía apuntada en «Lo pide». Con «＋» escribes una tarea debajo de otra: nace con la misma condición si las de su lado la comparten, y al final de la lista nace en «Siempre».' },
   { id: '922', fecha: '2026-12-11', texto: 'En un asunto de lista de tareas hay un interruptor «Guía», a la derecha del panel. Apagado, todo sigue como siempre. Encendido, ves la guía entera del tipo (las tareas de otros casos, en gris) y puedes escribir la guía sin salir del asunto: cambiar una frase escribiendo en ella, subirla o bajarla con ↑ y ↓, quitarla con ✕ y añadir otra al final. Lo que escribes vale para este asunto y para los que nazcan después; los demás asuntos abiertos no cambian. Un tipo sin tareas en su guía abre sus asuntos con «Guía» encendido.' },
@@ -29583,10 +29582,6 @@ App.tarjetaTipoAjustes = function (tipo, mostrarCategoria) {
     m.textContent = ' · ' + t;
     linea2.appendChild(m);
   }, function () { /* sin el rótulo, la tarjeta sale como siempre */ });
-  /* Fila 858: «Guía propuesta por Claude» (js/guia-propuesta.js), solo si hay una por decidir; pulsarla la abre. */
-  if (window.GuiaPropuesta) GuiaPropuesta.marcaDeTarjeta(tipo, function () { App.pintarTiposAjustes(); }).then(function (b) {
-    if (b) linea2.appendChild(b);
-  }, function () { /* sin la marca, la tarjeta sale como siempre */ });
   f.appendChild(linea2);
 
   f.appendChild(App.botonMenuTarjeta([
@@ -144017,7 +144012,7 @@ window.CambiosAsuntosRepaso = CambiosAsuntosRepaso;
    decidida no vuelve a salir, y una nueva del mismo tipo (fecha posterior) sale otra vez.
 
    «Ponerla» la aplica la pieza común de la fila 871 (`PaqueteDeTipo`, con `sustituirLista`), tras guardar una copia de la guía de antes.
-   La vista de solo lectura, con sus dos botones, está en js/guia-propuesta-vista.js. Aquí: leer, decidir y las dos marcas (tarjeta y editor).
+   La ventana de la propuesta y sus marcas (tarjeta y editor) se quitaron en la fila 926: lo que queda se comparte con los encargos de Claude (fila 901).
    ============================================================ */
 var GuiaPropuesta = (function () {
 
@@ -144186,55 +144181,10 @@ var GuiaPropuesta = (function () {
     catch (e) { return { ok: false, texto: 'No he podido descartarla: ' + U.mensajeDeError(e) }; }
   }
 
-  /* ---------- las dos marcas ---------- */
-
-  function fechaDe(p) {
-    var d = new Date(p.fecha);
-    return isNaN(d.getTime()) ? '' : dos(d.getDate()) + '/' + dos(d.getMonth() + 1) + '/' + d.getFullYear();
-  }
-
-  /* La tarjeta del tipo en Ajustes: «Guía propuesta por Claude» (un botón que la abre), solo si hay una por decidir. */
-  async function marcaDeTarjeta(tipo, alCambiar) {
-    var p = await pendiente(tipo.tipo);
-    if (!p) return null;
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'tarjeta-tipo-propuesta';
-    b.textContent = 'Guía propuesta por Claude';
-    b.onclick = function (e) { e.stopPropagation(); abrir(p, alCambiar); };
-    return b;
-  }
-
-  /* La franja de arriba del editor de la guía de ese tipo (el abierto ahora). */
-  async function franja(nombreTipo, alCambiar) {
-    var cuadro = document.querySelector('#capa .cuadro');
-    var p = await pendiente(nombreTipo);
-    var cuerpo = document.getElementById('cuadro-cuerpo');
-    if (!p || !cuadro || !cuerpo || document.querySelector('#capa .cuadro') !== cuadro || cuerpo.querySelector('.gp-franja')) return;
-    var f = document.createElement('div');
-    f.className = 'gp-franja';
-    f.innerHTML = '<span>Guía propuesta por Claude · ' + U.escapar(fechaDe(p)) + '</span>' +
-      '<button type="button" class="gp-franja-ver" title="Cierra este editor sin guardar lo que llevas escrito">Verla</button>';
-    cuerpo.insertBefore(f, cuerpo.firstChild);
-    f.querySelector('button').onclick = function () { abrir(p, alCambiar); };
-  }
-
-  /* Abre la propuesta; si se pone, abre el editor con la guía nueva. `alCambiar`: para repintar quien la pidió. */
-  async function abrir(p, alCambiar) {
-    var r = await GuiaPropuestaVista.abrir(p);
-    if (!r) return;
-    leidas = null;
-    if (alCambiar) alCambiar(r);
-    if (r === 'puesta' && window.GuiasDelCentro) {
-      var ok = await GuiasDelCentro.escribir(p.tipo);
-      if (ok && alCambiar) alCambiar('retocada');
-    }
-  }
-
   function olvidar() { leidas = null; }   /* las pruebas, y quien sepa que Claude acaba de dejar otra */
 
   return { olvidar: olvidar, pendiente: pendiente, pendientes: pendientes, tareasDe: tareasDe, tiposDocumentoDe: tiposDocumentoDe, aniade: aniade, guiaDeAhora: guiaDeAhora, datosQueFaltan: datosQueFaltan,
-    poner: poner, descartar: descartar, marcaDeTarjeta: marcaDeTarjeta, franja: franja, abrir: abrir, fechaDe: fechaDe, aPaquete: aPaquete, _normalizar: normalizarPropuestas };
+    poner: poner, descartar: descartar, aPaquete: aPaquete, _normalizar: normalizarPropuestas };
 })();
 window.GuiaPropuesta = GuiaPropuesta;
 
@@ -144432,7 +144382,7 @@ window.GuiaPropuestaPasos = GuiaPropuestaPasos;
 /* ============================================================
    guia-propuesta-cambios.js — «Todo lo que cambia»: la lista completa de lo que hará «Ponerla» una guía propuesta por Claude
    (fila 899, docs/899-REVISAR-LA-GUIA-PASO-A-PASO.md). Una línea por cada cosa, y nada más se hace: si no está en la lista, no se escribe.
-   La usan la ventana de la propuesta (js/guia-propuesta-vista.js) y, en la fila 901, la de los encargos (la misma pieza: `pintar`).
+   La usan, en la fila 901, la ventana de los encargos (la misma pieza: `pintar`).
 
    - `de(p, ctx, extra)`: [{ texto, papeles: [tipos de documento], campos: [datos] }]. `ctx` es el de `GuiaPropuestaPasos.contexto`
      (las plantillas del tipo como quedarían); `extra`: { antes: «2 tareas», tipo: el objeto del tipo }.
@@ -144509,288 +144459,6 @@ var GuiaPropuestaCambios = (function () {
   return { de: de, usa: usa, pintar: pintar };
 })();
 window.GuiaPropuestaCambios = GuiaPropuestaCambios;
-
-;
-/* ---- js/guia-propuesta-plantilla.js ---- */
-/* ============================================================
-   guia-propuesta-plantilla.js — «Ver el texto» y «Así le llega» de una plantilla dentro de la ventana de una guía propuesta por Claude
-   (fila 899, docs/899-REVISAR-LA-GUIA-PASO-A-PASO.md). Solo para leer: nada se puede cambiar ni se escribe en el centro.
-
-   - `verWord(d)`: el Word de la plantilla, como se ve en «Retocar» pero sin poder tocarlo. Se lee de `_GESTOR/PLANTILLAS` si el centro ya
-     lo tiene; si no (lo da de alta la propuesta), de `plantillas/` de la app.
-   - `verCorreo(c, ctx)`: el correo como lo verá quien lo reciba (asunto, saludo, texto y firma, con los datos de un asunto de muestra),
-     como «Así le llega» del editor de plantillas de correo.
-   Solo hay un cuadro a la vez: quien llama cierra el suyo antes y lo vuelve a abrir al volver (js/guia-propuesta-vista.js).
-   ============================================================ */
-var GuiaPropuestaPlantilla = (function () {
-
-  var TIPO_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
-
-  /* Los bytes del Word: primero el del centro (sin crear nada), después el de la app. */
-  async function bytesDe(fichero) {
-    try {
-      var dir = await App.E.gestor.getDirectoryHandle('PLANTILLAS');
-      return await (await (await dir.getFileHandle(fichero)).getFile()).arrayBuffer();
-    } catch (e) { /* el centro aún no lo tiene */ }
-    return App.leerFicheroDeLaApp('plantillas/' + fichero, 'binario');
-  }
-
-  async function mostrar(titulo, cuerpo, despues) {
-    var esperar = U.preguntar(titulo, cuerpo, 'Cerrar', true);
-    var cuadro = document.querySelector('#capa .cuadro');
-    if (cuadro) cuadro.classList.add('cuadro-gp-plantilla');
-    if (despues) await despues();
-    await esperar;
-    if (cuadro) cuadro.classList.remove('cuadro-gp-plantilla');
-  }
-
-  async function verWord(d) {
-    var bytes = null;
-    try { bytes = d.fichero ? await bytesDe(d.fichero) : null; } catch (e) { bytes = null; }
-    if (!bytes) { U.aviso('No encuentro el Word de «' + d.nombre + '».', 'ambar'); return; }
-    await mostrar('«' + d.nombre + '»', '<p class="nota">Es solo para leerla: no se puede cambiar aquí.</p><div class="gp-hoja" id="gp-hoja"></div>', async function () {
-      try { await WordVisor.pintarEn(document.getElementById('gp-hoja'), new Blob([bytes], { type: TIPO_DOCX })); }
-      catch (e) { document.getElementById('gp-hoja').innerHTML = '<p class="explica">No he podido enseñar este Word: ' + esc(U.mensajeDeError(e)) + '</p>'; }
-    });
-  }
-
-  function verCorreo(c, ctx) {
-    var v = ctx.muestra || {};
-    function rel(t) { return Plantillas.rellenar(String(t || ''), v).texto; }
-    var asunto = '';
-    try { asunto = AsuntoExtracto.asiSale(c.asunto || AsuntoExtracto.modeloGeneralDeAsunto(Plantillas.enMemoria()), { unaLinea: true, valores: v }); } catch (e) { asunto = ''; }
-    var cuerpo = '';
-    try { cuerpo = CorreoFormato.rellenar(CorreoFormato.htmlDe({ texto: c.texto, html: c.html }), v).html; } catch (e) { cuerpo = esc(rel(c.texto)); }
-    var firma = c.firma ? rel(c.firma) : (window.CorreoNucleo && CorreoNucleo.firmaDe ? CorreoNucleo.firmaDe() : '');
-    var nombres = function (ids) { return (ids || []).map(function (id) { return window.PlantillaPapeles ? PlantillaPapeles.nombreDe(id) : id; }).join(', '); };
-    return mostrar('Así le llega · ' + c.nombre,
-      '<p class="nota">Con los datos de un asunto de muestra. Es solo para leerlo: no se puede cambiar aquí.</p>' +
-      '<div class="pcp-llega gp-llega">' +
-        [['Para', c.para], ['Copia', c.copia], ['Copia oculta', c.oculta]].filter(function (x) { return (x[1] || []).length; })
-          .map(function (x) { return '<div class="pcp-llega-asunto"><span class="pcp-llega-rotulo">' + x[0] + '</span> ' + esc(nombres(x[1])) + '</div>'; }).join('') +
-        '<div class="pcp-llega-asunto"><span class="pcp-llega-rotulo">Asunto</span> <b>' + esc(asunto) + '</b></div>' +
-        '<div class="pcp-pre">' + esc(c.saludo ? rel(c.saludo) : '') + '</div>' +
-        '<div class="pcp-pre correo-html">' + (cuerpo || '(vacío)') + '</div>' +
-        '<div class="pcp-pre">' + esc(firma) + '</div>' +
-      '</div>');
-  }
-
-  return { verWord: verWord, verCorreo: verCorreo, bytesDe: bytesDe };
-})();
-window.GuiaPropuestaPlantilla = GuiaPropuestaPlantilla;
-
-;
-/* ---- js/guia-propuesta-vista.js ---- */
-/* ============================================================
-   guia-propuesta-vista.js — la guía propuesta por Claude, vista como una guía (fila 858, docs/858-GUIA-PROPUESTA-POR-CLAUDE.md)
-   Es el editor de la guía de un tipo «sin hitos» (js/guia-sin-hitos.js) en solo lectura: la lista de tareas a la izquierda, con sus
-   rótulos, y la tarea elegida en grande a la derecha (frase, papel con su recorrido, «Cuándo se hace», «Cómo se hace», «Después se
-   espera a»). «Ver la guía para» funciona igual (con los datos y valores que trae la propuesta). Debajo de la lista, lo que la
-   propuesta añade (datos, tipos de documento, recorridos) y lo que sustituye. Abajo, «Ponerla» y «Descartarla», cada uno con su
-   confirmación dentro de la misma ventana (solo hay un cuadro a la vez). No se puede cambiar nada.
-   Fila 899: cada tarea con papel enseña sus pasos (js/guia-propuesta-pasos.js: generar, firma, registro, envío, con sus plantillas y su
-   marca) y debajo de la lista sale «Todo lo que cambia» (js/guia-propuesta-cambios.js). «Ver el texto» y «Así le llega» abren la plantilla
-   (js/guia-propuesta-plantilla.js) y, al cerrarla, vuelve esta ventana, en la misma tarea.
-
-   `GuiaPropuestaVista.abrir(propuesta)` devuelve 'puesta', 'descartada' o null (se cerró sin decidir).
-   Los estilos son los de css/guia-sin-hitos.css.
-   ============================================================ */
-var GuiaPropuestaVista = (function () {
-
-  var P = GuiaPropuesta;
-
-  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
-  function $(id) { return document.getElementById(id); }
-  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
-
-  /* Los valores que se pueden elegir para un dato en «Ver la guía para»: los del tipo y los que trae la propuesta. */
-  function valoresDe(p, campo) {
-    var c = (window.GuiasCuando ? GuiasCuando.campos() : []).filter(function (x) { return n(x.nombre) === n(campo); })[0];
-    var valores = c ? c.valores.slice() : [];
-    (p.campos || []).forEach(function (x) {
-      if (x && n(x.nombre) === n(campo)) (x.valores || []).forEach(function (v) { if (!valores.some(function (y) { return n(y) === n(v); })) valores.push(v); });
-    });
-    (p.valores || []).forEach(function (x) {
-      if (x && n(x.campo) === n(campo)) (x.anadir || []).forEach(function (v) { if (!valores.some(function (y) { return n(y) === n(v); })) valores.push(v); });
-    });
-    return valores;
-  }
-
-  function barraHTML(p, tareas, elegidos) {
-    var usados = GuiaSinHitosMapa.datosUsados(tareas);
-    Object.keys(elegidos).forEach(function (k) { if (!usados.some(function (u) { return n(u) === n(k); })) delete elegidos[k]; });
-    if (!usados.length) return '';
-    return '<span class="etiqueta">Ver la guía para:</span>' + usados.map(function (campo) {
-      var k = Object.keys(elegidos).filter(function (x) { return n(x) === n(campo); })[0];
-      var actual = k === undefined ? '' : elegidos[k];
-      return '<label>' + esc(campo) + ' <select class="gsh-ver-dato" data-campo="' + esc(campo) + '"><option value="">Todos los casos</option>' +
-        valoresDe(p, campo).map(function (v) { return '<option value="' + esc(v) + '"' + (v === actual ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') +
-        '</select></label>';
-    }).join('');
-  }
-
-  /* Abre la ventana; con «Ver el texto» o «Así le llega» se cierra, se abre la plantilla y vuelve, en la misma tarea y con los mismos casos. */
-  async function abrir(p) {
-    var ctx = await GuiaPropuestaPasos.contexto(p), estado = { elegida: 0, elegidos: {}, linea: null };
-    for (;;) {
-      var r = await abrirUna(p, ctx, estado);
-      if (r && r.ver) {
-        if (r.ver.tipo === 'word') await GuiaPropuestaPlantilla.verWord(r.ver.pl); else await GuiaPropuestaPlantilla.verCorreo(r.ver.pl, ctx);
-        continue;
-      }
-      return r;
-    }
-  }
-
-  function abrirUna(p, ctx, estado) {
-    var tareas = P.tareasDe(p), faltan = P.datosQueFaltan(p), faltasPasos = GuiaPropuestaPasos.faltasDe(p, ctx), elegida = estado.elegida, elegidos = estado.elegidos, decision = null;
-    var cuadro = document.querySelector('#capa .cuadro');
-    var antes = P.guiaDeAhora(p.tipo), tipo = ((App.E && App.E.tipos) || []).filter(function (t) { return t.tipo === p.tipo; })[0];
-    var cambios = GuiaPropuestaCambios.de(p, ctx, { antes: antes, tipo: tipo });
-    var fecha = P.fechaDe(p);
-
-    var esperar = U.preguntar('Guía propuesta por Claude para ' + p.tipo,
-      '<div class="gsh-cab"><h3 class="gsh-cab-titulo">Guía propuesta por Claude para ' + esc(p.tipo) + '</h3>' +
-        '<p class="nota gsh-cab-nota">' + (fecha ? 'Propuesta del ' + esc(fecha) + '. ' : '') + 'Es solo para leerla: no se puede cambiar aquí. Si la pones, la retocas en el editor; los asuntos que ya están abiertos no cambian.</p>' +
-        (window.Demo && Demo.guiaPropuesta && Demo.guiaPropuesta.inventada && Demo.guiaPropuesta.inventada(p.tipo) ? '<p class="nota gp-demo-aviso">En la demostración: plantillas y datos inventados para poder verla.</p>' : '') +
-        '<div class="gsh-cab-herr"><button type="button" class="boton" id="gp-cerrar">Cerrar</button></div></div>' +
-      '<div class="gsh-dos"><div class="gsh-izq"><div class="gsh-ver" id="gp-ver"></div><div id="gp-lista" class="gsh-lista"></div>' +
-        '<div class="gp-cambios"><h4 class="gp-cambios-titulo">Todo lo que cambia</h4><ul class="gp-extras" id="gp-extras"></ul></div></div>' +
-      '<div class="gsh-der" id="gp-der"></div></div>' +
-      '<div class="gp-pie" id="gp-pie"></div>',
-      'Cerrar', true);
-    if (cuadro) cuadro.classList.add('cuadro-gsh');
-
-    function numeroDe(i) { var c = 0; for (var k = 0; k <= i; k++) if (!tareas[k].rotulo) c++; return c; }
-
-    /* Los datos de los «Solo si» que no existen: la tarea sale marcada y no se deja poner la propuesta. */
-    function condicionesDe(g) {
-      var s = window.SoloSi && !g.rotulo ? SoloSi.normalizar(g.soloSi) : null;
-      return s ? [{ campo: s.campo }].concat(s.ademas || []) : [];
-    }
-    function faltaDe(g) { return condicionesDe(g).filter(function (c) { return faltan.some(function (f) { return n(f) === n(c.campo); }); }).map(function (c) { return c.campo; }); }
-
-    function marcasHTML(g) {
-      if (g.rotulo) return '';
-      var m = [], s = window.SoloSi ? SoloSi.normalizar(g.soloSi) : null;
-      if (g.papel) m.push('<span class="gsh-marca gsh-marca-papel">📄 ' + esc(g.papel) + '</span>');
-      if (s) m.push('<span class="gsh-marca gsh-marca-solo-si">' + esc(SoloSi.etiqueta(s)) + '</span>');
-      if (g.esperaA) m.push('<span class="gsh-marca gsh-marca-espera">Después se espera a ' + esc(g.esperaA) + '</span>');
-      if (String(g.comoSeHace || '').trim()) m.push('<span class="gsh-marca">Cómo se hace</span>');
-      faltaDe(g).forEach(function (c) { m.push('<span class="gsh-marca gsh-marca-aviso">Falta el dato ' + esc(c) + '</span>'); });
-      if (GuiaPropuestaPasos.pasosDe(p, g, ctx).some(function (x) { return x.falta; })) m.push('<span class="gsh-marca gsh-marca-aviso">Falta una plantilla</span>');
-      return m.length ? '<div class="gsh-marcas">' + m.join('') + '</div>' : '';
-    }
-
-    function pintarVer() {
-      var caja = $('gp-ver');
-      if (!caja) return;
-      var html = barraHTML(p, tareas, elegidos);
-      caja.classList.toggle('oculto', !html);
-      caja.innerHTML = html;
-      Array.prototype.forEach.call(caja.querySelectorAll('select'), function (s) {
-        s.onchange = function () { if (s.value) elegidos[s.dataset.campo] = s.value; else delete elegidos[s.dataset.campo]; pintarLista(); };
-      });
-    }
-
-    function pintarLista() {
-      pintarVer();
-      var caja = $('gp-lista');
-      caja.innerHTML = '';
-      var c = 0;
-      tareas.forEach(function (g, i) {
-        if (!g.rotulo) c++;
-        var quitada = !g.rotulo && !GuiaSinHitosMapa.sale(g, elegidos);
-        var f = document.createElement('div');
-        f.className = 'gsh-fila' + (g.rotulo ? ' gsh-rotulo' : '') + (i === elegida ? ' elegida' : '') + (quitada ? ' no-sale' : '') + (GuiaPropuestaCambios.usa(estado.linea, g) ? ' gp-usa' : '');
-        f.dataset.pos = i;
-        if (quitada) f.title = 'En este caso, esta tarea no sale en el asunto';
-        f.innerHTML = '<span class="gsh-num">' + (g.rotulo ? '' : c) + '</span><div class="gsh-cuerpo"><div class="gp-texto">' + esc(g.texto) + '</div>' + marcasHTML(g) + '</div>';
-        f.addEventListener('click', function () { elegida = estado.elegida = i; pintarLista(); pintarDetalle(); });
-        caja.appendChild(f);
-      });
-    }
-
-    function pintarDetalle() {
-      var caja = $('gp-der'), g = tareas[elegida];
-      if (!g) { caja.innerHTML = '<p class="vacio">Esta propuesta no trae tareas.</p>'; return; }
-      var s = window.SoloSi ? SoloSi.normalizar(g.soloSi) : null;
-      var rot = !!g.rotulo;
-      caja.innerHTML = '<h4 class="gsh-der-titulo">' + (rot ? 'Rótulo' : 'Tarea ' + numeroDe(elegida)) + '</h4>' +
-        '<div class="gsh-grupo"><div class="etiqueta">' + (rot ? 'Rótulo' : 'Frase') + '</div><div class="gp-valor">' + esc(g.texto) + '</div></div>' +
-        (rot ? '' : '<div class="gsh-dos-grupos"><div class="gsh-grupo"><div class="etiqueta">Papel</div>' +
-          '<div class="gp-valor">' + (g.papel ? esc(g.papel) : '<span class="suave">Ninguno</span>') + '</div></div>' +
-          '<div class="gsh-grupo"><div class="etiqueta">Cuándo se hace</div><div class="gp-valor">' + (s ? esc(SoloSi.etiqueta(s)) : 'Siempre') + '</div>' +
-          '<div class="etiqueta gp-sep">Después se espera a</div><div class="gp-valor">' + (g.esperaA ? esc(g.esperaA) : '<span class="suave">A nadie</span>') + '</div></div></div>' +
-          '<div class="gsh-grupo"><div class="etiqueta">Cómo se hace</div><div class="gp-valor gp-como">' + (String(g.comoSeHace || '').trim() ? esc(g.comoSeHace) : '<span class="suave">Sin explicación</span>') + '</div></div>' +
-          faltaDe(g).map(function (c) { return '<p class="gp-falta">Falta el dato «' + esc(c) + '»: no existe en este tipo ni viene en la propuesta.</p>'; }).join('') +
-          pasosHTML(g));
-      engancharPlantillas(caja);
-    }
-
-    /* Los pasos del papel de la tarea, uno debajo de otro, con las plantillas que usan (fila 899). */
-    var registro = [];
-    function pasosHTML(g) {
-      registro = [];
-      var pasos = GuiaPropuestaPasos.pasosDe(p, g, ctx);
-      if (!pasos.length) return '';
-      return '<div class="gsh-grupo gp-pasos"><div class="etiqueta">Lo que hará la app con este papel, paso a paso</div>' + GuiaPropuestaPasos.html(pasos, registro, ctx) + '</div>';
-    }
-    function engancharPlantillas(caja) {
-      Array.prototype.forEach.call(caja.querySelectorAll('.gp-ver-texto'), function (b) {
-        b.onclick = function () { decision = { ver: registro[Number(b.dataset.item)] }; $('cuadro-aceptar').click(); };
-      });
-    }
-
-    /* El pie: los dos botones, o la confirmación de uno de ellos (dentro de esta misma ventana). */
-    function cerrarCon(valor) { decision = valor; $('cuadro-aceptar').click(); }
-    function pintarPie(confirmar, error) {
-      var pie = $('gp-pie');
-      if (!pie) return;
-      if (!confirmar) {
-        pie.innerHTML = (error ? '<p class="gp-error">' + esc(error) + '</p>' : '') +
-          '<div class="gp-botones"><button type="button" class="boton boton-principal" id="gp-poner">Ponerla</button>' +
-          '<button type="button" class="boton" id="gp-descartar">Descartarla</button></div>';
-        $('gp-poner').onclick = function () {
-          if (faltan.length || faltasPasos.length) { U.aviso('Esta propuesta tiene un fallo: díselo a Claude.', 'malo'); return; }
-          pintarPie('poner');
-        };
-        $('gp-descartar').onclick = function () { pintarPie('descartar'); };
-        return;
-      }
-      var poner = confirmar === 'poner';
-      pie.innerHTML = '<p class="gp-pregunta">' + (poner
-        ? '¿Poner esta guía como la guía de ' + esc(p.tipo) + '? ' + (antes ? 'Sustituye a la que tiene ahora (' + antes + '), de la que se guarda una copia. ' : '') + 'Los asuntos abiertos no cambian.'
-        : '¿Descartar esta propuesta? La guía de ' + esc(p.tipo) + ' no cambia y la propuesta deja de salir.') + '</p>' +
-        '<div class="gp-botones"><button type="button" class="boton boton-principal" id="gp-si">' + (poner ? 'Sí, ponerla' : 'Sí, descartarla') + '</button>' +
-        '<button type="button" class="boton" id="gp-no">No</button></div>';
-      $('gp-no').onclick = function () { pintarPie(null); };
-      $('gp-si').onclick = async function () {
-        $('gp-si').disabled = true; $('gp-no').disabled = true;
-        var r = poner ? await P.poner(p) : await P.descartar(p);
-        if (!r.ok) { pintarPie(null, r.texto); return; }
-        if (poner) U.aviso('Guía de ' + p.tipo + ' puesta. Ya puedes retocarla.', 'bueno'); else U.aviso('Propuesta descartada.', 'bueno');
-        cerrarCon(poner ? 'puesta' : 'descartada');
-      };
-    }
-
-    $('gp-cerrar').onclick = function () { $('cuadro-cancelar').click(); };
-    GuiaPropuestaCambios.pintar(cambios, $('gp-extras'), function (l) { estado.linea = l; pintarLista(); });
-    pintarLista();
-    pintarDetalle();
-    pintarPie(null);
-
-    return esperar.then(function () {
-      if (cuadro) cuadro.classList.remove('cuadro-gsh');
-      return decision;
-    });
-  }
-
-  return { abrir: abrir };
-})();
-window.GuiaPropuestaVista = GuiaPropuestaVista;
 
 ;
 /* ---- js/encargos-claude.js ---- */
@@ -145087,12 +144755,9 @@ var EncargosDeClaudeVista = (function () {
   async function pintarAjustes() {
     var caja = $('preparado-por-claude');
     if (!caja) return;
-    var guias = [], encargos = [];
-    try {
-      if (window.GuiaPropuesta) guias = await GuiaPropuesta.pendientes();
-      encargos = await E.pendientes();
-    } catch (x) { guias = []; encargos = []; }   /* sin esto, Ajustes sale como siempre */
-    if (!guias.length && !encargos.length) { caja.classList.add('oculto'); caja.innerHTML = ''; return; }
+    var encargos = [];
+    try { encargos = await E.pendientes(); } catch (x) { encargos = []; }   /* sin esto, Ajustes sale como siempre */
+    if (!encargos.length) { caja.classList.add('oculto'); caja.innerHTML = ''; return; }
     caja.classList.remove('oculto');
     caja.innerHTML = '<h4 class="preparado-titulo">Preparado por Claude</h4>' +
       '<p class="explica">Cambios que Claude ha dejado preparados. Ábrelos, mira todo lo que cambia y decide: no se hace nada sin que lo pulses.</p>' +
@@ -145109,9 +144774,6 @@ var EncargosDeClaudeVista = (function () {
       ul.appendChild(li);
     }
     function repintar() { if (App.pintarTiposAjustes) App.pintarTiposAjustes(); pintarAjustes(); }
-    guias.forEach(function (p) {
-      linea('Guía propuesta para ' + p.tipo, 'Verla', function () { GuiaPropuesta.abrir(p, repintar); });
-    });
     encargos.forEach(function (e) {
       linea(e.titulo, 'Verlo', async function () {
         var r = await abrir(e);
