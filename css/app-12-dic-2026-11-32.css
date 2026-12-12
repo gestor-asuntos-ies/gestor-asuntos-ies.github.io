@@ -7481,6 +7481,9 @@ button.marca-hito:hover { border-color: var(--azul); }
 .ay-bloque-rotulo:first-child { margin-top: 0; }
 .ay-hecha-linea { margin-left: 28px; }
 
+/* Fila 943: las ventanas de «Precios de lo que se cobra» quedan por debajo del cuadro de preguntar (.capa, 50), para que «Borrar el concepto» se vea. */
+.capa.precios-capa { z-index: 49; }
+
 /* ---- css/guia-sin-hitos.css ---- */
 /* ============================================================
    El editor de la guía de un tipo «sin hitos», a toda la pantalla

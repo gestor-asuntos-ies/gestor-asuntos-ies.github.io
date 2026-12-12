@@ -602,6 +602,7 @@ var AyudasNucleo = AyudasNucleo || {};
     'plantillas-abrir': 'Abre la lista de plantillas de Word y de correo.',
     'fases-anadir': 'Crea una fase nueva para agrupar hitos. Las fases nuevas solo se crean aquí.',
     'sitios-abrir': 'Abre el mapa de sitios donde se hacen las tareas, para cambiarles el nombre, borrarlos o crear nuevos.',
+    'precios-abrir': 'Abre la lista de precios de lo que se cobra, con la historia de cada precio.',
     'btn-vaciar-registro': 'Borra del todo la lista de lo que se ha borrado. No se puede deshacer.',
     'copias-enlace-restaurar': 'Va al apartado donde se elige una copia de seguridad para recuperarla.',
     'btn-anadir-grupo': 'Crea una lista de personas para usarla como destinatarios en copia oculta.',
@@ -11436,7 +11437,7 @@ var GuiasGuion = (function () {
   function limpiarAyuda(ay) {
     if (!ay || !window.AyudasTarea || !AyudasTarea.de(String(ay.tipo || ''))) return null;
     var r = { tipo: String(ay.tipo) };
-    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera', 'aquienEntrega'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera', 'aquienEntrega', 'concepto'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
     /* Fila 942: «Dónde queda el papel» es un sitio (o zona) de «Sitios», { sitio, zona }, o «Se elige en cada asunto». */
     if (ay.donde && typeof ay.donde === 'object') { var d = window.Sitios ? Sitios.normalizarDonde(ay.donde) : null; if (d) r.donde = d; }
     else if (String(ay.donde || '').trim() === AyudasTarea.CADA) r.donde = AyudasTarea.CADA;
@@ -20527,7 +20528,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '12-dic-2026 · 11:00';
+App.VERSION = '12-dic-2026 · 11:32';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20680,6 +20681,7 @@ App.VERSION = '12-dic-2026 · 11:00';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '943', texto: 'Nueva acción «Cobrar»: propone el precio de lo que se cobra (fotocopias, seguro escolar…) y apunta el cobro. Los precios se escriben en Ajustes, «Precios de lo que se cobra».' },
   { id: '942', fecha: '2026-12-12', texto: 'Lo que antes se llamaba «ayuda» de una tarea de la guía ahora se llama «acción»: «+ Acción», «¿Qué acción lleva esta tarea?» y «Quitar la acción». La lista va en dos bloques, «Con un documento» y «Sin documento». Nuevas acciones sin documento: Grabar o cambiar datos, Entregar, Recoger, Publicar, Pagar y Archivar. En el asunto, cada una tiene su botón («Grabado», «Entregado», «Recogido», «Publicado», «Pagado», «Archivado»): abre una ventana con datos opcionales y deja la tarea hecha con lo apuntado en verde debajo.' },
   { id: '926', fecha: '2026-12-12', texto: 'Ya no sale «Guía propuesta por Claude» en la tarjeta del tipo ni en el editor de la guía: las guías se montan desde el asunto, con «Guía» encendido. En Ajustes, «Preparado por Claude» sigue para los encargos.' },
   { id: '923', fecha: '2026-12-11', texto: 'Cada tarea de la guía puede llevar una ayuda: recibir un documento, generarlo con una plantilla, añadirlo, ponerlo a la firma, registrarlo, enviarlo, llamar o copiarlo. Con «Guía» encendido, pulsa «+ Ayuda» bajo la tarea y contesta; en el asunto, la tarea enseña el botón de su ayuda y se marca sola cuando llega lo que espera. Las tareas seguidas del mismo documento salen juntas.' },
@@ -119587,6 +119589,498 @@ var SitiosVentana = (function () {
 window.SitiosVentana = SitiosVentana;
 
 ;
+/* ---- js/precios.js ---- */
+/* ============================================================
+   precios.js — la lista de precios de lo que se cobra (fila 943, docs/943-COBRAR-CON-LISTA-DE-PRECIOS.md).
+   Parte pura, sin pantalla ni disco: el guardado es js/precios-guardado.js y la ventana de Ajustes js/precios-ventana.js.
+
+   `_GESTOR/precios.json`: { version: 1, conceptos: [{ id, nombre, activo, precios: [{ id, desde (AAAA-MM-DD), precio (número), usado? }] }], borrados: [ids] }.
+   Un precio nunca se borra al subirlo: se añade otra línea con su fecha «desde». El precio de una fecha es el de la línea con la fecha
+   «desde» más reciente que no pase de ella. Una línea que ya usó un cobro (`usado`) no se cambia ni se borra; un concepto con alguna línea
+   usada no se borra (se deja de cobrar con «Ya no se cobra», y conserva su historia). Nada del centro en el código: los conceptos los escribe el centro.
+   ============================================================ */
+var Precios = (function () {
+
+  function copia(x) { return JSON.parse(JSON.stringify(x)); }
+  function norm(t) { return (window.U && U.normalizar) ? U.normalizar(String(t || '')) : String(t || '').toLowerCase().trim(); }
+  function nuevoId(p) { return (window.U && U.nuevoId) ? U.nuevoId(p) : p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function hoy() { return (window.U && U.hoyIso && U.hoyIso()) || ''; }
+  function dia(t) { return /^\d{4}-\d{2}-\d{2}/.test(String(t || '')) ? String(t).slice(0, 10) : ''; }
+  function numero(n) { var v = typeof n === 'number' ? n : parseFloat(String(n == null ? '' : n).replace(',', '.')); return isNaN(v) || !isFinite(v) || v < 0 ? null : Math.round(v * 100) / 100; }
+
+  function partida() { return { version: 1, conceptos: [], borrados: [] }; }
+
+  function normalizar(leido) {
+    if (!leido || !Array.isArray(leido.conceptos)) return partida();
+    var borrados = (Array.isArray(leido.borrados) ? leido.borrados : []).filter(function (x) { return typeof x === 'string'; });
+    var vistos = {};
+    function id(i, p) { var v = i || nuevoId(p); while (vistos[v]) v = nuevoId(p); vistos[v] = true; return v; }
+    var conceptos = [];
+    leido.conceptos.forEach(function (c) {
+      var nombre = String((c && c.nombre) || '').trim();
+      if (!nombre || (c.id && borrados.indexOf(c.id) !== -1)) return;
+      var precios = [];
+      ((c && c.precios) || []).forEach(function (p) {
+        var v = numero(p && p.precio), d = dia(p && p.desde);
+        if (v == null || !d) return;
+        var x = { id: id(p.id, 'pr'), desde: d, precio: v };
+        if (p.usado) x.usado = true;
+        precios.push(x);
+      });
+      precios.sort(function (a, b) { return a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : 0; });
+      conceptos.push({ id: id(c.id, 'cn'), nombre: nombre, activo: c.activo !== false, precios: precios });
+    });
+    return { version: 1, conceptos: conceptos, borrados: borrados };
+  }
+
+  var cache = null;
+  function datos() { return cache || partida(); }
+  function poner(d) { cache = normalizar(d); return cache; }
+
+  function concepto(d, id) { return (d.conceptos || []).filter(function (c) { return c.id === id; })[0] || null; }
+  function activos(d) { return (d.conceptos || []).filter(function (c) { return c.activo; }); }
+  /* Un concepto por lo que se escribe (sin mayúsculas ni tildes); null si no es ninguno de los activos. */
+  function dePalabras(d, texto) { var t = norm(texto); return t ? activos(d).filter(function (c) { return norm(c.nombre) === t; })[0] || null : null; }
+  /* Los conceptos (también los que ya no se cobran) con nombre parecido a `nombre`; `salvo`: el id que no cuenta (al renombrar). */
+  function parecidos(d, nombre, salvo) {
+    var lista = (d.conceptos || []).filter(function (c) { return c.id !== salvo; });
+    return window.ListaNuevo ? ListaNuevo.buscarParecidos(nombre, lista) : lista.filter(function (c) { return norm(c.nombre) === norm(nombre); });
+  }
+
+  /* La línea de precio que vale en `fecha` (la de «desde» más reciente que no pasa de ella); null si no hay. */
+  function vigente(c, fecha) {
+    var f = dia(fecha) || hoy(), v = null;
+    ((c && c.precios) || []).forEach(function (p) { if (p.desde <= f && (!v || p.desde >= v.desde)) v = p; });
+    return v;
+  }
+  function usadaLinea(p) { return !!(p && p.usado); }
+  function conUsos(c) { return !!(c && c.precios.some(usadaLinea)); }
+
+  /* ---------- cambios: cada uno devuelve el mapa nuevo (copia) o { error } ---------- */
+
+  function cambiar(d, hacer) { var n = copia(d); var r = hacer(n); return r && r.error ? r : normalizar(n); }
+
+  function anadirConcepto(d, nombre, precio, desde) {
+    nombre = String(nombre || '').trim();
+    if (!nombre) return { error: 'Escribe el nombre del concepto.' };
+    var p = numero(precio);
+    if (String(precio == null ? '' : precio).trim() && p == null) return { error: 'El precio no es un número: escríbelo como 1,12.' };
+    var id = nuevoId('cn');
+    var n = cambiar(d, function (m) { m.conceptos.push({ id: id, nombre: nombre, activo: true, precios: p == null ? [] : [{ id: nuevoId('pr'), desde: dia(desde) || hoy(), precio: p }] }); });
+    if (n.error) return n;
+    n._nuevo = id;
+    return n;
+  }
+
+  function anadirPrecio(d, idC, precio, desde) {
+    var p = numero(precio);
+    if (p == null) return { error: 'Escribe el precio como 1,12.' };
+    var f = dia(desde) || hoy();
+    return cambiar(d, function (m) {
+      var c = concepto(m, idC);
+      if (!c) return { error: 'Ese concepto ya no está.' };
+      /* Una fecha que ya tiene precio lo cambia solo si ningún cobro lo usó. */
+      var igual = c.precios.filter(function (x) { return x.desde === f; })[0];
+      if (igual && usadaLinea(igual)) return { error: 'Ya se ha cobrado con el precio de esa fecha; elige otra fecha.' };
+      if (igual) igual.precio = p; else c.precios.push({ id: nuevoId('pr'), desde: f, precio: p });
+    });
+  }
+
+  var AVISO_USADO = 'Ya se ha cobrado con este precio; añade un precio nuevo con su fecha.';
+  function cambiarPrecio(d, idC, idP, precio, desde) {
+    var p = numero(precio), f = dia(desde);
+    if (p == null || !f) return { error: 'Escribe el precio como 1,12 y la fecha desde la que vale.' };
+    return cambiar(d, function (m) {
+      var c = concepto(m, idC), x = c && c.precios.filter(function (q) { return q.id === idP; })[0];
+      if (!x) return { error: 'Esa línea ya no está.' };
+      if (usadaLinea(x)) return { error: AVISO_USADO };
+      if (c.precios.some(function (q) { return q.id !== idP && q.desde === f; })) return { error: 'Ya hay un precio con esa fecha.' };
+      x.precio = p; x.desde = f;
+    });
+  }
+
+  function borrarPrecio(d, idC, idP) {
+    return cambiar(d, function (m) {
+      var c = concepto(m, idC), x = c && c.precios.filter(function (q) { return q.id === idP; })[0];
+      if (!x) return { error: 'Esa línea ya no está.' };
+      if (usadaLinea(x)) return { error: AVISO_USADO };
+      c.precios = c.precios.filter(function (q) { return q.id !== idP; });
+    });
+  }
+
+  function renombrar(d, idC, nombre) {
+    nombre = String(nombre || '').trim();
+    if (!nombre) return { error: 'Escribe el nombre del concepto.' };
+    return cambiar(d, function (m) { var c = concepto(m, idC); if (!c) return { error: 'Ese concepto ya no está.' }; c.nombre = nombre; });
+  }
+
+  function activar(d, idC, si) {
+    return cambiar(d, function (m) { var c = concepto(m, idC); if (!c) return { error: 'Ese concepto ya no está.' }; c.activo = !!si; });
+  }
+
+  function borrarConcepto(d, idC) {
+    return cambiar(d, function (m) {
+      var c = concepto(m, idC);
+      if (!c) return { error: 'Ese concepto ya no está.' };
+      if (conUsos(c)) return { error: 'Ya se ha cobrado con este concepto: no se puede borrar. Usa «Ya no se cobra».' };
+      m.conceptos = m.conceptos.filter(function (x) { return x.id !== idC; });
+      m.borrados = (m.borrados || []).concat([idC]);
+    });
+  }
+
+  /* El cobro usó esta línea: ya no se cambia ni se borra. */
+  function marcarUsado(d, idC, idP) {
+    return cambiar(d, function (m) { var c = concepto(m, idC), x = c && c.precios.filter(function (q) { return q.id === idP; })[0]; if (x) x.usado = true; });
+  }
+
+  return { partida: partida, normalizar: normalizar, datos: datos, poner: poner, concepto: concepto, activos: activos, dePalabras: dePalabras, parecidos: parecidos,
+           vigente: vigente, conUsos: conUsos, usadaLinea: usadaLinea, numero: numero, anadirConcepto: anadirConcepto, anadirPrecio: anadirPrecio, cambiarPrecio: cambiarPrecio,
+           borrarPrecio: borrarPrecio, renombrar: renombrar, activar: activar, borrarConcepto: borrarConcepto, marcarUsado: marcarUsado, AVISO_USADO: AVISO_USADO };
+})();
+window.Precios = Precios;
+
+;
+/* ---- js/precios-guardado.js ---- */
+/* ============================================================
+   precios-guardado.js — leer y guardar la lista de precios en `_GESTOR/precios.json` (fila 943,
+   docs/943-COBRAR-CON-LISTA-DE-PRECIOS.md). La parte pura está en js/precios.js. Como js/sitios-guardado.js: `cargar()` lee el fichero y lo
+   deja en memoria (`Precios.datos()`); `cambiar(fn)` relee, deja que `fn` devuelva la lista nueva (o { error }) y la guarda
+   (ColaGuardado + Copias). Una versión anterior de la aplicación no toca este fichero.
+   ============================================================ */
+var PreciosGuardado = (function () {
+
+  var FICHERO = 'precios.json';
+
+  function gestor() { return window.Gestor && window.Gestor.carpetaGestor(); }
+
+  async function leer() {
+    var g = gestor();
+    var leido = g ? await Carpetas.leerJson(g, FICHERO) : null;
+    return Precios.poner(leido);
+  }
+
+  var cargando = null;
+  function cargar(otraVez) {
+    if (!cargando || otraVez) cargando = leer().catch(function () { return Precios.datos(); });
+    return cargando;
+  }
+
+  /* `hacer(datos)` devuelve la lista nueva o { error }. Devuelve { datos } o { error } (sin guardar nada si hay error). */
+  function cambiar(hacer) {
+    return ColaGuardado.poner(FICHERO, async function () {
+      var g = gestor();
+      if (!g) throw new Error('No hay carpeta de ajustes señalada.');
+      var leido = await Carpetas.leerJson(g, FICHERO);
+      var actual = Precios.normalizar(leido);
+      var nuevo = hacer(actual);
+      if (!nuevo) return { datos: actual };
+      if (nuevo.error) return { error: nuevo.error, datos: actual };
+      var n = Precios.normalizar(nuevo);
+      if (nuevo._nuevo) n._nuevo = nuevo._nuevo;
+      await Copias.guardar(g, FICHERO, Precios.normalizar(nuevo));
+      Precios.poner(nuevo);
+      return { datos: n, nuevo: nuevo._nuevo || '' };
+    });
+  }
+
+  /* El cobro usó una línea de precio: se apunta (no falla el cobro si no se puede). */
+  async function marcarUsado(idConcepto, idPrecio) {
+    if (!idConcepto || !idPrecio) return;
+    try { await cambiar(function (d) { return Precios.marcarUsado(d, idConcepto, idPrecio); }); }
+    catch (e) { if (window.U && U.accesorio) U.accesorio('No he podido apuntar que el precio ya se ha usado', e); }
+  }
+
+  return { cargar: cargar, cambiar: cambiar, marcarUsado: marcarUsado, FICHERO: FICHERO };
+})();
+window.PreciosGuardado = PreciosGuardado;
+
+;
+/* ---- js/precios-ventana.js ---- */
+/* ============================================================
+   precios-ventana.js — la ventana «Precios de lo que se cobra» (fila 943, docs/943-COBRAR-CON-LISTA-DE-PRECIOS.md).
+
+   A la izquierda, los conceptos con su precio de hoy y «+ Nuevo concepto» (nombre, precio y fecha desde la que vale; avisa si ya hay uno de
+   nombre parecido). A la derecha, el concepto elegido: su nombre (se puede cambiar), su historia de precios (una línea por precio; «Nuevo precio»
+   añade una sin borrar la anterior; una línea se cambia o se borra solo mientras ningún cobro la haya usado), «Ya no se cobra» / «Volver a cobrar»
+   y «Borrar el concepto» (solo si ningún cobro lo ha usado). Se abre desde Ajustes › El centro › «Precios de lo que se cobra»
+   (`#precios-abrir`) y, para crear un concepto al vuelo (la pregunta «¿Qué se cobra?» de la guía), con `PreciosVentana.nuevoConcepto`.
+   Lo guardado, en js/precios-guardado.js.
+   ============================================================ */
+var PreciosVentana = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  /* 1,12 → «1,12 €». */
+  function euros(n) { return Number(n).toFixed(2).replace('.', ',') + ' €'; }
+  /* «2026-09-01» → «01-09-2026». */
+  function fecha(iso) { var p = String(iso || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : ''; }
+  function hoy() { return (window.U && U.hoyIso && U.hoyIso()) || ''; }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+
+  /* Guarda el cambio que devuelve `hacer(datos)`; si hay un error, lo dice. Devuelve { datos, nuevo } o null. */
+  async function guardar(hacer) {
+    try {
+      var r = await PreciosGuardado.cambiar(hacer);
+      if (r && r.error) { U.aviso(r.error, 'ambar'); return null; }
+      return r;
+    } catch (err) { U.fallo('No he podido guardar los precios', err); return null; }
+  }
+
+  /* ---------- crear un concepto (desde la ventana y desde la guía) ---------- */
+
+  /* Pide nombre, precio y fecha; avisa de los parecidos. `o.nombre`: el nombre ya escrito. Devuelve el concepto creado o null. */
+  function nuevoConcepto(o) {
+    o = o || {};
+    return new Promise(function (resolver) {
+      var capa = document.createElement('div');
+      capa.className = 'capa capa-campos precios-capa precios-capa-nuevo';
+      capa.innerHTML = '<div class="cuadro" role="dialog" aria-modal="true" aria-label="Nuevo concepto" style="max-width:460px;width:100%"><h3>Nuevo concepto</h3>' +
+        '<label class="th-rotulo" for="pn-nombre">Qué se cobra</label><input type="text" class="campo" id="pn-nombre" autocomplete="off" value="' + esc(o.nombre || '') + '">' +
+        '<div id="pn-aviso"></div>' +
+        '<label class="th-rotulo" for="pn-precio">Precio por unidad, en euros</label><input type="text" class="campo" id="pn-precio" inputmode="decimal" placeholder="1,12" autocomplete="off">' +
+        '<label class="th-rotulo" for="pn-desde">Vale desde</label><input type="date" class="campo" id="pn-desde" value="' + esc(hoy()) + '">' +
+        '<div class="cuadro-botones"><button type="button" class="boton" id="pn-no">Cancelar</button><button type="button" class="boton boton-principal" id="pn-ok">Crear el concepto</button></div></div>';
+      document.body.appendChild(capa);
+      var previo = document.activeElement;
+      function $(id) { return capa.querySelector('#' + id); }
+      var cerrado = false;
+      function cerrar(v) {
+        if (cerrado) return; cerrado = true;
+        document.removeEventListener('keydown', tecla, true);
+        if (capa.parentNode) capa.parentNode.removeChild(capa);
+        try { if (previo && previo.focus && document.contains(previo)) previo.focus(); } catch (e) { /* sin foco */ }
+        resolver(v);
+      }
+      function tecla(ev) { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cerrar(null); } }
+      document.addEventListener('keydown', tecla, true);
+      function avisar() {
+        var par = Precios.parecidos(Precios.datos(), $('pn-nombre').value);
+        $('pn-aviso').innerHTML = par.length ? '<div class="ln-aviso"><b>Ya hay algo parecido en esta lista:</b>' + par.map(function (c) { return '<div>«' + esc(c.nombre) + '»' + (c.activo ? '' : ' (ya no se cobra)') + '</div>'; }).join('') + '</div>' : '';
+      }
+      $('pn-nombre').oninput = avisar;
+      avisar();
+      $('pn-no').onclick = function () { cerrar(null); };
+      $('pn-ok').onclick = async function () {
+        var r = await guardar(function (d) { return Precios.anadirConcepto(d, $('pn-nombre').value, $('pn-precio').value, $('pn-desde').value); });
+        if (r) cerrar(Precios.concepto(r.datos, r.nuevo));
+      };
+      var primero = $('pn-nombre').value ? $('pn-precio') : $('pn-nombre');
+      primero.focus();
+    });
+  }
+
+  /* ---------- la ventana de Ajustes ---------- */
+
+  async function abrir(o) {
+    o = o || {};
+    try { await PreciosGuardado.cargar(true); } catch (e) { /* con lo que haya */ }
+    var S = { sel: '', modo: 'ver', editando: '' };
+    var capa = document.createElement('div');
+    capa.className = 'capa capa-campos precios-capa';
+    capa.innerHTML = '<div class="cuadro precios-cuadro" role="dialog" aria-modal="true" aria-label="Precios de lo que se cobra" style="max-width:860px;width:100%">' +
+      '<h3>Precios de lo que se cobra</h3>' +
+      '<div class="precios-cuerpo" style="display:flex;gap:16px;flex-wrap:wrap;overflow:auto"><div id="pv-lista" style="flex:1 1 260px"></div><div id="pv-panel" style="flex:2 1 320px"></div></div>' +
+      '<div class="cuadro-botones"><button type="button" class="boton" id="pv-cerrar">Cerrar</button></div></div>';
+    document.body.appendChild(capa);
+    var previo = document.activeElement;
+    function $(id) { return capa.querySelector('#' + id); }
+    function cerrar() {
+      document.removeEventListener('keydown', tecla, true);
+      if (capa.parentNode) capa.parentNode.removeChild(capa);
+      if (previo && previo.focus && document.contains(previo)) { try { previo.focus(); } catch (e) { /* sin foco */ } }
+      if (o.alCerrar) o.alCerrar();
+    }
+    function tecla(ev) { if (ev.key === 'Escape' && !document.querySelector('.precios-capa-nuevo')) { ev.preventDefault(); ev.stopPropagation(); cerrar(); } }
+    document.addEventListener('keydown', tecla, true);
+    $('pv-cerrar').onclick = cerrar;
+    var lectura = soloLectura();
+
+    function datos() { return Precios.datos(); }
+
+    function pintarLista() {
+      var d = datos();
+      $('pv-lista').innerHTML = '<div class="sitios-titulo"><strong>Lo que se cobra</strong>' + (lectura ? '' : ' <button type="button" class="boton boton-chico" id="pv-nuevo">+ Nuevo concepto</button>') + '</div>' +
+        (d.conceptos.length ? d.conceptos.map(function (c) {
+          var v = Precios.vigente(c, hoy());
+          return '<button type="button" class="sitio precios-concepto' + (S.modo === 'ver' && S.sel === c.id ? ' activo' : '') + '" data-id="' + esc(c.id) + '" style="display:flex;justify-content:space-between;width:100%;text-align:left"><span>' +
+            esc(c.nombre) + (c.activo ? '' : ' <span class="suave">(ya no se cobra)</span>') + '</span><span class="suave">' + (v ? esc(euros(v.precio)) : 'sin precio') + '</span></button>';
+        }).join('') : '<p class="explica">Aún no hay ningún concepto. Empieza por «+ Nuevo concepto».</p>');
+      var nuevo = $('pv-nuevo');
+      if (nuevo) nuevo.onclick = async function () {
+        var c = await nuevoConcepto({});
+        if (c) { S.sel = c.id; S.modo = 'ver'; pintar(); }
+      };
+      Array.prototype.forEach.call($('pv-lista').querySelectorAll('.precios-concepto'), function (b) {
+        b.onclick = function () { S.sel = b.dataset.id; S.modo = 'ver'; S.editando = ''; pintar(); };
+      });
+    }
+
+    function lineaHTML(c, p) {
+      if (S.editando === p.id) {
+        return '<div class="precios-linea" data-p="' + esc(p.id) + '">desde <input type="date" class="campo" id="pv-e-desde" value="' + esc(p.desde) + '"> <input type="text" class="campo" id="pv-e-precio" inputmode="decimal" value="' + esc(String(p.precio).replace('.', ',')) + '" style="width:90px"> €' +
+          ' <button type="button" class="boton boton-chico boton-principal pv-e-ok">Guardar</button> <button type="button" class="boton boton-chico pv-e-no">Cancelar</button></div>';
+      }
+      var usada = Precios.usadaLinea(p);
+      return '<div class="precios-linea" data-p="' + esc(p.id) + '"><span>desde el ' + esc(fecha(p.desde)) + ' · <b>' + esc(euros(p.precio)) + '</b></span>' +
+        (usada ? ' <span class="suave precios-usado">Ya se ha cobrado con este precio; añade un precio nuevo con su fecha.</span>'
+          : (lectura ? '' : ' <button type="button" class="boton boton-chico pv-cambiar">Cambiar</button> <button type="button" class="boton boton-chico boton-peligro pv-borrar">Borrar</button>')) + '</div>';
+    }
+
+    function pintarPanel() {
+      var c = Precios.concepto(datos(), S.sel);
+      if (!c) { $('pv-panel').innerHTML = '<p class="explica">Elige un concepto para ver su historia de precios.</p>'; return; }
+      var lineas = c.precios.slice().reverse();
+      $('pv-panel').innerHTML = '<h4>' + esc(c.nombre) + (c.activo ? '' : ' <span class="suave">· ya no se cobra</span>') + '</h4>' +
+        (lectura ? '' : '<div><label class="th-rotulo" for="pv-nombre">Nombre</label> <input type="text" class="campo" id="pv-nombre" value="' + esc(c.nombre) + '" style="max-width:260px"> <button type="button" class="boton boton-chico" id="pv-renombrar">Cambiar el nombre</button></div>') +
+        '<div class="precios-historia"><div class="th-rotulo">Historia de precios</div>' + (lineas.length ? lineas.map(function (p) { return lineaHTML(c, p); }).join('') : '<p class="explica">Sin precio todavía.</p>') + '</div>' +
+        (lectura ? '' : '<div class="precios-nuevo-precio"><div class="th-rotulo">Nuevo precio</div>precio <input type="text" class="campo" id="pv-n-precio" inputmode="decimal" placeholder="1,20" style="width:90px"> € vale desde <input type="date" class="campo" id="pv-n-desde" value="' + esc(hoy()) + '"> ' +
+          '<button type="button" class="boton boton-chico boton-principal" id="pv-n-ok">Nuevo precio</button></div>' +
+          '<div class="precios-acciones" style="margin-top:12px"><button type="button" class="boton" id="pv-activar">' + (c.activo ? 'Ya no se cobra' : 'Volver a cobrar') + '</button> ' +
+          '<button type="button" class="boton boton-peligro" id="pv-borrar-concepto">Borrar el concepto</button></div>');
+      if (lectura) return;
+      $('pv-renombrar').onclick = async function () { if (await guardar(function (d) { return Precios.renombrar(d, c.id, $('pv-nombre').value); })) pintar(); };
+      $('pv-n-ok').onclick = async function () { if (await guardar(function (d) { return Precios.anadirPrecio(d, c.id, $('pv-n-precio').value, $('pv-n-desde').value); })) pintar(); };
+      $('pv-activar').onclick = async function () { if (await guardar(function (d) { return Precios.activar(d, c.id, !c.activo); })) pintar(); };
+      $('pv-borrar-concepto').onclick = async function () {
+        if (Precios.conUsos(c)) { U.aviso('Ya se ha cobrado con este concepto: no se puede borrar. Usa «Ya no se cobra».', 'ambar'); return; }
+        var ok = await U.preguntar('Borrar el concepto', '<p>' + esc(c.nombre) + '</p><p class="nota">Se borra con toda su historia de precios.</p>', 'Borrar');
+        if (ok && await guardar(function (d) { return Precios.borrarConcepto(d, c.id); })) { S.sel = ''; pintar(); }
+      };
+      Array.prototype.forEach.call($('pv-panel').querySelectorAll('.precios-linea'), function (el) {
+        var idP = el.dataset.p;
+        var cambiar = el.querySelector('.pv-cambiar'), borrar = el.querySelector('.pv-borrar'), ok = el.querySelector('.pv-e-ok'), no = el.querySelector('.pv-e-no');
+        if (cambiar) cambiar.onclick = function () { S.editando = idP; pintarPanel(); };
+        if (no) no.onclick = function () { S.editando = ''; pintarPanel(); };
+        if (ok) ok.onclick = async function () { if (await guardar(function (d) { return Precios.cambiarPrecio(d, c.id, idP, $('pv-e-precio').value, $('pv-e-desde').value); })) { S.editando = ''; pintar(); } };
+        if (borrar) borrar.onclick = async function () { if (await guardar(function (d) { return Precios.borrarPrecio(d, c.id, idP); })) pintar(); };
+      });
+    }
+
+    function pintar() { pintarLista(); pintarPanel(); }
+    if (datos().conceptos.length) S.sel = datos().conceptos[0].id;
+    pintar();
+  }
+
+  /* El botón de Ajustes. */
+  document.addEventListener('click', function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest('#precios-abrir') : null;
+    if (b) abrir({});
+  });
+
+  return { abrir: abrir, nuevoConcepto: nuevoConcepto, euros: euros, fecha: fecha };
+})();
+window.PreciosVentana = PreciosVentana;
+
+;
+/* ---- js/cobrar-ventana.js ---- */
+/* ============================================================
+   cobrar-ventana.js — la ventana de «Cobrado» de una tarea de la guía (fila 943, docs/943-COBRAR-CON-LISTA-DE-PRECIOS.md).
+
+   Concepto (el de la guía; con «Se elige en cada asunto», se busca escribiendo), Fecha (hoy), Precio por unidad (el vigente en la fecha del
+   cobro, según la lista de precios de Ajustes; si se cambia la fecha, se vuelve a proponer; sin precio en esa fecha dice «Sin precio en esa fecha»
+   y lo deja vacío), Unidades (1), Importe (unidades × precio, calculado al momento y se puede cambiar a mano), Forma (Efectivo, Tarjeta,
+   Transferencia) y Nota. Ningún dato es obligatorio. `abrir(a, h, g)` devuelve una promesa de { fecha, concepto, conceptoId, precioId, precio, unidades,
+   importe, forma, nota } o null si se cancela. Lo guarda js/tarea-hecha.js (accion «cobrado»); lo cobrado no cambia nunca al cambiar la lista:
+   el cobro guarda el concepto, las unidades, el precio y el importe.
+   ============================================================ */
+var CobrarVentana = (function () {
+
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+  /* 0,1 → «0,10» (dos decimales, coma decimal). */
+  function coma(n) { return n == null ? '' : Number(n).toFixed(2).replace('.', ','); }
+  function unidadesDe(t) {
+    var s = String(t == null ? '' : t).replace(',', '.').trim();
+    if (!s) return null;
+    var n = parseFloat(s);
+    return isNaN(n) || !isFinite(n) || n < 0 ? null : n;
+  }
+
+  async function abrir(a, h, g) {
+    try { await PreciosGuardado.cargar(); } catch (e) { /* con lo que haya */ }
+    var inicial = g.conceptoId ? Precios.concepto(Precios.datos(), g.conceptoId) : null;
+    return new Promise(function (resolver) {
+      var previo = document.activeElement;
+      var capa = document.createElement('div');
+      capa.className = 'capa th-capa';
+      var conceptos = Precios.activos(Precios.datos());
+      capa.innerHTML = '<div class="cuadro th-cuadro" role="dialog" aria-modal="true" aria-labelledby="th-titulo"><h3 id="th-titulo">Cobrado · ' + esc(g.texto) + '</h3><div class="th-cuerpo">' +
+        '<label class="th-rotulo" for="cv-concepto">Concepto</label><input type="text" class="campo" id="cv-concepto" list="cv-conceptos" autocomplete="off" placeholder="Escribe para buscar el concepto" value="' + esc(inicial ? inicial.nombre : '') + '">' +
+        '<datalist id="cv-conceptos">' + conceptos.map(function (c) { return '<option value="' + esc(c.nombre) + '">'; }).join('') + '</datalist>' +
+        '<label class="th-rotulo" for="th-fecha">Fecha</label><input type="date" class="campo" id="th-fecha">' +
+        '<label class="th-rotulo" for="cv-precio">Precio por unidad, en euros</label><input type="text" class="campo" id="cv-precio" inputmode="decimal" placeholder="1,12" autocomplete="off">' +
+        '<p class="suave" id="cv-sin-precio" hidden>Sin precio en esa fecha</p>' +
+        '<label class="th-rotulo" for="cv-unidades">Unidades</label><input type="text" class="campo" id="cv-unidades" inputmode="decimal" value="1" autocomplete="off">' +
+        '<label class="th-rotulo" for="th-importe">Importe en euros</label><input type="text" class="campo" id="th-importe" inputmode="decimal" placeholder="1,12" autocomplete="off">' +
+        '<label class="th-rotulo" for="th-forma">Forma</label><select class="campo" id="th-forma"><option value="">Sin decir</option><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option></select>' +
+        '<label class="th-rotulo" for="th-nota">Nota</label><textarea class="campo" id="th-nota" rows="3" placeholder="Opcional"></textarea>' +
+        '</div><div class="cuadro-botones"><button type="button" class="boton" id="th-no">Cancelar</button><button type="button" class="boton boton-principal" id="th-ok">Guardar y marcar hecha</button></div></div>';
+      document.body.appendChild(capa);
+      function $(id) { return capa.querySelector('#' + id); }
+      $('th-fecha').value = (window.U && U.hoyIso && U.hoyIso()) || '';
+      var importeAMano = false, linea = null;
+
+      function conceptoElegido() { return Precios.dePalabras(Precios.datos(), $('cv-concepto').value); }
+      /* Propone el precio vigente en la fecha del cobro. */
+      function proponerPrecio() {
+        var c = conceptoElegido(), v = c ? Precios.vigente(c, $('th-fecha').value) : null;
+        linea = v;
+        $('cv-precio').value = v ? coma(v.precio) : '';
+        $('cv-sin-precio').hidden = !(c && !v);
+        recalcular();
+      }
+      function recalcular() {
+        if (importeAMano) return;
+        var p = TareaHecha.importeDe($('cv-precio').value), u = unidadesDe($('cv-unidades').value);
+        $('th-importe').value = p != null && u != null ? coma(Math.round(p * u * 100) / 100) : '';
+      }
+      $('cv-concepto').oninput = $('cv-concepto').onchange = proponerPrecio;
+      $('th-fecha').onchange = proponerPrecio;
+      $('cv-precio').oninput = recalcular;
+      $('cv-unidades').oninput = recalcular;
+      $('th-importe').oninput = function () { importeAMano = $('th-importe').value.trim() !== ''; if (!importeAMano) recalcular(); };   /* vacío: vuelve a calcularse solo */
+      proponerPrecio();
+
+      var cerrado = false;
+      function cerrar(valor) {
+        if (cerrado) return;
+        cerrado = true;
+        document.removeEventListener('keydown', alTeclear, true);
+        if (capa.parentNode) capa.parentNode.removeChild(capa);
+        try { if (previo && previo.focus && document.contains(previo)) previo.focus(); } catch (e) { /* sin foco que devolver */ }
+        resolver(valor);
+      }
+      function alTeclear(ev) {
+        if (ev.key !== 'Escape') return;
+        ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+        cerrar(null);
+      }
+      document.addEventListener('keydown', alTeclear, true);
+      function aceptar() {
+        var c = conceptoElegido(), texto = $('cv-concepto').value.trim();
+        var precio = TareaHecha.importeDe($('cv-precio').value), importe = TareaHecha.importeDe($('th-importe').value), unidades = unidadesDe($('cv-unidades').value);
+        if (($('cv-precio').value.trim() && precio == null) || ($('th-importe').value.trim() && importe == null)) { U.aviso('El importe no es un número: escríbelo como 1,12.', 'ambar'); return; }
+        var r = { fecha: $('th-fecha').value || '', concepto: c ? c.nombre : texto, forma: $('th-forma').value, nota: $('th-nota').value.trim() };
+        if (c) r.conceptoId = c.id;
+        if (precio != null) r.precio = precio;
+        if (linea && precio != null && linea.precio === precio && c) r.precioId = linea.id;   /* solo si el precio es el de la lista; uno cambiado a mano no cuenta como «usado» */
+        if (unidades != null) r.unidades = unidades;
+        if (importe != null) r.importe = importe;
+        cerrar(r);
+      }
+      capa.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button');
+        if (!b) return;
+        if (b.id === 'th-no') cerrar(null);
+        else if (b.id === 'th-ok') aceptar();
+      });
+      $('cv-concepto').focus();
+    });
+  }
+
+  return { abrir: abrir };
+})();
+window.CobrarVentana = CobrarVentana;
+
+;
 /* ---- js/donde-campo.js ---- */
 /* ============================================================
    donde-campo.js — las casillas «Dónde se hace», «Qué documento» y «A quién» de una tarea
@@ -128405,6 +128899,7 @@ var AjustesReparto = (function () {
     { id: 'bloque-hitos', donde: 'centro', otras: 'festivos, días no lectivos, vacaciones, responsables, plazos, hitos' },
     { id: 'bloque-fases', donde: 'centro', otras: 'fases, hitos, recibir, pedir, comprobar, archivar, añadir hito' },   /* fila 660 */
     { id: 'bloque-sitios', donde: 'centro', otras: 'dónde se hace, sitios, zonas, Séneca, iPasen, correo, en mano, tareas' },   /* fila 659 */
+    { id: 'bloque-precios', donde: 'centro', otras: 'precios, cobrar, cobros, importe, seguro escolar, fotocopias, concepto, historia de precios' },   /* fila 943 */
     { id: 'bloque-dias-aviso', donde: 'centro', otras: 'dormidos, vencimiento, antelación, papelera, registro' },
     { id: 'bloque-copias', donde: 'centro', otras: 'copia, restaurar, recuperar, caducidad' },
     { id: 'bloque-impresos', donde: 'centro', otras: 'casillas, PDF, anexo, catálogo, formularios' },
@@ -142472,7 +142967,10 @@ var AyudasTarea = (function () {
   function sitiosElegibles() { try { return window.Sitios ? Sitios.opciones(Sitios.datos()) : []; } catch (e) { return []; } }
   function textoDeSitio(d) { return d && window.Sitios && typeof d === 'object' ? Sitios.textoDe(Sitios.datos(), d) : ''; }
   /* Lo que se enseña de una respuesta (el sitio, con su nombre; lo demás, tal cual). */
-  function textoDeRespuesta(campo, v) { return campo === 'donde' && v && typeof v === 'object' ? textoDeSitio(v) : String(v == null ? '' : v); }
+  function textoDeRespuesta(campo, v) {
+    if (campo === 'concepto' && v && v !== CADA) { var c = window.Precios ? Precios.concepto(Precios.datos(), v) : null; return c ? c.nombre : ''; }   /* fila 943 */
+    return campo === 'donde' && v && typeof v === 'object' ? textoDeSitio(v) : String(v == null ? '' : v);
+  }
   /* Lo que se guarda al elegir `texto` en la pregunta `campo`: el sitio, como { sitio, zona }; lo demás, el texto. */
   function valorGuardado(campo, texto) {
     if (campo !== 'donde' || texto === CADA || !window.Sitios) return texto;
@@ -142533,6 +143031,12 @@ var AyudasTarea = (function () {
       opciones: function () { return Object.keys(PERSONAS_VENTANA).map(function (v) { return { valor: v, linea: PERSONAS_VENTANA[v].linea }; }); },
       lineaCada: 'La ventana sale sin nadie propuesto y se elige al pulsar el botón.'
     },
+    /* Fila 943: Cobrar (qué se cobra: el id de un concepto de la lista de precios de Ajustes, js/precios.js). Se busca escribiendo. */
+    concepto: {
+      campo: 'concepto', cada: true, falta: 'qué se cobra', titulo: '¿Qué se cobra?',
+      opciones: function () { return []; },
+      lineaCada: 'La ventana sale sin concepto y se busca escribiendo al cobrar.'
+    },
     donde: {
       campo: 'donde', falta: 'dónde queda el papel', cada: true, titulo: '¿Dónde queda el papel?',
       opciones: function () { return sitiosElegibles().map(function (o) { return { valor: o.texto, linea: 'La ventana propone este sitio y se puede cambiar.' }; }); },
@@ -142560,6 +143064,7 @@ var AyudasTarea = (function () {
     { id: 'entregar', bloque: 'sin', ventana: 'entregar', nombre: 'Entregar', linea: 'Apunta a quién se entrega y cuándo.', preguntas: ['aquienEntrega'], boton: 'Entregado', paso: '' },
     { id: 'recoger', bloque: 'sin', ventana: 'recoger', nombre: 'Recoger', linea: 'Apunta de quién se recoge y cuándo.', preguntas: ['aquienEntrega'], boton: 'Recogido', paso: '' },
     { id: 'publicar', bloque: 'sin', ventana: 'publicar', nombre: 'Publicar', linea: 'Apunta cuándo se publica y hasta cuándo está expuesto; ese día avisa en Inicio.', preguntas: [], boton: 'Publicado', paso: '' },
+    { id: 'cobrar', bloque: 'sin', ventana: 'cobrado', nombre: 'Cobrar', linea: 'Propone el precio del concepto y apunta el cobro; se marca al pulsar «Cobrado».', preguntas: ['concepto'], boton: 'Cobrado', paso: '' },
     { id: 'pagar', bloque: 'sin', ventana: 'pagar', nombre: 'Pagar', linea: 'Apunta el importe pagado y cómo.', preguntas: [], boton: 'Pagado', paso: '' },
     { id: 'archivar', bloque: 'sin', ventana: 'archivar', nombre: 'Archivar', linea: 'Apunta dónde queda el papel original.', preguntas: ['donde'], boton: 'Archivado', paso: '' }
   ];
@@ -142619,7 +143124,7 @@ var AyudasTarea = (function () {
     var d = ay && de(ay.tipo);
     if (!d) return '';
     var p = [d.nombre];
-    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'aquienEntrega', 'donde'].forEach(function (q) {
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'aquienEntrega', 'donde', 'concepto'].forEach(function (q) {
       if (d.preguntas.indexOf(q) !== -1 && lleno(ay[q])) p.push(ay[q] === CADA ? 'se elige en cada asunto' : textoDeRespuesta(q, ay[q]));
     });
     if (ay.espera === 'Sí') p.push('después se espera');
@@ -142768,6 +143273,18 @@ var AyudasTareaEditor = (function () {
       '<small>Avisa por «Soporte» con la frase de la tarea, para programar esa acción.</small></button></div>';
   }
 
+  /* Fila 943: «¿Qué se cobra?»: el concepto se busca escribiendo entre los de la lista de precios (nunca un desplegable con todos);
+     uno que no existe se crea ahí mismo, con su precio y la fecha desde la que vale; y «Se elige en cada asunto». */
+  function conceptoHTML(gid, h, ay) {
+    if (window.PreciosGuardado) { try { PreciosGuardado.cargar(); } catch (e0) { /* con los que haya */ } }
+    var activos = window.Precios ? Precios.activos(Precios.datos()) : [], cada = ay.concepto === AyudasTarea.CADA;
+    var actual = cada ? '' : AyudasTarea.textoDeRespuesta('concepto', ay.concepto);
+    return h + '<input type="text" class="campo ay-doc" list="ay-conceptos-' + esc(gid) + '" data-ay-concepto="1" value="' + esc(actual) + '" placeholder="Escribe para buscar el concepto o crear uno nuevo" aria-label="Concepto que se cobra">' +
+      '<datalist id="ay-conceptos-' + esc(gid) + '">' + activos.map(function (c) { return '<option value="' + esc(c.nombre) + '">'; }).join('') + '</datalist>' +
+      '<label class="ay-op"><input type="radio" name="ay-q-' + esc(gid) + '-concepto" data-ay-q="concepto" value="' + esc(AyudasTarea.CADA) + '"' + (cada ? ' checked' : '') + '>' +
+      '<span><b>' + esc(AyudasTarea.CADA) + '</b> <span class="suave">— ' + esc(AyudasTarea.pregunta('concepto').lineaCada) + '</span></span></label>';
+  }
+
   function preguntaHTML(gid, campo, ay, a) {
     var p = AyudasTarea.pregunta(campo), h = '<h4 class="ay-pregunta-titulo">' + esc(AyudasTarea.tituloDe(campo, ay.tipo)) + '</h4>';
     if (p.buscar) {
@@ -142775,6 +143292,7 @@ var AyudasTareaEditor = (function () {
       return h + '<input type="text" class="campo ay-doc" list="ay-docs-' + esc(gid) + '" data-ay-doc="1" value="' + esc(ay.doc || '') + '" placeholder="Escribe para buscar el tipo de documento" aria-label="Tipo de documento">' +
         '<datalist id="ay-docs-' + esc(gid) + '">' + tipos.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
     }
+    if (campo === 'concepto') return conceptoHTML(gid, h, ay);   /* fila 943: se busca escribiendo */
     if (campo === 'donde' && window.SitiosGuardado) { try { SitiosGuardado.cargar(); } catch (e0) { /* con los que haya */ } }   /* fila 942: los sitios, ya leídos */
     var ops = campo === 'plantilla' ? ((plantillasLeidas(a, ay.doc) || []).map(function (n) { return { valor: n, linea: 'El botón «Generar» usa siempre esta plantilla.' }; })) : p.opciones({ a: a });
     if (p.cada) ops = ops.concat([{ valor: AyudasTarea.CADA, linea: p.lineaCada }]);
@@ -142856,6 +143374,15 @@ var AyudasTareaEditor = (function () {
     Array.prototype.forEach.call(panel.querySelectorAll('input[data-ay-q]'), function (r) {
       r.onchange = function () { guardar(r, 'guardar la acción', function () { return guardarCampo(a, t.id, r.dataset.ayQ, r.value); }); };
     });
+    var conc = panel.querySelector('[data-ay-concepto]');
+    if (conc) conc.onchange = async function () {   /* fila 943 */
+      var texto = conc.value.trim();
+      if (!texto) return;
+      var c = Precios.dePalabras(Precios.datos(), texto);
+      if (!c && window.PreciosVentana) c = await PreciosVentana.nuevoConcepto({ nombre: texto });
+      if (!c) { AsuntoSinHitos.repintar(); return; }
+      guardar(conc, 'guardar la acción', function () { return guardarCampo(a, t.id, 'concepto', c.id); });
+    };
     var doc = panel.querySelector('[data-ay-doc]');
     if (doc) doc.onchange = function () {
       var valor = AyudasTarea.tiposDeDocumento().filter(function (x) { return norm(x) === norm(doc.value); })[0];
@@ -143222,7 +143749,8 @@ var AccionesSinDocumento = (function () {
       id: g.id, texto: g.texto, accion: v,
       como: window.AsuntoSinHitos && AsuntoSinHitos.comoDe ? AsuntoSinHitos.comoDe(a, g) : '',
       aQuien: (v === 'entregar' || v === 'recoger') && persona ? persona.id : '',
-      donde: v === 'archivar' && ay.donde && typeof ay.donde === 'object' ? ay.donde : null
+      donde: v === 'archivar' && ay.donde && typeof ay.donde === 'object' ? ay.donde : null,
+      conceptoId: v === 'cobrado' && ay.concepto && ay.concepto !== AyudasTarea.CADA ? ay.concepto : ''   /* fila 943 */
     };
   }
 
@@ -143231,9 +143759,11 @@ var AccionesSinDocumento = (function () {
     if (window.SoloConsulta && SoloConsulta.activo()) return;
     var t = comoTarea(a, g);
     guardar(boton, 'apuntar lo hecho', async function () {
-      var r = await TareaHecha.pedir(a, h, t, t.accion, { sinPasos: 'La guía no dice cómo se hace. Se puede escribir en «Cómo se hace» de la tarea.' });
+      var r = t.accion === 'cobrado' ? await CobrarVentana.abrir(a, h, t)   /* fila 943: Cobrado, con el precio de la lista */
+        : await TareaHecha.pedir(a, h, t, t.accion, { sinPasos: 'La guía no dice cómo se hace. Se puede escribir en «Cómo se hace» de la tarea.' });
       if (!r) return;   /* «Cancelar»: la tarea sigue como estaba */
       await TareaHecha.aplicar(a, h, t, t.accion, r, { enLaLibreta: true });
+      if (t.accion === 'cobrado' && window.PreciosGuardado) await PreciosGuardado.marcarUsado(r.conceptoId, r.precioId);   /* esa línea de precio ya no se cambia ni se borra */
       if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(a, h, g, true);   /* como la casilla: la última tarea pasa el asunto a Por liquidar */
     });
   }
@@ -145354,6 +145884,13 @@ var TareaHecha = (function () {
   function hechoDe(accion, d) {
     if (accion === 'comprobar') return 'Comprobado: está bien';
     if (accion === 'publicar') return d && d.hasta ? 'Publicado hasta el ' + fechaLarga(d.hasta) + ' (aviso ese día)' : 'Publicado';
+    if (accion === 'cobrado') {   /* fila 943: «Cobrados 0,30 € en efectivo · Fotocopia, 3 × 0,10 €» */
+      var formaC = { Efectivo: ' en efectivo', Tarjeta: ' con tarjeta', Transferencia: ' por transferencia' }[d && d.forma] || '';
+      var cab = d && d.importe != null ? 'Cobrados ' + importeTexto(d.importe) + formaC : 'Cobrado' + formaC;
+      var u = d && d.unidades != null ? String(d.unidades).replace('.', ',') : '';
+      var cuanto = d && d.concepto ? d.concepto + (d.unidades != null && d.unidades !== 1 && d.precio != null ? ', ' + u + ' × ' + importeTexto(d.precio) : '') : '';
+      return [cab, cuanto].filter(Boolean).join(' · ');
+    }
     if (accion === 'pagar') {
       var forma = d && d.forma ? ' por ' + String(d.forma).toLowerCase() : '';
       return d && d.importe != null ? 'Pagados ' + importeTexto(d.importe) + forma : 'Pagado' + forma;
@@ -145446,6 +145983,9 @@ var TareaHecha = (function () {
       d.cobroPago = g.accion === 'pagar' || r.cobroPago === 'pago' ? 'pago' : 'cobro';
       if (r.importe != null) d.importe = r.importe;
       if (r.forma) d.forma = r.forma;
+    }
+    if (g.accion === 'cobrado' && r) {   /* fila 943: lo cobrado queda con su concepto, unidades, precio e importe, aunque cambie la lista */
+      ['concepto', 'conceptoId', 'precioId', 'precio', 'unidades', 'importe', 'forma'].forEach(function (k) { if (r[k] != null && r[k] !== '') d[k] = r[k]; });
     }
     if (g.accion === 'archivar' && r) {
       if (r.donde) d.donde = r.donde;
