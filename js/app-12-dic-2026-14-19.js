@@ -10215,7 +10215,7 @@ var GuiasCuando = (function () {
   /* La frase gris del resumen de un hito o tarea: '' si es «Siempre». */
   function etiqueta(soloSi) { return window.SoloSi ? SoloSi.etiqueta(soloSi) : ''; }
 
-  /* Fila 737: los datos que ofrece ahora el desplegable, [{ nombre, valores }] (para «Ver la guía para»). */
+  /* Fila 737: los datos que ofrece ahora el desplegable, [{ nombre, valores }] (fila 925: también los usa el mapa de la guía). */
   function campos() { return camposDelTipo(); }
 
   return { ponerTipo: ponerTipo, tipoActual: tipoActual, campos: campos, bloque: bloque, html: html, enganchar: enganchar, leer: leer, etiqueta: etiqueta };
@@ -20528,7 +20528,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '12-dic-2026 · 11:32';
+App.VERSION = '12-dic-2026 · 14:19';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20681,6 +20681,7 @@ App.VERSION = '12-dic-2026 · 11:32';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '925', fecha: '2026-12-12', texto: 'Con «Guía» encendido en un asunto, a la derecha sale el mapa de la guía: un dibujo de las tareas, con una columna por cada caso donde hay «Solo si». Se dibuja solo y cambia al escribir; pulsa una caja para ir a su tarea. Las de otros casos salen en gris. También sale en la pantalla grande de la guía, donde ya no está «Ver la guía para».' },
   { id: '943', texto: 'Nueva acción «Cobrar»: propone el precio de lo que se cobra (fotocopias, seguro escolar…) y apunta el cobro. Los precios se escriben en Ajustes, «Precios de lo que se cobra».' },
   { id: '942', fecha: '2026-12-12', texto: 'Lo que antes se llamaba «ayuda» de una tarea de la guía ahora se llama «acción»: «+ Acción», «¿Qué acción lleva esta tarea?» y «Quitar la acción». La lista va en dos bloques, «Con un documento» y «Sin documento». Nuevas acciones sin documento: Grabar o cambiar datos, Entregar, Recoger, Publicar, Pagar y Archivar. En el asunto, cada una tiene su botón («Grabado», «Entregado», «Recogido», «Publicado», «Pagado», «Archivado»): abre una ventana con datos opcionales y deja la tarea hecha con lo apuntado en verde debajo.' },
   { id: '926', fecha: '2026-12-12', texto: 'Ya no sale «Guía propuesta por Claude» en la tarjeta del tipo ni en el editor de la guía: las guías se montan desde el asunto, con «Guía» encendido. En Ajustes, «Preparado por Claude» sigue para los encargos.' },
@@ -98699,6 +98700,7 @@ var HitoMesa = (function () {
       if (window.FichaTarjetas && FichaTarjetas.alCambiarLaMesa) FichaTarjetas.alCambiarLaMesa();
       return;
     }
+    if (window.AsuntoGuiaMapa) AsuntoGuiaMapa.quitar();   /* fila 925: el mapa de la guía es solo de la lista de tareas */
     /* Fila 425: sin hito pedido, el actual (el primero sin hacer); con todos hechos, la lista. */
     if (a && (!abierta || abierta.clave !== a.nombre) && listaElegida !== a.nombre && window.EstadoHito && EstadoHito.idActual) {
       var porDefecto = EstadoHito.idActual(hitos, ajustes);
@@ -141071,6 +141073,7 @@ var AsuntoSinHitos = (function () {
       if (GE) GE.enganchar(caja, a, abierto);
       if (window.AyudasTareaAsunto) AyudasTareaAsunto.agrupar(caja, filas);   /* fila 923 */
       if (GE && window.AsuntoGuiaCuando) AsuntoGuiaCuando.enganchar(caja, a, abierto);   /* fila 924 */
+      if (window.AsuntoGuiaMapa) AsuntoGuiaMapa.pintar(a, abierto, filas !== lista ? filas : null);   /* fila 925: el mapa de la guía, a la derecha */
       if (window.SoltarDocumento && abierto) Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) { SoltarDocumento.enganchar(el, a); });   /* fila 686 */
     });
     /* Fila 703: los papeles que han llegado por otro camino se unen solos y las tareas de papel completas quedan hechas. */
@@ -144059,12 +144062,9 @@ window.AsuntoGuiaCuando = AsuntoGuiaCuando;
 ;
 /* ---- js/guia-sin-hitos-mapa.js ---- */
 /* ============================================================
-   guia-sin-hitos-mapa.js — lo que el editor de la guía de un tipo «sin hitos» enseña además de la lista
-   (fila 737, docs/737-GUIA-A-TODA-LA-PANTALLA.md):
-     - el recorrido del papel de la tarea («Así saldrá en la tarea: Generado › Firmado…» y su resumen);
-     - «Ver la guía para:», un desplegable por cada dato que usan los «Solo si», para mirar qué tareas
-       saldrían en un asunto así (las demás, en gris y tachadas). Elegir un caso no se guarda.
-   Lo escrito en las tareas (`g.soloSi`) lo pone el editor (js/guia-sin-hitos.js); aquí solo se lee.
+   guia-sin-hitos-mapa.js — el recorrido del papel de la tarea que el editor de la guía de un tipo «sin hitos» enseña
+   bajo su papel (fila 737, docs/737-GUIA-A-TODA-LA-PANTALLA.md): «Así saldrá en la tarea: Generado › Firmado…» y su resumen.
+   Fila 925: «Ver la guía para:» se quitó; el mapa de la guía es js/guia-mapa-dibujo.js.
    ============================================================ */
 var GuiaSinHitosMapa = (function () {
 
@@ -144082,63 +144082,237 @@ var GuiaSinHitosMapa = (function () {
       '<div class="gsh-rec-resumen">' + esc(RecorridoTipo.resumen(papel)) + '</div></div>';
   }
 
-  /* Las condiciones de una tarea con valores, la principal y las «además»: [{ campo, valores }]. */
-  function condiciones(g) {
-    var c = window.SoloSi && g && !g.rotulo ? SoloSi.normalizar(g.soloSi) : null;
-    return c ? [{ campo: c.campo, valores: c.valores }].concat(c.ademas || []) : [];
-  }
-
-  /* Los datos que usan los «Solo si» de la guía, sin repetir y en el orden en que salen. */
-  function datosUsados(tareas) {
-    var usados = [];
-    tareas.forEach(function (g) {
-      condiciones(g).forEach(function (c) {
-        if (!usados.some(function (u) { return U.normalizar(u) === U.normalizar(c.campo); })) usados.push(c.campo);
-      });
-    });
-    return usados;
-  }
-
-  function valoresDe(campo) {
-    var c = (window.GuiasCuando ? GuiasCuando.campos() : []).filter(function (x) { return U.normalizar(x.nombre) === U.normalizar(campo); })[0];
-    var valores = c ? c.valores.slice() : [];
-    return valores;
-  }
-
-  /* El valor elegido para un dato, buscado sin mirar mayúsculas ni tildes. */
-  function elegidoDe(elegidos, campo) {
-    var k = Object.keys(elegidos).filter(function (x) { return U.normalizar(x) === U.normalizar(campo); })[0];
-    return k === undefined ? '' : elegidos[k];
-  }
-
-  /* La línea «Ver la guía para:». '' si ninguna tarea tiene «Solo si». Quita de `elegidos` los datos que ya no se usan. */
-  function barraHTML(tareas, elegidos) {
-    var usados = datosUsados(tareas);
-    Object.keys(elegidos).forEach(function (k) {
-      if (!usados.some(function (u) { return U.normalizar(u) === U.normalizar(k); })) delete elegidos[k];
-    });
-    if (!usados.length) return '';
-    return '<span class="etiqueta">Ver la guía para:</span>' + usados.map(function (campo) {
-      var actual = elegidoDe(elegidos, campo);
-      var valores = valoresDe(campo);
-      if (actual && valores.indexOf(actual) === -1) valores.push(actual);
-      return '<label>' + esc(campo) + ' <select class="gsh-ver-dato" data-campo="' + esc(campo) + '"><option value="">Todos los casos</option>' +
-        valores.map(function (v) { return '<option value="' + esc(v) + '"' + (v === actual ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') +
-        '</select></label>';
-    }).join('');
-  }
-
-  /* ¿Sale esta tarea en un asunto con esos datos? Con un dato en «Todos los casos» (falta), esa condición no la quita. */
-  function sale(g, elegidos) {
-    if (!window.SoloSi || !g || g.rotulo) return true;
-    var c = SoloSi.normalizar(g.soloSi);
-    if (!c) return true;
-    return SoloSi.estado(c, { campos: elegidos || {} }) !== 'quita';
-  }
-
-  return { recorridoHTML: recorridoHTML, barraHTML: barraHTML, sale: sale, datosUsados: datosUsados };
+  return { recorridoHTML: recorridoHTML };
 })();
 window.GuiaSinHitosMapa = GuiaSinHitosMapa;
+
+;
+/* ---- js/guia-mapa-dibujo.js ---- */
+/* ============================================================
+   guia-mapa-dibujo.js — el mapa de la guía de un tipo «lista de tareas»
+   (fila 925, docs/925-EL-MAPA-DE-LA-GUIA.md; tema 921, docs/921-LA-GUIA-DESDE-EL-ASUNTO.md;
+   pantalla de prueba docs/pantallas/921.html, función `mapa()`).
+
+   Funciones puras: de las tareas de la guía (y, si se le pasa, del asunto) sale el HTML del mapa. Sin librerías ni internet.
+     - Las tareas de «Siempre» van en una columna, unidas por una raya.
+     - Donde hay tareas seguidas con «Solo si» sobre un mismo dato, el dibujo se abre en un recuadro con el nombre del dato
+       y una columna por cada valor (con el valor encima); una tarea que vale para valores contiguos ocupa el ancho de
+       sus columnas. Después vuelve a una columna.
+     - Si una tarea depende de dos datos, va en la columna del primero y la segunda condición se escribe dentro de su caja.
+     - Cada caja lleva la frase y, debajo, el resumen de su acción (o «solo texto»). Borde continuo: tiene acción (o papel);
+       de rayas: solo texto. Con un asunto: resaltada (le toca), gris (no le toca), amarilla (depende de un dato sin
+       rellenar), verde con «✓» (hecha). Sin asunto (la pantalla grande de la guía) no hay camino resaltado.
+     - Los rótulos no salen.
+
+   `GuiaMapaDibujo.cajaHTML(tareas, tipo, opciones)`: el recuadro entero (título, línea, mapa y leyenda).
+   `GuiaMapaDibujo.enganchar(raiz, alPulsar)`: pulsar una caja llama a `alPulsar(idDeLaTareaDeLaGuia)`.
+   `opciones`: { valores: función(campo) -> valores posibles del dato,
+                 asunto: { valores: SoloSi.valoresDe(a) o null, hechas: { idGuia: true }, elegida: idGuia } o ausente }.
+   ============================================================ */
+var GuiaMapaDibujo = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function norm(t) { return U.normalizar(String(t == null ? '' : t)); }
+  function condicionDe(g) { return window.SoloSi ? SoloSi.normalizar(g && g.soloSi) : null; }
+
+  /* El resumen de la caja: lo que lleva la tarea. { texto, conAyuda }. */
+  function resumenDe(g) {
+    var r = g && g.ayuda && window.AyudasTarea ? AyudasTarea.resumen(g.ayuda) : '';
+    if (r) return { texto: r, conAyuda: true };
+    if (g && g.papel) return { texto: 'Papel: ' + g.papel, conAyuda: true };
+    if (g && g.accion === 'copiar') return { texto: 'Copia a otra carpeta', conAyuda: true };
+    return { texto: 'solo texto', conAyuda: false };
+  }
+
+  /* Cómo está la tarea en el asunto: 'si' (le toca), 'no' (no le toca), 'duda' (depende de un dato sin rellenar) o '' (sin asunto). */
+  function estadoEn(g, asunto) {
+    if (!asunto || !asunto.valores || !window.SoloSi) return '';
+    var c = condicionDe(g);
+    if (!c) return 'si';
+    var e = SoloSi.detalle(c, asunto.valores).estado;
+    return e === 'quita' ? 'no' : (e === 'falta' ? 'duda' : 'si');
+  }
+
+  function ademasTexto(c) {
+    return (c && c.ademas || []).map(function (x) { return x.campo + ': ' + x.valores.join(' o '); }).join(' y ');
+  }
+
+  function cajaDe(g, opciones, estilo) {
+    var asunto = opciones.asunto || null;
+    var estado = estadoEn(g, asunto);
+    var hecha = !!(asunto && asunto.hechas && asunto.hechas[g.id]);
+    var res = resumenDe(g);
+    var c = condicionDe(g);
+    var texto = String(g.texto || '').trim() || '(sin frase)';
+    var clases = 'gmd-caja ' + (res.conAyuda ? 'con-ayuda' : 'sin-ayuda') + (estado ? ' ' + estado : '') + (hecha ? ' he' : '') +
+      (asunto && asunto.elegida === g.id ? ' sel' : '');
+    return '<div class="' + clases + '" data-ir="' + esc(g.id) + '" role="button" tabindex="0"' + (estilo ? ' style="' + estilo + '"' : '') + '>' +
+      (hecha ? '✓ ' : '') + esc(texto) + '<small>' + esc(res.texto) + '</small>' +
+      (c && c.ademas ? '<small class="gmd-ademas">y además ' + esc(ademasTexto(c)) + '</small>' : '') + '</div>';
+  }
+
+  /* Los valores del dato, con los que usan las tareas del tramo si el dato ya no los tiene (para que se dibujen igual). */
+  function valoresDelDato(campo, tramo, opciones) {
+    var vals = (opciones.valores ? opciones.valores(campo) : []) || [];
+    vals = vals.slice();
+    tramo.forEach(function (t) {
+      condicionDe(t).valores.forEach(function (v) { if (!vals.some(function (x) { return norm(x) === norm(v); })) vals.push(v); });
+    });
+    return vals;
+  }
+
+  /* Un tramo de tareas seguidas con «Solo si» sobre el mismo dato: un recuadro con una columna por valor. */
+  function ramaHTML(campo, vals, tramo, opciones) {
+    var libre = vals.map(function () { return 3; });   /* la primera fila libre de cada columna (1: el dato, 2: el valor) */
+    var h = '<div class="gmd-rama" style="grid-template-columns:repeat(' + vals.length + ',minmax(0,1fr))">' +
+      '<div class="gmd-dato" style="grid-column:1/-1;grid-row:1">' + esc(campo) + '</div>' +
+      vals.map(function (v, k) { return '<div class="gmd-valor" style="grid-column:' + (k + 1) + ';grid-row:2">' + esc(v) + '</div>'; }).join('');
+    tramo.forEach(function (t) {
+      var c = condicionDe(t);
+      var idx = [];
+      vals.forEach(function (v, k) { if (c.valores.some(function (x) { return norm(x) === norm(v); })) idx.push(k); });
+      var trozos = [], a = idx[0], b = idx[0], k;
+      for (k = 1; k < idx.length; k++) { if (idx[k] === b + 1) b = idx[k]; else { trozos.push([a, b]); a = b = idx[k]; } }
+      trozos.push([a, b]);
+      trozos.forEach(function (z) {
+        var fila = 3;
+        for (k = z[0]; k <= z[1]; k++) fila = Math.max(fila, libre[k]);
+        for (k = z[0]; k <= z[1]; k++) libre[k] = fila + 1;
+        h += cajaDe(t, opciones, 'grid-column:' + (z[0] + 1) + '/' + (z[1] + 2) + ';grid-row:' + fila);
+      });
+    });
+    return h + '</div>';
+  }
+
+  /* Las tareas de la guía, de arriba abajo. */
+  function mapaHTML(tareas, opciones) {
+    var ts = (tareas || []).filter(function (g) { return g && !g.rotulo; });
+    if (!ts.length) return '<div class="gmd-vacia">La guía está vacía.</div>';
+    var h = '', i = 0, primera = true;
+    while (i < ts.length) {
+      if (!primera) h += '<div class="gmd-raya"></div>';
+      primera = false;
+      var t = ts[i], c = condicionDe(t);
+      var ya = c && opciones.valores ? (opciones.valores(c.campo) || []) : [];
+      if (!c || !ya.length) { h += cajaDe(t, opciones, ''); i++; continue; }
+      var tramo = [];
+      while (i < ts.length) {
+        var ci = condicionDe(ts[i]);
+        if (!ci || norm(ci.campo) !== norm(c.campo)) break;
+        tramo.push(ts[i]); i++;
+      }
+      h += ramaHTML(c.campo, valoresDelDato(c.campo, tramo, opciones), tramo, opciones);
+    }
+    return h;
+  }
+
+  function leyendaHTML(opciones) {
+    return '<div class="gmd-ley">Borde continuo: tarea con acción. Borde de rayas: solo texto, se marca a mano.' +
+      (opciones.asunto ? ' Resaltada: le toca a este asunto. En gris: no le toca. En amarillo: depende de un dato sin rellenar. En verde: hecha.' : '') + '</div>';
+  }
+
+  function cajaHTML(tareas, tipo, opciones) {
+    opciones = opciones || {};
+    return '<div class="gmd"><b class="gmd-titulo">Mapa de la guía de ' + esc(tipo) + '</b>' +
+      '<div class="nota gmd-nota">Se dibuja solo con lo que hay ' + (opciones.asunto ? 'a la izquierda' : 'en la lista') + '. Pulsa una caja para ir a su tarea.</div>' +
+      '<div class="gmd-mapa">' + mapaHTML(tareas, opciones) + '</div>' + leyendaHTML(opciones) + '</div>';
+  }
+
+  function enganchar(raiz, alPulsar) {
+    if (!raiz || !alPulsar) return;
+    Array.prototype.forEach.call(raiz.querySelectorAll('.gmd-caja'), function (caja) {
+      caja.onclick = function () { alPulsar(caja.dataset.ir); };
+      caja.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); alPulsar(caja.dataset.ir); } };
+    });
+  }
+
+  return { cajaHTML: cajaHTML, mapaHTML: mapaHTML, enganchar: enganchar, resumenDe: resumenDe, estadoEn: estadoEn };
+})();
+window.GuiaMapaDibujo = GuiaMapaDibujo;
+
+;
+/* ---- js/asunto-guia-mapa.js ---- */
+/* ============================================================
+   asunto-guia-mapa.js — el mapa de la guía en el asunto de lista de tareas
+   (fila 925, docs/925-EL-MAPA-DE-LA-GUIA.md; dibujo: js/guia-mapa-dibujo.js).
+
+   Con «Guía» encendida (js/asunto-guia-encendida.js), a la derecha de la lista, en el sitio de los cinco bloques (que
+   vuelven al apagarla), sale «Mapa de la guía de <TIPO>». Se vuelve a dibujar con cada repintado de la lista, o sea,
+   con cada cambio de la guía. Pulsar una caja marca su tarea en la lista y la trae a la vista. Las tareas «solo aquí»
+   no salen: el mapa es de la guía. Solo se mira: nada se guarda.
+   ============================================================ */
+var AsuntoGuiaMapa = (function () {
+
+  var elegida = {};   /* clave del asunto -> id de la tarea de la guía marcada desde el mapa (vista, no se guarda) */
+
+  function norm(t) { return U.normalizar(String(t == null ? '' : t)); }
+
+  /* Los valores que puede tomar un dato, para dibujar sus columnas: los de lista del tipo y los tres fijos. */
+  function valoresDelDato(tipo, campo) {
+    var lista = [];
+    try { if (window.TextoCondicional) lista = lista.concat(TextoCondicional.camposDeLista(tipo) || []); } catch (e) { /* sin ellos */ }
+    if (window.SoloSi) {
+      lista.push({ nombre: SoloSi.CAMPO_TERCERO, valores: SoloSi.clasesDelTipo(tipo) });
+      lista.push({ nombre: SoloSi.CAMPO_VIA, valores: SoloSi.viasDeLoPide() });
+      lista.push({ nombre: SoloSi.CAMPO_ENSENANZA, valores: SoloSi.ENSENANZAS.slice() });
+    }
+    try { if (window.ListaNuevoListas) lista = lista.concat(ListaNuevoListas.listaDeCampos(tipo) || []); } catch (e) { /* sin ellos */ }
+    var c = lista.filter(function (x) { return norm(x.nombre) === norm(campo) && x.valores && x.valores.length; })[0];
+    return c ? c.valores.slice() : [];
+  }
+
+  function quitar() {
+    var der = document.getElementById('trabajo-der');
+    if (!der) return;
+    var m = document.getElementById('agi-mapa');
+    if (m) m.remove();
+    der.classList.remove('con-mapa');
+  }
+
+  function marcarEnLista(id) {
+    var lista = document.getElementById('ficha-guia');
+    if (!lista) return null;
+    var destino = null;
+    Array.prototype.forEach.call(lista.querySelectorAll('.ash-tarea'), function (el) {
+      var f = el.querySelector('.agi-frase');
+      var es = !!(f && f.dataset.guia === id);
+      el.classList.toggle('agi-elegida', es);
+      if (es) destino = el;
+    });
+    return destino;
+  }
+
+  /* `filas`: las filas de la lista tal como se pintan (js/asunto-guia-encendida.js `filas`). */
+  function pintar(a, abierto, filas) {
+    var GE = window.AsuntoGuiaEncendida;
+    var der = document.getElementById('trabajo-der');
+    if (!der) return;
+    if (!GE || !window.GuiaMapaDibujo || !GE.encendida(a, abierto) || !filas) { quitar(); return; }
+    var tipo = GE.tipoDe(a);
+    var hechas = {};
+    filas.forEach(function (g) { if (g.origenGuia && g.hecho) hechas[g.origenGuia] = true; });
+    var tareas = AsuntoSinHitosGuia.tareasDe(GuiasDelCentro.pasosDe(tipo));
+    var existe = tareas.some(function (g) { return g.id === elegida[a.nombre]; });
+    if (!existe) delete elegida[a.nombre];
+    var m = document.getElementById('agi-mapa');
+    if (!m) { m = document.createElement('div'); m.id = 'agi-mapa'; m.className = 'agi-mapa'; der.appendChild(m); }
+    der.classList.add('con-mapa');
+    m.innerHTML = GuiaMapaDibujo.cajaHTML(tareas, tipo, {
+      valores: function (campo) { return valoresDelDato(tipo, campo); },
+      asunto: { valores: window.SoloSi ? SoloSi.valoresDe(a) : null, hechas: hechas, elegida: elegida[a.nombre] || '' }
+    });
+    GuiaMapaDibujo.enganchar(m, function (id) {
+      elegida[a.nombre] = id;
+      Array.prototype.forEach.call(m.querySelectorAll('.gmd-caja'), function (c) { c.classList.toggle('sel', c.dataset.ir === id); });
+      var el = marcarEnLista(id);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    });
+    if (elegida[a.nombre]) marcarEnLista(elegida[a.nombre]);
+  }
+
+  return { pintar: pintar, quitar: quitar };
+})();
+window.AsuntoGuiaMapa = AsuntoGuiaMapa;
 
 ;
 /* ---- js/guia-espera-a.js ---- */
@@ -145452,8 +145626,8 @@ window.EncargosDeClaudeVista = EncargosDeClaudeVista;
    Fila 737 (docs/737-GUIA-A-TODA-LA-PANTALLA.md): el editor ocupa toda la pantalla. A la izquierda, la guía de un
    vistazo (una línea por tarea: asa, número, frase y sus marcas; Intro crea otra debajo, borrar en una frase
    vacía la quita, el «+» del borde mete una, y se arrastran por el asa). A la derecha, la tarea elegida en grande
-   (frase, papel con su recorrido, «Cuándo se hace» y «Cómo se hace»). Encima de la lista, «Ver la guía para:»
-   (js/guia-sin-hitos-mapa.js). Lo escrito se guarda en `tareas` al momento; no hay nada que «recoger» de la pantalla.
+   (frase, papel con su recorrido, «Cuándo se hace» y «Cómo se hace»). Fila 925: debajo de la tarea elegida, el mapa de la guía
+   (js/guia-mapa-dibujo.js), que se vuelve a dibujar con cada cambio (ya no hay «Ver la guía para:»). Lo escrito se guarda en `tareas` al momento; no hay nada que «recoger» de la pantalla.
 
    Se guarda como UN paso de la guía del tipo (`listaDeTareas: true`, sus frases en `guion`). Los demás
    pasos que el tipo tuviera (una guía con hitos de antes de marcar la casilla) se dejan como están,
@@ -145476,7 +145650,6 @@ var GuiaSinHitos = (function () {
     var resto = todos.filter(function (p) { return !p.listaDeTareas; });
     var tareas = ((paso && paso.guion) || []).filter(function (g) { return !g.pregunta; }).map(function (g) { return Object.assign({}, g); });
     var elegida = 0, arrastrada = null, mostrada = null;
-    var elegidos = {};   /* «Ver la guía para»: dato -> valor; solo para mirar, no se guarda */
     if (window.GuiasCuando) GuiasCuando.ponerTipo(nombreTipo, { conClase: true });
     /* Fila 824: los cambios hechos en los asuntos de este tipo, para repasarlos aquí (js/cambios-asuntos-repaso.js). */
     var R = window.CambiosAsuntosRepaso && window.CambiosAsuntos ? CambiosAsuntosRepaso.crear(nombreTipo, {
@@ -145494,10 +145667,10 @@ var GuiaSinHitos = (function () {
         '<div class="gsh-cab-herr"><button type="button" class="boton" id="gsh-cancelar">Cancelar</button>' +
         '<button type="button" class="boton boton-principal" id="gsh-guardar">Guardar</button></div></div>' +
       '<div class="gsh-dos"><div class="gsh-izq">' +
-        '<div class="gsh-cambios oculto" id="gsh-cambios"></div><div class="gsh-ver" id="gsh-ver"></div><div id="gsh-lista" class="gsh-lista"></div>' +
+        '<div class="gsh-cambios oculto" id="gsh-cambios"></div><div id="gsh-lista" class="gsh-lista"></div>' +
         '<div class="gsh-anadir"><button type="button" class="boton" id="gsh-anadir">+ Añadir una tarea</button>' +
         '<button type="button" class="boton" id="gsh-anadir-rotulo">+ Añadir rótulo</button></div></div>' +   /* fila 706 */
-      '<div class="gsh-der" id="gsh-der"></div></div>',
+      '<div class="gsh-der-col"><div class="gsh-der" id="gsh-der"></div><div class="gsh-mapa" id="gsh-mapa"></div></div></div>',
       'Guardar');
     if (cuadro) cuadro.classList.add('cuadro-gsh');
 
@@ -145524,14 +145697,17 @@ var GuiaSinHitos = (function () {
       return m.length ? '<div class="gsh-marcas">' + m.join('') + '</div>' : '';
     }
 
-    function pintarVer() {
-      var caja = $('gsh-ver');
-      if (!caja) return;
-      var html = window.GuiaSinHitosMapa ? GuiaSinHitosMapa.barraHTML(tareas, elegidos) : '';
-      caja.classList.toggle('oculto', !html);
-      caja.innerHTML = html;
-      Array.prototype.forEach.call(caja.querySelectorAll('select'), function (s) {
-        s.onchange = function () { if (s.value) elegidos[s.dataset.campo] = s.value; else delete elegidos[s.dataset.campo]; pintarLista(); };
+    /* Fila 925: el mapa de la guía, debajo de la tarea elegida. Pulsar una caja elige esa tarea en la lista. */
+    function valoresDelDato(campo) {
+      var c = (window.GuiasCuando ? GuiasCuando.campos() : []).filter(function (x) { return U.normalizar(x.nombre) === U.normalizar(campo); })[0];
+      return c ? c.valores.slice() : [];
+    }
+    function pintarMapa() {
+      var caja = $('gsh-mapa');
+      if (!caja || !window.GuiaMapaDibujo) return;
+      caja.innerHTML = GuiaMapaDibujo.cajaHTML(tareas, nombreTipo, { valores: valoresDelDato });
+      GuiaMapaDibujo.enganchar(caja, function (id) {
+        for (var i = 0; i < tareas.length; i++) if (tareas[i].id === id) { elegir(i); return; }
       });
     }
 
@@ -145559,7 +145735,7 @@ var GuiaSinHitos = (function () {
     }
 
     function pintarLista(foco) {
-      pintarVer();
+      pintarMapa();
       var caja = $('gsh-lista');
       if (!caja) return;
       caja.innerHTML = '';
@@ -145567,12 +145743,10 @@ var GuiaSinHitos = (function () {
       var n = 0;
       tareas.forEach(function (g, i) {
         if (!g.rotulo) n++;
-        var quitada = !g.rotulo && window.GuiaSinHitosMapa && !GuiaSinHitosMapa.sale(g, elegidos);
         var f = document.createElement('div');
-        f.className = 'gsh-fila' + (g.rotulo ? ' gsh-rotulo' : '') + (i === elegida ? ' elegida' : '') + (quitada ? ' no-sale' : '');
+        f.className = 'gsh-fila' + (g.rotulo ? ' gsh-rotulo' : '') + (i === elegida ? ' elegida' : '');
         f.dataset.pos = i;
         f.draggable = true;
-        if (quitada) f.title = 'En este caso, esta tarea no sale en el asunto';
         f.innerHTML = '<span class="gsh-asa" title="Arrastra para cambiarla de sitio" aria-hidden="true">⠿</span>' +
           '<span class="gsh-num">' + (g.rotulo ? '' : n) + '</span>' +
           '<div class="gsh-cuerpo"><input class="campo gsh-texto" value="' + esc(g.texto) + '" placeholder="' + (g.rotulo ? 'Escribe el rótulo' : 'Escribe la tarea') + '" aria-label="' + (g.rotulo ? 'Rótulo' : 'Tarea ' + n) + '">' + marcasHTML(g) + '</div>' +
@@ -145580,7 +145754,7 @@ var GuiaSinHitos = (function () {
         var caja2 = f.querySelector('.gsh-texto');
         f.addEventListener('click', function (e) { if (!e.target.classList.contains('gsh-meter')) elegir(i); });
         caja2.addEventListener('focus', function () { elegir(i); });
-        caja2.addEventListener('input', function () { g.texto = caja2.value; var d = $('gsh-d-frase'); if (d && elegida === i) d.value = caja2.value; });
+        caja2.addEventListener('input', function () { g.texto = caja2.value; var d = $('gsh-d-frase'); if (d && elegida === i) d.value = caja2.value; pintarMapa(); });
         caja2.addEventListener('keydown', function (e) {
           if (e.key === 'Enter') { e.preventDefault(); meter(i + 1, false); }
           else if (e.key === 'Backspace' && !caja2.value && tareas.length > 1) { e.preventDefault(); tareas.splice(i, 1); elegida = Math.max(0, i - 1); pintarTodo(elegida); }
@@ -145639,6 +145813,7 @@ var GuiaSinHitos = (function () {
         g.texto = this.value;
         var c = document.querySelectorAll('#gsh-lista .gsh-texto')[pos];
         if (c) c.value = this.value;
+        pintarMapa();
       };
       if (!rot) {
         var papel = caja.querySelector('.gsh-papel');

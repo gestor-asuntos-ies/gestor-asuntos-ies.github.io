@@ -7504,9 +7504,9 @@ button.marca-hito:hover { border-color: var(--azul); }
 .gsh-cab-herr { display: flex; gap: 8px; margin-left: auto; }
 
 .gsh-dos { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(280px, 46%) minmax(0, 1fr); gap: 18px; }
-.gsh-izq, .gsh-der { min-height: 0; overflow-y: auto; padding-right: 4px; }
+.gsh-izq, .gsh-der-col { min-height: 0; overflow-y: auto; padding-right: 4px; }
 .gsh-der { padding: 4px 8px 16px 4px; }
-@media (max-width: 760px) { .gsh-dos { grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .gsh-izq, .gsh-der { overflow: visible; } }
+@media (max-width: 760px) { .gsh-dos { grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .gsh-izq, .gsh-der-col { overflow: visible; } }
 
 /* La guía de un vistazo. */
 .gsh-fila { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
@@ -7531,16 +7531,7 @@ button.marca-hito:hover { border-color: var(--azul); }
 .gsh-fila:hover .gsh-meter { display: block; }
 .gsh-anadir { display: flex; gap: 8px; margin-top: 12px; }
 .gsh-anadir .boton { flex: 1 1 0; }
-.gsh-fila.no-sale .gsh-texto, .gsh-fila.no-sale .gp-texto { text-decoration: line-through; color: #9aa5b1; }
-.gsh-fila.no-sale .gsh-marca { opacity: .5; }
-.gsh-fila.no-sale .gsh-num { color: #c3cad2; }
 
-/* «Ver la guía para:» */
-.gsh-ver { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; margin-bottom: 10px; background: #f5f8fb; border: 1px solid #e3e8ee; border-radius: 6px; }
-.gsh-ver.oculto { display: none; }
-.gsh-ver .etiqueta { margin: 0; }
-.gsh-ver label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
-.gsh-ver select { font: inherit; font-size: 14px; padding: 4px 6px; border: 1px solid #c9d1da; border-radius: 5px; }
 
 /* La tarea elegida, en grande. */
 .gsh-der-titulo { margin: 0 0 14px; font-size: 16px; color: #5b6774; font-weight: 600; }
@@ -7619,6 +7610,41 @@ textarea.gsh-como { min-height: 40vh; resize: vertical; line-height: 1.45; displ
 .preparado-lista { list-style: none; margin: 6px 0 0; padding: 0; }
 .preparado-linea { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
 .preparado-texto { flex: 1 1 auto; }
+
+/* ---- css/guia-mapa-dibujo.css ---- */
+/* ============================================================
+   El mapa de la guía (fila 925; js/guia-mapa-dibujo.js): en el asunto, a la derecha de la lista con «Guía» encendida
+   (en lugar de los cinco bloques), y en el editor de la guía a toda la pantalla.
+   ============================================================ */
+.gmd { background: #fff; border: 1px solid #e3e8ee; border-radius: 8px; padding: 12px; }
+.gmd-titulo { display: block; }
+.gmd-nota { margin: 2px 0 8px; }
+.gmd-mapa { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.gmd-caja { border: 1.5px solid #1f3d5f; border-radius: 8px; padding: 6px 8px; background: #fff; cursor: pointer; margin: 0 auto; width: min(100%, 340px); text-align: left; font-size: 14px; }
+.gmd-caja small { display: block; color: #6a7683; font-size: 12px; font-weight: 400; }
+.gmd-caja.sin-ayuda { border-style: dashed; }
+.gmd-caja.si { box-shadow: 0 0 0 2px #9fc0e3; }
+.gmd-caja.no { border-color: #b7bec7; opacity: .55; background: #f3f4f6; }
+.gmd-caja.duda { background: #fff7e0; border-color: #ecc866; }
+.gmd-caja.he { background: #e6f4ec; border-color: #1a7f4b; }
+.gmd-caja.sel { outline: 3px solid #e0a31a; }
+.gmd-caja:focus-visible { outline: 2px solid var(--azul, #1f4e79); outline-offset: 1px; }
+.gmd-caja .gmd-ademas { font-style: italic; }
+.gmd-raya { width: 2px; height: 14px; background: #b7bec7; margin: 0 auto; }
+.gmd-rama { display: grid; gap: 6px 10px; border: 1px dashed #b7bec7; border-radius: 8px; padding: 6px 8px; }
+.gmd-rama .gmd-caja { width: 100%; }
+.gmd-dato { text-align: center; font-size: 12px; color: #6a7683; }
+.gmd-valor { text-align: center; font-weight: 600; font-size: 13px; }
+.gmd-vacia { color: #6a7683; }
+.gmd-ley { font-size: 12px; color: #6a7683; margin-top: 10px; }
+
+/* En el asunto: el mapa ocupa el sitio de los cinco bloques mientras «Guía» está encendida. */
+.trabajo-der.con-mapa > .ficha-plegables { display: none; }
+.trabajo-der > .agi-mapa:empty { display: none; }
+.ash-tarea.agi-elegida { box-shadow: 0 0 0 3px #e0a31a; }
+
+/* En el editor de la guía a toda la pantalla: debajo de la tarea elegida. */
+.gsh-mapa { margin-top: 18px; }
 
 /* ---- css/plantilla-correo-pantalla.css ---- */
 /* ============================================================
