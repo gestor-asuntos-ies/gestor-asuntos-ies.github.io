@@ -11526,7 +11526,7 @@ var GuiasGuion = (function () {
   function limpiarAyuda(ay) {
     if (!ay || !window.AyudasTarea || !AyudasTarea.de(String(ay.tipo || ''))) return null;
     var r = { tipo: String(ay.tipo) };
-    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera', 'aquienEntrega', 'concepto', 'plantillaCorreo'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera', 'aquienEntrega', 'concepto', 'plantillaCorreo', 'tipoNuevo'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
     /* Fila 944: «¿Qué datos?» y «¿Qué datos se enseñan?»: una lista de nombres. */
     ['datos', 'ver'].forEach(function (k) {
       if (!Array.isArray(ay[k])) return;
@@ -20625,7 +20625,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '14-dic-2026 · 22:30';
+App.VERSION = '14-dic-2026 · 23:29';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20778,6 +20778,7 @@ App.VERSION = '14-dic-2026 · 22:30';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '964', fecha: '2026-12-14', texto: 'Nueva acción «Abrir otro asunto» para las tareas de la guía: eliges de qué tipo es el asunto que viene después y, en el asunto, el botón «Abrir el asunto» abre «Nuevo asunto» con la misma persona y los datos comunes ya escritos (cada uno con un aviso «Viene de…: revísalo»). Al crearlo los dos quedan unidos: la ficha dice «Sigue en» y «Viene de», y la tarea queda hecha sola. Si la persona ya tiene uno abierto de ese tipo, puedes «Unir con ese».' },
   { id: '963', fecha: '2026-12-14', texto: 'Nueva acción «Avisar por correo» para las tareas de la guía: eliges la plantilla de correo (sin documento adjunto) y, en el asunto, el botón «Avisar» abre el correo ya preparado. Al salir el correo la tarea queda hecha sola, con «Avisado · fecha · quién», venga el correo de donde venga (también desde «Enviar ▾»). Si la plantilla falta, la tarea dice «Falta: la plantilla de correo».' },
   { id: '961', fecha: '2026-12-14', texto: 'En «Cobrado», si escribes un concepto que no está en la lista de precios, sale el aviso y el botón «Crearlo»: lo creas ahí mismo y vuelves con su precio y el importe puestos. Si el concepto no existe, no se guarda el cobro hasta elegir uno o crearlo.' },
   { id: '960', fecha: '2026-12-14', texto: 'Los tipos de asunto nuevos nacen ya como lista de tareas: la casilla «Sin hitos» sale marcada al crearlos (puedes desmarcarla si quieres un tipo con hitos). Los tipos que ya existían no cambian.' },
@@ -26510,6 +26511,7 @@ App.nuevoAsuntoCon = function (opciones) {
 
   App.ir('nuevo');
   App.E.nuevo.viaInicial = opciones.viaInicial || null;
+  App.E.nuevo.origenSiguiente = opciones.origenSiguiente || null;   /* fila 964: viene de la tarea «Abrir otro asunto» de otro asunto */
   if (categoria) App.elegirCategoria(categoria);
 
   if (tipoObj) {
@@ -50216,7 +50218,8 @@ window.RepartirFicheros = RepartirFicheros;
         '</div>' +
       '</header>' +
       '<div id="ficha-fin-tramite"></div>' +   /* fila 845: «Cerrado el…» y «Fin del trámite» de un asunto cerrado */
-      '<div id="ficha-importante"></div>' +   /* fila 867: la franja «Importante» */
+      '<div id="ficha-importante"></div>' +
+      '<div id="ficha-unidos"></div>' +   /* fila 964: «Sigue en» y «Viene de» */   /* fila 867: la franja «Importante» */
       '<div id="ficha-presencia"></div>' +
       '<div id="ficha-sellos"></div>' +
       '<div id="ficha-firmas"></div>' +
@@ -50249,6 +50252,7 @@ window.RepartirFicheros = RepartirFicheros;
     pintarAcciones(a, abierto);
     if (window.FinTramite) FinTramite.pintarLinea($('ficha-fin-tramite'), a, !abierto);   /* fila 845 */
     if (window.NotasFijadasVer) NotasFijadasVer.pintarFranja(a);   /* fila 867 */
+    if (window.AbrirAsunto) AbrirAsunto.pintarLineas($('ficha-unidos'), a);   /* fila 964 */
     N.pintarNotas(a, abierto);
     N.pintarAvisoDeTipo(a, tipo);
     N.pintarGuia(a, tipo, abierto);
@@ -55568,7 +55572,13 @@ window.HitosDocumentos = HitosDocumentos;
     DuplicadosAviso.pintar(c, b, function (nombre, archivado) {
       if (archivado) irAlCandidatoArchivado(nombre, categoria, tercero);
       else irAlCandidatoAbierto(nombre);
-    });
+    }, unirDeOrigen());
+  }
+
+  /* Fila 964: con origen (se viene de «Abrir otro asunto»), cada asunto abierto del mismo tipo ofrece «Unir con ese»; el propio origen no. */
+  function unirDeOrigen() {
+    var o = window.AbrirAsunto && AbrirAsunto.deOrigen();
+    return o ? { puede: function (nombre) { return nombre !== o.nombre; }, unir: AbrirAsunto.unirCon } : null;
   }
 
   /* Se envuelve la función que repinta la vista previa, para no tener
@@ -55810,19 +55820,20 @@ var DuplicadosAviso = (function () {
     return { texto: R ? R.nombreParaVer(a) : nombre, candado: R ? R.candadoHtml(a) : '' };
   }
 
-  function listaHTML(nombres, clase, archivado) {
+  function listaHTML(nombres, clase, archivado, unir) {
     return '<ul class="lista-parecidos">' + nombres.slice(0, MAX).map(function (n) {
       var v = comoVer(n, archivado);
       return '<li><button type="button" class="enlace parecido ' + clase + '" data-nombre="' + U.escapar(n) + '"' +
         (archivado ? ' data-archivado="1"' : '') + '>' + v.candado + U.escapar(v.texto) + '</button>' +
-        (archivado ? ' <span class="parecido-etiqueta">cerrado</span>' : '') + '</li>';
+        (archivado ? ' <span class="parecido-etiqueta">cerrado</span>' : '') +
+        (unir && unir.puede(n) ? ' <button type="button" class="boton boton-chico parecido-unir" data-unir="' + U.escapar(n) + '">Unir con ese</button>' : '') + '</li>';   /* fila 964 */
     }).join('') + '</ul>' +
     (nombres.length > MAX ? '<p class="nota">Y ' + (nombres.length - MAX) + ' más.</p>' : '');
   }
 
   /* Pinta el recuadro en `caja`. Devuelve si ha salido. `ir(nombre,
      archivado)`: lo que hace pulsar uno. */
-  function pintar(caja, b, ir) {
+  function pintar(caja, b, ir, unir) {
     if (!b.rojo.length && !b.archivados.length && !b.gris.length) {
       caja.className = 'oculto';
       caja.innerHTML = '';
@@ -55831,7 +55842,7 @@ var DuplicadosAviso = (function () {
     caja.className = 'aviso aviso-parecidos';
     caja.innerHTML =
       (b.rojo.length ? '<div class="parecidos-bloque parecido-mismo-tipo-bloque"><strong>Ya tiene abierto un asunto de este tipo</strong>' +
-        listaHTML(b.rojo, 'parecido-mismo-tipo', false) + '</div>' : '') +
+        listaHTML(b.rojo, 'parecido-mismo-tipo', false, unir) + '</div>' : '') +
       (b.archivados.length ? '<div class="parecidos-bloque"><strong>Cerrado hace poco, del mismo tipo</strong>' +
         listaHTML(b.archivados, 'parecido-archivado', true) + '</div>' : '') +
       (b.gris.length ? '<div class="parecidos-bloque parecido-otros-bloque"><strong>Otros asuntos abiertos de este tercero</strong>' +
@@ -55839,6 +55850,9 @@ var DuplicadosAviso = (function () {
       '<p class="nota parecidos-pie">Es solo un aviso. Si es otra gestión, créalo sin más.</p>';
     Array.prototype.forEach.call(caja.querySelectorAll('.parecido'), function (el) {
       el.onclick = function () { ir(el.dataset.nombre, el.dataset.archivado === '1'); };
+    });
+    Array.prototype.forEach.call(caja.querySelectorAll('[data-unir]'), function (el) {   /* fila 964: «Unir con ese» (solo si se viene de «Abrir otro asunto») */
+      el.onclick = function () { unir.unir(el.dataset.unir); };
     });
     return true;
   }
@@ -107301,6 +107315,7 @@ var AsuntoRenombrar = (function () {
       }
     });
 
+    if (window.AbrirAsunto) await AbrirAsunto.alMoverAsunto(claveVieja, claveNueva);   /* fila 964: «Sigue en» / «Viene de» de un asunto antiguo sin número */
     if (window.Encargos) await Encargos.alMoverAsunto(claveVieja, claveNueva);   /* fila 289: el nombre guardado en sus encargos */
     if (window.Actividades) await Actividades.alMoverAsunto(claveVieja, claveNueva);   /* fila 306 */
     if (window.DatosDeLista) await DatosDeLista.alMoverAsunto(claveVieja, claveNueva);   /* fila 722: las columnas de su lista pegada */
@@ -141373,6 +141388,9 @@ var AsuntoSinHitos = (function () {
       if (window.AsuntoGuiaMapa) AsuntoGuiaMapa.pintar(a, abierto, filas !== lista ? filas : null);   /* fila 925: el mapa de la guía, a la derecha */
       if (window.SoltarDocumento && abierto) Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) { SoltarDocumento.enganchar(el, a); });   /* fila 686 */
     });
+    if (window.AbrirAsunto && abierto && tareasDe(a, h).some(function (g) { return g.ayuda && g.ayuda.tipo === 'abrirAsunto' && g.hecho; })) {   /* fila 964: el asunto unido que ya no está */
+      AbrirAsunto.sincronizar(a, h).then(function (cambio) { if (cambio && window.HitosPanel) HitosPanel.programarRepintado(); }, function () { /* accesorio */ });
+    }
     /* Fila 703: los papeles que han llegado por otro camino se unen solos y las tareas de papel completas quedan hechas. */
     if (window.TareaPapel && abierto && tareasDe(a, h).some(function (g) { return g.papel || g.ayuda; })) {
       TareaPapel.sincronizar(a, h).then(function (cambio) { if (cambio && window.HitosPanel) HitosPanel.programarRepintado(); });
@@ -143488,6 +143506,11 @@ var AyudasTarea = (function () {
       opciones: function () { return []; },
       lineaCada: 'Al pulsar «Avisar», la ventana de correo sale con las plantillas del tipo para elegir una.'
     },
+    /* Fila 964: Abrir otro asunto (de qué tipo es el asunto que viene después: el nombre del tipo). Se busca escribiendo. */
+    tipoNuevo: {
+      campo: 'tipoNuevo', falta: 'de qué tipo es el asunto nuevo', titulo: '¿De qué tipo es el asunto nuevo?',
+      opciones: function () { return []; }
+    },
     espera: {
       campo: 'espera', falta: 'si se espera respuesta', titulo: '¿Después se espera respuesta?',
       opciones: function () { return [{ valor: 'No', linea: 'La tarea queda hecha y el asunto sigue.' }, { valor: 'Sí', linea: 'La tarea queda «Esperando a…» con un día para reclamar.' }]; }
@@ -143507,6 +143530,7 @@ var AyudasTarea = (function () {
     { id: 'copiar', bloque: 'doc', nombre: 'Copiar a otra carpeta', linea: 'Copia el documento registrado a una carpeta de fuera del asunto.', preguntas: ['doc'], boton: 'Copiar', paso: '' },
     { id: 'llamar', bloque: 'sin', nombre: 'Llamar', linea: 'Abre «Apuntar llamada» y se marca al apuntarla.', preguntas: ['aquien', 'espera'], boton: 'Apuntar la llamada', paso: '' },
     { id: 'avisar', bloque: 'sin', nombre: 'Avisar por correo', linea: 'Abre el correo con la plantilla y se marca sola al salir.', preguntas: ['plantillaCorreo', 'espera'], boton: 'Avisar', paso: '' },   /* fila 963 */
+    { id: 'abrirAsunto', bloque: 'sin', nombre: 'Abrir otro asunto', linea: 'Abre el asunto siguiente con la misma persona y deja los dos unidos.', preguntas: ['tipoNuevo'], boton: 'Abrir el asunto', paso: '' },   /* fila 964 */
     { id: 'grabar', bloque: 'sin', ventana: 'seneca', nombre: 'Grabar o cambiar datos', linea: 'Para lo que se hace en Séneca o en otro programa. Se marca al pulsar «Grabado».', preguntas: [], boton: 'Grabado', paso: '' },
     { id: 'rellenar', bloque: 'sin', datos: 'rellenar', nombre: 'Rellenar datos del asunto', linea: 'Pide los datos que se elijan dentro de la tarea y se marca cuando están todos puestos.', preguntas: ['datos'], boton: '', paso: '' },
     { id: 'comprobar', bloque: 'sin', datos: 'comprobar', nombre: 'Comprobar', linea: 'Enseña los datos que se eligen para compararlos con el papel, con «Está bien» y «Falta algo».', preguntas: ['ver'], boton: '', paso: '' },
@@ -143573,7 +143597,7 @@ var AyudasTarea = (function () {
     var d = ay && de(ay.tipo);
     if (!d) return '';
     var p = [d.nombre];
-    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'aquienEntrega', 'donde', 'concepto', 'plantillaCorreo', 'datos', 'ver'].forEach(function (q) {
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'aquienEntrega', 'donde', 'concepto', 'plantillaCorreo', 'tipoNuevo', 'datos', 'ver'].forEach(function (q) {
       if (d.preguntas.indexOf(q) !== -1 && lleno(ay[q])) p.push(ay[q] === CADA ? 'se elige en cada asunto' : textoDeRespuesta(q, ay[q]));
     });
     if (ay.espera === 'Sí') p.push('después se espera');
@@ -143745,6 +143769,7 @@ var AyudasTareaEditor = (function () {
     }
     if ((campo === 'datos' || campo === 'ver') && window.AccionesDatosEditor) return AccionesDatosEditor.preguntaHTML(gid, h, ay, a, campo);   /* fila 944 */
     if (campo === 'plantillaCorreo' && window.AvisarPorCorreo) return AvisarPorCorreo.preguntaHTML(gid, h, ay, a);   /* fila 963 */
+    if (campo === 'tipoNuevo' && window.AbrirAsunto) return AbrirAsunto.preguntaHTML(gid, h, ay);   /* fila 964 */
     if (campo === 'concepto') return conceptoHTML(gid, h, ay);   /* fila 943: se busca escribiendo */
     if (campo === 'donde' && window.SitiosGuardado) { try { SitiosGuardado.cargar(); } catch (e0) { /* con los que haya */ } }   /* fila 942: los sitios, ya leídos */
     var ops = campo === 'plantilla' ? ((plantillasLeidas(a, ay.doc) || []).map(function (n) { return { valor: n, linea: 'El botón «Generar» usa siempre esta plantilla.' }; })) : p.opciones({ a: a });
@@ -143829,6 +143854,7 @@ var AyudasTareaEditor = (function () {
     });
     if (window.AccionesDatosEditor) AccionesDatosEditor.enganchar(panel, a, t, guardar, guardarCampo);   /* fila 944 */
     if (window.AvisarPorCorreo) AvisarPorCorreo.enganchar(panel);   /* fila 963: la búsqueda de la plantilla */
+    if (window.AbrirAsunto) AbrirAsunto.enganchar(panel);   /* fila 964: la búsqueda del tipo */
     var conc = panel.querySelector('[data-ay-concepto]');
     if (conc) conc.onchange = async function () {   /* fila 943 */
       var texto = conc.value.trim();
@@ -143886,6 +143912,7 @@ var AyudasTareaAsunto = (function () {
     var ay = g.ayuda, f = AyudasTarea.falta(ay);
     if (f) return f;
     if (ay.tipo === 'avisar' && window.AvisarPorCorreo) return AvisarPorCorreo.faltaDe(a, ay);   /* fila 963: la plantilla borrada o que ahora adjunta un documento */
+    if (ay.tipo === 'abrirAsunto' && window.AbrirAsunto) return AbrirAsunto.faltaDe(ay);   /* fila 964: el tipo ya no existe */
     if (ay.tipo === 'generar' && window.AyudasTareaEditor) {
       var lista = AyudasTareaEditor.plantillasLeidas(a, ay.doc);
       if (lista && !lista.length) return 'una plantilla de ' + ay.doc;
@@ -143898,8 +143925,9 @@ var AyudasTareaAsunto = (function () {
   function ofertaDe(g, a) {
     if (g.hecho || g.noaplica || g.espera) return null;
     var ay = AyudasTarea.efectiva(g), d = AyudasTarea.de(ay.tipo);
+    if (ay.tipo === 'abrirAsunto' && window.AbrirAsunto && AbrirAsunto.esGrupo(a)) return { nota: 'Para un grupo, en una próxima versión' };   /* fila 964 */
     if (AyudasTarea.datosDe(ay)) return null;   /* fila 944: Rellenar y Comprobar llevan sus controles bajo la frase (js/acciones-datos.js) */
-    if (ay.tipo === 'llamar' || ay.tipo === 'avisar' || AyudasTarea.ventanaDe(ay)) return { k: ay.tipo, texto: d.boton };   /* fila 963: Avisar */   /* fila 942: Grabado, Entregado, Recogido, Publicado, Pagado, Archivado */
+    if (ay.tipo === 'llamar' || ay.tipo === 'avisar' || ay.tipo === 'abrirAsunto' || AyudasTarea.ventanaDe(ay)) return { k: ay.tipo, texto: d.boton };   /* fila 963: Avisar */   /* fila 942: Grabado, Entregado, Recogido, Publicado, Pagado, Archivado */
     var doc = AyudasTarea.documentoDe(a, g);
     if (ay.tipo === 'copiar') return doc.numero || doc.varios.length ? { k: 'copiar', texto: d.boton } : { espera: ay.doc };
     var est = TareaPapel.estado(a, g);
@@ -143964,6 +143992,7 @@ var AyudasTareaAsunto = (function () {
     if (g.ayuda) h += preguntaHTML(g, a);
     if (window.AccionesSinDocumento) h += AccionesSinDocumento.lineaHTML(g);   /* fila 942: lo apuntado, en verde */
     if (window.AvisarPorCorreo) h += AvisarPorCorreo.lineaHTML(g);   /* fila 963: «Avisado · fecha · quién» */
+    if (window.AbrirAsunto) h += AbrirAsunto.lineaHTML(g);   /* fila 964: «Abierto <TIPO> <nº> · fecha · quién» */
     if (window.AccionesDatos && g.ayuda) h += AccionesDatos.cajaHTML(g, a);   /* fila 944: Rellenar datos del asunto y Comprobar */
     var guiaT = editable ? AyudasTareaEditor.tareaDeGuia(a, gf.id) : null;
     var ay = guiaT ? guiaT.ayuda : g.ayuda;   /* encendida, manda la guía (la copia de una tarea hecha no se pone al día) */
@@ -144036,6 +144065,7 @@ var AyudasTareaAsunto = (function () {
     if (siguientePregunta(g, a)) { preguntas[g.id] = { campo: '' }; seguir[g.id] = true; repintar(); return; }
     if (ay.tipo === 'llamar') { if (window.Llamadas) Llamadas.abrirDeTarea(a, h, g); return; }
     if (ay.tipo === 'avisar') { if (window.AvisarPorCorreo) AvisarPorCorreo.abrir(a, h, g); return; }   /* fila 963 */
+    if (ay.tipo === 'abrirAsunto') { if (window.AbrirAsunto) AbrirAsunto.abrir(a, h, g); return; }   /* fila 964 */
     if (AyudasTarea.ventanaDe(ay)) { AccionesSinDocumento.abrir(a, h, g, boton, guardar); return; }   /* fila 942 */
     await fijarDoc(a, h, gp);
     var doc = gp.papelDoc && gp.papelDoc.numero;
@@ -144690,6 +144720,276 @@ var AvisarPorCorreo = (function () {
            apuntarEnvio: apuntarEnvio, tareaQueMarca: tareaQueMarca, alEnviar: alEnviar, lineaHTML: lineaHTML };
 })();
 window.AvisarPorCorreo = AvisarPorCorreo;
+
+;
+/* ---- js/abrir-asunto-siguiente.js ---- */
+/* ============================================================
+   abrir-asunto-siguiente.js — la acción «Abrir otro asunto» de una tarea de la guía (fila 964, docs/964-ABRIR-EL-ASUNTO-SIGUIENTE.md; tema 946).
+
+   Una tarea de la guía con la acción `abrirAsunto` lleva `ayuda: { tipo: 'abrirAsunto', tipoNuevo }` (`tipoNuevo`: el nombre del tipo del asunto que viene después).
+   En el asunto, la tarea sin hacer ofrece «Abrir el asunto»: abre «Nuevo asunto» con la fecha de hoy, ese tipo y la misma persona (sin persona si el tipo
+   no admite su clase). `App.E.nuevo.origenSiguiente = { nombre, numero, hito, tarea, campos }` es el origen: lo lleva `App.nuevoAsuntoCon`.
+   - Los datos que los dos tipos tienen con la misma clave salen escritos con el valor del primero y un aviso ámbar «Viene de …: revísalo» con «Está bien».
+   - Al crear el asunto (gancho `Gestor.alCrearAsunto`) quedan unidos POR NÚMERO de asunto: `ficha.sigueEn: [numero]` en el primero y `ficha.vieneDe: numero` en el
+     nuevo (un asunto antiguo sin número guarda su nombre, y `alMoverAsunto` lo pone al día si se renombra). La tarea queda hecha con «Abierto <TIPO> <nº> · fecha · quién».
+   - Con un asunto abierto igual, el recuadro de «Nuevo asunto» ofrece «Unir con ese» (`unirCon`): no crea nada y une los dos.
+   - La cabecera de la ficha enseña «Sigue en: …» y «Viene de: …» (`pintarLineas`); cada uno se pulsa y lleva al otro, también al archivado.
+   - Si el asunto unido ya no existe (papelera), la línea desaparece y la tarea vuelve a sin hacer (`sincronizar`).
+   ============================================================ */
+var AbrirAsunto = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function norm(t) { return U.normalizar(String(t || '')); }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function quien() { return (window.Hitos && Hitos._guionInterno && Hitos._guionInterno.quien && Hitos._guionInterno.quien()) || (window.App && App.E && App.E.usuario) || ''; }
+  function fechaLarga(iso) { return window.TareaHecha ? TareaHecha.fechaLarga(iso) : String(iso || '').slice(0, 10); }
+  function fichaDe(a) { return (a && a.ficha) || (App.E.registro && App.E.registro.asuntos && App.E.registro.asuntos[a && a.nombre]) || {}; }
+  function numeroDe(a) { return fichaDe(a).numero || (a && a.leido && a.leido.numero) || ''; }
+  function tipoDe(a) { return fichaDe(a).tipo || (a && a.leido && a.leido.tipo) || ''; }
+  function nombreDeLaLista(nombre) { return (App.E.listaAbiertos || []).filter(function (x) { return x.nombre === nombre; })[0] || null; }
+  function etiqueta(tipo, numero) { return (tipo ? tipo + ' ' : '') + numero; }
+  function elTipo(nombre) { return (App.E.tipos || []).filter(function (t) { return t.tipo === nombre; })[0] || null; }
+
+  /* ---------- el panel de la guía: «¿De qué tipo es el asunto nuevo?» ---------- */
+
+  function preguntaHTML(gid, h, ay) {
+    var tipos = (App.E.tipos || []).slice().sort(function (x, y) { return norm(x.tipo) < norm(y.tipo) ? -1 : 1; });
+    var ops = tipos.map(function (t) {
+      return '<label class="ay-op" data-ay-busca-t="' + esc(norm(t.tipo)) + '"><input type="radio" name="ay-q-' + esc(gid) + '-tipoNuevo" data-ay-q="tipoNuevo" value="' + esc(t.tipo) + '"' + (ay.tipoNuevo === t.tipo ? ' checked' : '') + '>' +
+        '<span><b>' + esc(t.tipo) + '</b></span></label>';
+    }).join('');
+    return h + '<input type="text" class="campo ay-doc" data-ay-busca-tipo="1" placeholder="Escribe para buscar el tipo" aria-label="Buscar el tipo del asunto nuevo">' + ops;
+  }
+
+  /* Filtra los tipos del panel por lo escrito (sin tildes ni mayúsculas). */
+  function enganchar(panel) {
+    var campo = panel.querySelector('[data-ay-busca-tipo]');
+    if (!campo) return;
+    campo.oninput = function () {
+      var t = norm(campo.value);
+      Array.prototype.forEach.call(panel.querySelectorAll('[data-ay-busca-t]'), function (l) { l.style.display = !t || l.getAttribute('data-ay-busca-t').indexOf(t) !== -1 ? '' : 'none'; });
+    };
+  }
+
+  /* Lo que falta para que la tarea funcione en este asunto: el tipo ya no existe. */
+  function faltaDe(ay) {
+    if (!ay || !ay.tipoNuevo) return '';
+    return elTipo(ay.tipoNuevo) ? '' : 'el tipo del asunto nuevo («' + ay.tipoNuevo + '» ya no existe)';
+  }
+
+  function esGrupo(a) { return !!(window.AsuntoDeGrupo && AsuntoDeGrupo.esGrupo(a)); }
+
+  /* ---------- buscar un asunto por su número ---------- */
+
+  var indice = null, indiceEn = 0;
+  async function leerIndice() {
+    if (indice && Date.now() - indiceEn < 30000) return indice;
+    try { var l = await Base.leer(); indice = (l && l.asuntos) || []; indiceEn = Date.now(); return indice; }
+    catch (e) { return null; }
+  }
+  function olvidarIndice() { indice = null; }
+
+  /* { abierto: true, a, tipo } · { archivado: true, nombre, tipo, categoria } · null (no está) · undefined (no se ha podido leer el ARCHIVO). */
+  async function buscar(numero) {
+    if (!numero) return null;
+    var ab = (App.E.listaAbiertos || []).filter(function (x) { return numeroDe(x) === numero || x.nombre === numero; })[0];
+    if (ab) return { abierto: true, a: ab, tipo: tipoDe(ab) };
+    var cerrado = (App.E.listaArchivo || []).filter(function (x) { return x.nombre === numero || (numero && x.nombre.indexOf(numero) !== -1); })[0];
+    if (cerrado) return { archivado: true, nombre: cerrado.nombre, tipo: (cerrado.leido && cerrado.leido.tipo) || '', categoria: '' };
+    var ind = await leerIndice();
+    if (!ind) return undefined;
+    var f = ind.filter(function (x) { return (x.numero && x.numero === numero) || x.clave === numero || x.nombre === numero; })[0];
+    return f ? { archivado: true, nombre: f.clave || f.nombre || '', tipo: f.tipo || '', categoria: f.categoria || '' } : null;
+  }
+
+  /* Pulsar «Sigue en» / «Viene de»: la ficha del otro (la del archivado, en solo consulta). */
+  async function ir(numero) {
+    var r = await buscar(numero);
+    if (!r) { U.aviso('Ese asunto ya no está.', 'ambar'); return; }
+    if (r.abierto) { if (!(window.Navegacion && Navegacion.abrirAbierto(r.a.nombre)) && App.abrirFicha) App.abrirFicha(r.a, 'abierto'); return; }
+    try {
+      var leido = Nombres.leer(r.nombre, App.E.tipos), tercero = leido && leido.resto ? Nombres.terceroDeResto(leido.resto) : '';
+      var objeto = window.OtrosDelTercero && OtrosDelTercero.montarArchivado ? await OtrosDelTercero.montarArchivado(r.nombre, r.categoria || (leido && leido.categoria) || '', tercero) : null;
+      if (objeto && App.abrirFicha) { App.abrirFicha(objeto, 'archivado'); return; }
+    } catch (e) { /* se sigue con la búsqueda del ARCHIVO */ }
+    App.ir('archivo');
+    var campo = $('buscar-archivo');
+    if (campo) campo.value = numero;
+    if (App.E.listaArchivo && App.E.listaArchivo.length) App.pintarArchivo(); else if (App.verArchivo) App.verArchivo();
+  }
+
+  /* ---------- las líneas de la cabecera: «Sigue en» y «Viene de» ---------- */
+
+  async function pintarLineas(caja, a) {
+    if (!caja) return;
+    var f = fichaDe(a), sigue = Array.isArray(f.sigueEn) ? f.sigueEn : [], viene = f.vieneDe || '';
+    caja.dataset.para = a.nombre;
+    if (!sigue.length && !viene) { caja.innerHTML = ''; return; }
+    async function resolver(lista) {
+      var s = [];
+      for (var i = 0; i < lista.length; i++) { var r = await buscar(lista[i]); if (r !== null) s.push({ numero: lista[i], tipo: r ? r.tipo : '' }); }
+      return s;
+    }
+    var s1 = await resolver(sigue), s2 = await resolver(viene ? [viene] : []);
+    if (caja.dataset.para !== a.nombre || !caja.isConnected) return;
+    function enlaces(l) { return l.map(function (x) { return '<button type="button" class="enlace" data-unido="' + esc(x.numero) + '">' + esc(etiqueta(x.tipo, x.numero)) + '</button>'; }).join(', '); }
+    caja.innerHTML = (s1.length ? '<p class="nota ficha-unido">Sigue en: ' + enlaces(s1) + '</p>' : '') + (s2.length ? '<p class="nota ficha-unido">Viene de: ' + enlaces(s2) + '</p>' : '');
+    Array.prototype.forEach.call(caja.querySelectorAll('[data-unido]'), function (b) { b.onclick = function () { ir(b.dataset.unido); }; });
+  }
+
+  /* ---------- el botón «Abrir el asunto» ---------- */
+
+  async function buscarPersona(a) {
+    var f = fichaDe(a), categoria = f.categoria || (a.leido && a.leido.categoria) || '', quien = f.tercero || (a.leido && a.leido.resto && Nombres.terceroDeResto(a.leido.resto)) || '';
+    if (!categoria || !quien || !App.E.datos || esGrupo(a)) return null;
+    var fuente = await Datos.cargar(App.E.datos, categoria);
+    var lista = Datos.buscar(fuente.lista, quien, 1);
+    if (!lista.length) lista = Datos.buscar(fuente.lista, quien.replace(/[\s\d]+$/, ''), 1);
+    if (!lista.length) lista = Datos.buscar(fuente.lista, String(quien).replace(/\s+\S*\d\S*\s*$/, '').trim(), 1);
+    return lista.length ? Object.assign({}, lista[0], { categoria: lista[0].categoria || categoria }) : null;
+  }
+
+  async function abrir(a, h, g) {
+    if (soloLectura() || esGrupo(a)) return;
+    var ay = AyudasTarea.efectiva(g), tipo = ay && elTipo(ay.tipoNuevo);
+    if (!tipo) { U.aviso('No encuentro el tipo «' + (ay && ay.tipoNuevo) + '».', 'ambar'); return; }
+    var persona = null;
+    try { persona = await buscarPersona(a); } catch (e) { persona = null; }
+    var f = fichaDe(a);
+    var origen = { nombre: a.nombre, numero: numeroDe(a), hito: h.id, tarea: g.id, campos: JSON.parse(JSON.stringify(f.campos || {})), tipo: tipoDe(a) };
+    var op = { tipo: tipo.tipo, fecha: U.hoyIso(), origenSiguiente: origen };
+    if (persona && App.tipoEncajaConTercero(tipo, persona)) op.tercero = persona;   /* un tipo que no admite su clase sale sin persona */
+    App.nuevoAsuntoCon(op);
+  }
+
+  /* El origen de lo que se está abriendo en «Nuevo asunto», o null. */
+  function deOrigen() { return (App.E && App.E.nuevo && App.E.nuevo.origenSiguiente) || null; }
+
+  /* ---------- los datos comunes, en ámbar ---------- */
+
+  /* Gancho de `App.alFijarTercero`: tras pintar los datos del tipo, los que el primer asunto también tiene salen escritos, cada uno con su aviso. */
+  function alFijarTercero() {
+    var o = deOrigen(), cont = $('campos-lista-nuevo'), items = (App.E.nuevo && App.E.nuevo.configCampos) || [];
+    if (!o || !cont || !items.length) return;
+    o.confirmados = o.confirmados || {};
+    items.forEach(function (item, i) {
+      var c = o.campos && o.campos[item.clave], v = c && c.valor != null ? String(c.valor) : '';
+      if (!v || !cont.children[i]) return;
+      item.valorInicial = v;
+      var fila = App.filaCampoNuevo(item);
+      cont.replaceChild(fila, cont.children[i]);
+      if (o.confirmados[item.clave]) return;
+      var aviso = document.createElement('div');
+      aviso.className = 'campo-aviso-ambar origen-aviso';
+      aviso.innerHTML = 'Viene de ' + esc(etiqueta(o.tipo, o.numero || o.nombre)) + ': revísalo <button type="button" class="boton boton-chico" data-origen-bien="1">Está bien</button>';
+      fila.appendChild(aviso);
+      function quitar() { o.confirmados[item.clave] = true; if (aviso.parentNode) aviso.parentNode.removeChild(aviso); }
+      aviso.querySelector('[data-origen-bien]').onclick = quitar;
+      item.entradaEl.addEventListener('input', quitar);
+      item.entradaEl.addEventListener('change', quitar);
+    });
+  }
+
+  /* ---------- unir y marcar ---------- */
+
+  /* Une los dos asuntos y deja hecha la tarea del primero. `nuevo`: { nombre, numero, tipo }. */
+  async function unir(o, nuevo) {
+    var idNuevo = nuevo.numero || nuevo.nombre, idViejo = o.numero || o.nombre;
+    await App.anotar(nuevo.nombre, { vieneDe: idViejo });
+    await App.anotarLista(o.nombre, 'sigueEn', { anadir: [idNuevo] });
+    var origen = nombreDeLaLista(o.nombre) || { nombre: o.nombre };
+    var f = fichaDe(origen);
+    if (f && Array.isArray(f.sigueEn) && f.sigueEn.indexOf(idNuevo) === -1) f.sigueEn.push(idNuevo);
+    if (window.RegistroAsunto) {
+      try { await RegistroAsunto.auto({ nombre: nuevo.nombre }, 'Viene de ' + etiqueta(o.tipo, idViejo)); } catch (e0) { /* accesorio */ }
+    }
+    await marcar(origen, o, idNuevo, etiqueta(nuevo.tipo, idNuevo));
+  }
+
+  async function marcar(origen, o, idNuevo, texto) {
+    if (!window.Hitos || !window.AsuntoSinHitos) return;
+    var hitos = await Hitos.hitosDe(o.nombre), h = Hitos.buscar(hitos, o.hito) || AsuntoSinHitos.hitoDe(hitos);
+    if (!h) return;
+    var g = Hitos.guionDe(origen, h).filter(function (x) { return x.id === o.tarea; })[0];
+    if (!g || g.hecho) return;
+    var hoy = U.hoyIso();
+    await Hitos.marcarConDatos(o.nombre, h.id, g.id, { fecha: hoy, numeroUnido: idNuevo, texto: 'Abierto ' + texto + ' · ' + fechaLarga(hoy) + ' · ' + quien() });
+    if (window.RegistroAsunto) await RegistroAsunto.auto(origen, 'Tarea «' + g.texto + '»: abierto ' + texto);
+    if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(origen, h, g, true);
+  }
+
+  /* «Unir con ese» (js/duplicados-aviso.js): no se crea nada; se une con el asunto abierto que ya tiene la persona. */
+  async function unirCon(nombre) {
+    var o = deOrigen(), b = nombreDeLaLista(nombre);
+    if (!o || !b || soloLectura()) return;
+    try {
+      await unir(o, { nombre: b.nombre, numero: numeroDe(b), tipo: tipoDe(b) });
+      U.aviso('Los dos asuntos quedan unidos.', 'bueno');
+      App.E.nuevo = App.nuevoEnBlanco();
+      if (App.verAbiertos) await App.verAbiertos();
+      var origen = nombreDeLaLista(o.nombre);
+      if (!(origen && window.Navegacion && Navegacion.abrirAbierto(o.nombre))) App.ir('abiertos');
+    } catch (e) { U.fallo('No he podido unir los dos asuntos', e); }
+  }
+
+  /* ---------- al crear el asunto, y si el unido desaparece ---------- */
+
+  async function alCrear(nombre, datos) {
+    var o = deOrigen();
+    if (!o) return;
+    try { await unir(o, { nombre: nombre, numero: (datos && datos.numero) || '', tipo: (datos && datos.tipo) || '' }); }
+    catch (e) { U.accesorio('El asunto está creado, pero no he podido unirlo con el anterior', e); }
+  }
+
+  function lineaHTML(g) {
+    if (!g || !g.ayuda || g.ayuda.tipo !== 'abrirAsunto' || !g.hecho || !g.hechoCon || !g.hechoCon.texto) return '';
+    return '<div class="guion-hecha-linea ay-hecha-linea">' + esc(g.hechoCon.texto) + '</div>';
+  }
+
+  /* ¿Sigue existiendo el asunto con ese número? true / false / null (no se sabe). */
+  async function existe(numero) {
+    if (!(App.E.listaAbiertos && App.E.listaAbiertos.length)) return null;
+    var r = await buscar(numero);
+    return r === undefined ? null : !!r;
+  }
+
+  /* Una tarea hecha cuyo asunto unido ya no existe (la papelera) vuelve a sin hacer, y su «Sigue en» se quita. Devuelve si cambió algo. */
+  async function sincronizar(a, h) {
+    if (soloLectura() || !a || !h || !window.Hitos) return false;
+    var tareas = Hitos.guionDe(a, h).filter(function (g) { return g.ayuda && g.ayuda.tipo === 'abrirAsunto' && g.hecho && g.hechoCon && g.hechoCon.numeroUnido; });
+    var cambio = false;
+    for (var i = 0; i < tareas.length; i++) {
+      var g = tareas[i], num = g.hechoCon.numeroUnido;
+      if (await existe(num) !== false) continue;
+      await Hitos.marcarGuion(a.nombre, h.id, g.id, { hecho: false });
+      await App.anotarLista(a.nombre, 'sigueEn', { quitar: [num] });
+      var f = fichaDe(a);
+      if (Array.isArray(f.sigueEn)) f.sigueEn = f.sigueEn.filter(function (x) { return x !== num; });
+      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: el asunto ' + num + ' ya no está; vuelve a sin hacer');
+      cambio = true;
+    }
+    return cambio;
+  }
+
+  /* Un asunto antiguo sin número guardó su nombre en la unión: si se renombra, se pone al día (js/asunto-renombrar.js). */
+  async function alMoverAsunto(claveVieja, claveNueva) {
+    if (claveVieja === claveNueva) return;
+    await App.guardarRegistroFresco(async function (registro) {
+      Object.keys(registro.asuntos || {}).forEach(function (k) {
+        var f = registro.asuntos[k] || {};
+        if (Array.isArray(f.sigueEn) && f.sigueEn.indexOf(claveVieja) !== -1) f.sigueEn = f.sigueEn.map(function (x) { return x === claveVieja ? claveNueva : x; });
+        if (f.vieneDe === claveVieja) f.vieneDe = claveNueva;
+      });
+    });
+  }
+
+  if (window.App && App.alFijarTercero) App.alFijarTercero.push(alFijarTercero);
+  if (window.Gestor && Gestor.alCrearAsunto) Gestor.alCrearAsunto.push(alCrear);
+
+  return { preguntaHTML: preguntaHTML, enganchar: enganchar, faltaDe: faltaDe, esGrupo: esGrupo, abrir: abrir, deOrigen: deOrigen, unirCon: unirCon, lineaHTML: lineaHTML,
+           pintarLineas: pintarLineas, sincronizar: sincronizar, alMoverAsunto: alMoverAsunto, buscar: buscar, olvidarIndice: olvidarIndice, ir: ir };
+})();
+window.AbrirAsunto = AbrirAsunto;
 
 ;
 /* ---- js/asunto-guia-cuando.js ---- */
