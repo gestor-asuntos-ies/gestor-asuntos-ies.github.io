@@ -11526,7 +11526,7 @@ var GuiasGuion = (function () {
   function limpiarAyuda(ay) {
     if (!ay || !window.AyudasTarea || !AyudasTarea.de(String(ay.tipo || ''))) return null;
     var r = { tipo: String(ay.tipo) };
-    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera', 'aquienEntrega', 'concepto'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera', 'aquienEntrega', 'concepto', 'plantillaCorreo'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
     /* Fila 944: «¿Qué datos?» y «¿Qué datos se enseñan?»: una lista de nombres. */
     ['datos', 'ver'].forEach(function (k) {
       if (!Array.isArray(ay[k])) return;
@@ -19890,6 +19890,7 @@ App.IDENTIDAD_LISTA = {
   avisosActividad: function (x) { return (x && x.cuando) || ''; },   /* fila 309 */
   candidaturas: function (c) { return (c && c.id) || ''; },   /* fila 347 */
   actasMesa: function (x) { return (x && x.id) || ''; },   /* fila 813 */
+  plantillasEnviadas: function (x) { return (x && x.cuando || '') + '|' + (x && x.plantilla || '') + '|' + (x && x.hilo || ''); },   /* fila 963: con qué plantilla salió cada correo */
   fijadas: function (x) { return (x && x.nota || '') + '|' + (x && x.el || '') + '|' + (x && x.fijada ? 1 : 0); }   /* fila 867: cada fijar o quitar es un elemento nuevo */
 };
 
@@ -20624,7 +20625,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '14-dic-2026 · 21:30';
+App.VERSION = '14-dic-2026 · 22:30';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20777,6 +20778,7 @@ App.VERSION = '14-dic-2026 · 21:30';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '963', fecha: '2026-12-14', texto: 'Nueva acción «Avisar por correo» para las tareas de la guía: eliges la plantilla de correo (sin documento adjunto) y, en el asunto, el botón «Avisar» abre el correo ya preparado. Al salir el correo la tarea queda hecha sola, con «Avisado · fecha · quién», venga el correo de donde venga (también desde «Enviar ▾»). Si la plantilla falta, la tarea dice «Falta: la plantilla de correo».' },
   { id: '961', fecha: '2026-12-14', texto: 'En «Cobrado», si escribes un concepto que no está en la lista de precios, sale el aviso y el botón «Crearlo»: lo creas ahí mismo y vuelves con su precio y el importe puestos. Si el concepto no existe, no se guarda el cobro hasta elegir uno o crearlo.' },
   { id: '960', fecha: '2026-12-14', texto: 'Los tipos de asunto nuevos nacen ya como lista de tareas: la casilla «Sin hitos» sale marcada al crearlos (puedes desmarcarla si quieres un tipo con hitos). Los tipos que ya existían no cambian.' },
   { id: '959', fecha: '2026-12-14', texto: 'Al guardar un correo o un documento en un asunto, en «Todos los asuntos» salen también los asuntos cerrados (con su marca «Cerrado»), y el buscador los encuentra por el nombre, la persona o el número. Si un correo nombra un número de asunto que la app no conoce, rehace sola la lista del archivo para reconocerlo.' },
@@ -72843,6 +72845,7 @@ window.Destinatarios = Destinatarios;
     /* Fila 164: la plantilla de la receta de un paso, ya elegida. */
     I.plantillaPedida = (extra && extra.plantilla) || ((extra && extra.sinPlantilla) ? '__ninguna__' : '');   /* fila 705: «sin plantilla» a propósito */
     I.papelesPara = (extra && extra.papelesPara) || null;   /* fila 705: a quién va (papeles de js/correo-para.js), manda sobre la plantilla */
+    I.avisoTarea = (extra && extra.avisoTarea) || null;   /* fila 963: el botón «Avisar» de una tarea de la guía (solo este envío marca su tarea si es «Se elige en cada asunto») */
     I.avisoActividad = (extra && extra.avisoActividad) || null;   /* fila 309: al enviarse, se apunta el aviso en el asunto */
     I.grupoInicial = (extra && extra.grupoInicial) || '';   /* fila 309: el id de un grupo propio, ya en la copia oculta */
     I.personasCopiaOculta = (extra && extra.personasCopiaOculta) || null;   /* fila 352: personas [{nombre, persona}] ya en la copia oculta */
@@ -93643,6 +93646,7 @@ var CorreoCuadro = (function () {
       /* Fila 772: con formato (negrita, listas, tablas), solo si lo lleva; sin él, el correo sale como siempre. */
       cuerpoHtml: $('correo-cuerpo-texto') && $('correo-cuerpo-texto').esRico && CorreoFormato.tieneFormato($('correo-cuerpo-texto').html) ? $('correo-cuerpo-texto').html : '',
       adjuntos: marcadas,
+      plantilla: I.S.plantillaElegida || '',   /* fila 963: con qué plantilla sale (la que haya en el desplegable al enviar) */
       falta: falta
     });
   }
@@ -93751,6 +93755,8 @@ var CorreoCuadro = (function () {
       if (interno && interno.avisoActividad && window.ActividadesInforme) { var av = interno.avisoActividad; interno.avisoActividad = null; await ActividadesInforme.alEnviar(a, av); }   /* fila 309 */
       /* Fila 236 (docs/CORREO-ENVIADO-EN-PDF.md): el correo enviado, como PDF en el asunto. */
       if (window.CorreoEnviadoPdf) await CorreoEnviadoPdf.alEnviar(a, datos, respuesta);
+      /* Fila 963: todo correo guarda con qué plantilla salió y marca la tarea «Avisar por correo» que toque. */
+      if (window.AvisarPorCorreo) { var pedido = interno && interno.avisoTarea; if (interno) interno.avisoTarea = null; try { await AvisarPorCorreo.alEnviar(a, { plantilla: datos.plantilla, hilo: respuesta.hilo }, pedido); } catch (e) { /* accesorio: el correo ya ha salido */ } }
 
       var resumen = $('correo-resumen');
       if (resumen) {
@@ -143397,6 +143403,7 @@ var AyudasTarea = (function () {
   var NINGUNO = 'ninguno';   /* fila 944: «Comprobar» sin ningún dato que enseñar */
   /* Lo que se enseña de una respuesta (el sitio, con su nombre; lo demás, tal cual). */
   function textoDeRespuesta(campo, v) {
+    if (campo === 'plantillaCorreo' && v && v !== CADA) return window.AvisarPorCorreo ? (AvisarPorCorreo.nombreDe(v) || 'plantilla que ya no está') : '';   /* fila 963 */
     if (campo === 'concepto' && v && v !== CADA) { var c = window.Precios ? Precios.concepto(Precios.datos(), v) : null; return c ? c.nombre : ''; }   /* fila 943 */
     if (Array.isArray(v)) return v.map(function (x) { return x === NINGUNO ? 'Ninguno' : x; }).join(', ');   /* fila 944: varios datos */
     return campo === 'donde' && v && typeof v === 'object' ? textoDeSitio(v) : String(v == null ? '' : v);
@@ -143475,6 +143482,12 @@ var AyudasTarea = (function () {
       opciones: function () { return sitiosElegibles().map(function (o) { return { valor: o.texto, linea: 'La ventana propone este sitio y se puede cambiar.' }; }); },
       lineaCada: 'La ventana sale sin sitio y se elige al archivar.'
     },
+    /* Fila 963: Avisar por correo (qué plantilla de correo, sin documento adjunto; el id de la plantilla). Se busca escribiendo, con la línea de a quién va. */
+    plantillaCorreo: {
+      campo: 'plantillaCorreo', cada: true, falta: 'la plantilla de correo', titulo: '¿Con qué plantilla de correo?',
+      opciones: function () { return []; },
+      lineaCada: 'Al pulsar «Avisar», la ventana de correo sale con las plantillas del tipo para elegir una.'
+    },
     espera: {
       campo: 'espera', falta: 'si se espera respuesta', titulo: '¿Después se espera respuesta?',
       opciones: function () { return [{ valor: 'No', linea: 'La tarea queda hecha y el asunto sigue.' }, { valor: 'Sí', linea: 'La tarea queda «Esperando a…» con un día para reclamar.' }]; }
@@ -143493,6 +143506,7 @@ var AyudasTarea = (function () {
     { id: 'enviar', bloque: 'doc', nombre: 'Enviar', linea: 'Prepara el envío del documento y lo apunta en el Registro del asunto.', preguntas: ['doc', 'aquien', 'via', 'espera'], boton: 'Enviar', paso: 'enviado' },
     { id: 'copiar', bloque: 'doc', nombre: 'Copiar a otra carpeta', linea: 'Copia el documento registrado a una carpeta de fuera del asunto.', preguntas: ['doc'], boton: 'Copiar', paso: '' },
     { id: 'llamar', bloque: 'sin', nombre: 'Llamar', linea: 'Abre «Apuntar llamada» y se marca al apuntarla.', preguntas: ['aquien', 'espera'], boton: 'Apuntar la llamada', paso: '' },
+    { id: 'avisar', bloque: 'sin', nombre: 'Avisar por correo', linea: 'Abre el correo con la plantilla y se marca sola al salir.', preguntas: ['plantillaCorreo', 'espera'], boton: 'Avisar', paso: '' },   /* fila 963 */
     { id: 'grabar', bloque: 'sin', ventana: 'seneca', nombre: 'Grabar o cambiar datos', linea: 'Para lo que se hace en Séneca o en otro programa. Se marca al pulsar «Grabado».', preguntas: [], boton: 'Grabado', paso: '' },
     { id: 'rellenar', bloque: 'sin', datos: 'rellenar', nombre: 'Rellenar datos del asunto', linea: 'Pide los datos que se elijan dentro de la tarea y se marca cuando están todos puestos.', preguntas: ['datos'], boton: '', paso: '' },
     { id: 'comprobar', bloque: 'sin', datos: 'comprobar', nombre: 'Comprobar', linea: 'Enseña los datos que se eligen para compararlos con el papel, con «Está bien» y «Falta algo».', preguntas: ['ver'], boton: '', paso: '' },
@@ -143559,7 +143573,7 @@ var AyudasTarea = (function () {
     var d = ay && de(ay.tipo);
     if (!d) return '';
     var p = [d.nombre];
-    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'aquienEntrega', 'donde', 'concepto', 'datos', 'ver'].forEach(function (q) {
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'aquienEntrega', 'donde', 'concepto', 'plantillaCorreo', 'datos', 'ver'].forEach(function (q) {
       if (d.preguntas.indexOf(q) !== -1 && lleno(ay[q])) p.push(ay[q] === CADA ? 'se elige en cada asunto' : textoDeRespuesta(q, ay[q]));
     });
     if (ay.espera === 'Sí') p.push('después se espera');
@@ -143579,7 +143593,7 @@ var AyudasTarea = (function () {
     var ay = g && g.ayuda;
     if (!ay) return null;
     var e = g.ayudaElegida || {}, r = Object.assign({}, ay);
-    ['plantilla', 'quien', 'aquien', 'via'].forEach(function (q) { if (r[q] === CADA && e[q]) r[q] = e[q]; });
+    ['plantilla', 'quien', 'aquien', 'via', 'plantillaCorreo'].forEach(function (q) { if (r[q] === CADA && e[q]) r[q] = e[q]; });
     return r;
   }
 
@@ -143730,6 +143744,7 @@ var AyudasTareaEditor = (function () {
         '<datalist id="ay-docs-' + esc(gid) + '">' + tipos.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
     }
     if ((campo === 'datos' || campo === 'ver') && window.AccionesDatosEditor) return AccionesDatosEditor.preguntaHTML(gid, h, ay, a, campo);   /* fila 944 */
+    if (campo === 'plantillaCorreo' && window.AvisarPorCorreo) return AvisarPorCorreo.preguntaHTML(gid, h, ay, a);   /* fila 963 */
     if (campo === 'concepto') return conceptoHTML(gid, h, ay);   /* fila 943: se busca escribiendo */
     if (campo === 'donde' && window.SitiosGuardado) { try { SitiosGuardado.cargar(); } catch (e0) { /* con los que haya */ } }   /* fila 942: los sitios, ya leídos */
     var ops = campo === 'plantilla' ? ((plantillasLeidas(a, ay.doc) || []).map(function (n) { return { valor: n, linea: 'El botón «Generar» usa siempre esta plantilla.' }; })) : p.opciones({ a: a });
@@ -143813,6 +143828,7 @@ var AyudasTareaEditor = (function () {
       r.onchange = function () { guardar(r, 'guardar la acción', function () { return guardarCampo(a, t.id, r.dataset.ayQ, r.value); }); };
     });
     if (window.AccionesDatosEditor) AccionesDatosEditor.enganchar(panel, a, t, guardar, guardarCampo);   /* fila 944 */
+    if (window.AvisarPorCorreo) AvisarPorCorreo.enganchar(panel);   /* fila 963: la búsqueda de la plantilla */
     var conc = panel.querySelector('[data-ay-concepto]');
     if (conc) conc.onchange = async function () {   /* fila 943 */
       var texto = conc.value.trim();
@@ -143869,6 +143885,7 @@ var AyudasTareaAsunto = (function () {
   function faltaDe(g, a) {
     var ay = g.ayuda, f = AyudasTarea.falta(ay);
     if (f) return f;
+    if (ay.tipo === 'avisar' && window.AvisarPorCorreo) return AvisarPorCorreo.faltaDe(a, ay);   /* fila 963: la plantilla borrada o que ahora adjunta un documento */
     if (ay.tipo === 'generar' && window.AyudasTareaEditor) {
       var lista = AyudasTareaEditor.plantillasLeidas(a, ay.doc);
       if (lista && !lista.length) return 'una plantilla de ' + ay.doc;
@@ -143882,7 +143899,7 @@ var AyudasTareaAsunto = (function () {
     if (g.hecho || g.noaplica || g.espera) return null;
     var ay = AyudasTarea.efectiva(g), d = AyudasTarea.de(ay.tipo);
     if (AyudasTarea.datosDe(ay)) return null;   /* fila 944: Rellenar y Comprobar llevan sus controles bajo la frase (js/acciones-datos.js) */
-    if (ay.tipo === 'llamar' || AyudasTarea.ventanaDe(ay)) return { k: ay.tipo, texto: d.boton };   /* fila 942: Grabado, Entregado, Recogido, Publicado, Pagado, Archivado */
+    if (ay.tipo === 'llamar' || ay.tipo === 'avisar' || AyudasTarea.ventanaDe(ay)) return { k: ay.tipo, texto: d.boton };   /* fila 963: Avisar */   /* fila 942: Grabado, Entregado, Recogido, Publicado, Pagado, Archivado */
     var doc = AyudasTarea.documentoDe(a, g);
     if (ay.tipo === 'copiar') return doc.numero || doc.varios.length ? { k: 'copiar', texto: d.boton } : { espera: ay.doc };
     var est = TareaPapel.estado(a, g);
@@ -143946,6 +143963,7 @@ var AyudasTareaAsunto = (function () {
     var h = '';
     if (g.ayuda) h += preguntaHTML(g, a);
     if (window.AccionesSinDocumento) h += AccionesSinDocumento.lineaHTML(g);   /* fila 942: lo apuntado, en verde */
+    if (window.AvisarPorCorreo) h += AvisarPorCorreo.lineaHTML(g);   /* fila 963: «Avisado · fecha · quién» */
     if (window.AccionesDatos && g.ayuda) h += AccionesDatos.cajaHTML(g, a);   /* fila 944: Rellenar datos del asunto y Comprobar */
     var guiaT = editable ? AyudasTareaEditor.tareaDeGuia(a, gf.id) : null;
     var ay = guiaT ? guiaT.ayuda : g.ayuda;   /* encendida, manda la guía (la copia de una tarea hecha no se pone al día) */
@@ -144017,6 +144035,7 @@ var AyudasTareaAsunto = (function () {
     if (soloLectura()) return;
     if (siguientePregunta(g, a)) { preguntas[g.id] = { campo: '' }; seguir[g.id] = true; repintar(); return; }
     if (ay.tipo === 'llamar') { if (window.Llamadas) Llamadas.abrirDeTarea(a, h, g); return; }
+    if (ay.tipo === 'avisar') { if (window.AvisarPorCorreo) AvisarPorCorreo.abrir(a, h, g); return; }   /* fila 963 */
     if (AyudasTarea.ventanaDe(ay)) { AccionesSinDocumento.abrir(a, h, g, boton, guardar); return; }   /* fila 942 */
     await fijarDoc(a, h, gp);
     var doc = gp.papelDoc && gp.papelDoc.numero;
@@ -144522,6 +144541,155 @@ var AccionesSinDocumento = (function () {
   return { esDeVentana: esDeVentana, comoTarea: comoTarea, abrir: abrir, lineaHTML: lineaHTML };
 })();
 window.AccionesSinDocumento = AccionesSinDocumento;
+
+;
+/* ---- js/avisar-por-correo.js ---- */
+/* ============================================================
+   avisar-por-correo.js — la acción «Avisar por correo» de una tarea de la guía (fila 963, docs/963-AVISAR-POR-CORREO.md; tema 946).
+
+   Una tarea de la guía de un tipo «lista de tareas» con la acción `avisar` lleva `ayuda: { tipo: 'avisar', plantillaCorreo, espera }`.
+   `plantillaCorreo` es el id de una plantilla de correo del tipo de asunto que NO adjunta un documento (o «Se elige en cada asunto»).
+   En el asunto, la tarea ofrece «Avisar»: abre el cuadro de Correo de siempre (CorreoNucleo.abrirCuadro) con esa plantilla puesta.
+   Al salir el correo, desde donde sea (el botón de la tarea, «Enviar ▾» de la cabecera…), js/correo-cuadro.js llama a `alEnviar`:
+   - el asunto apunta con qué plantilla salió: `ficha.plantillasEnviadas = [{ plantilla, cuando, quien, hilo }]` (fundida con App.anotarLista;
+     la fila 966 usará el mismo dato para sus avisos de grupo, con `apuntarEnvio`);
+   - se marca la PRIMERA tarea sin hacer que lleva esa plantilla, y solo esa. Una tarea «Se elige en cada asunto» solo se marca con el correo
+     que sale desde su propio botón (`avisoTarea`, que el botón pasa al cuadro);
+   - la tarea queda hecha con la línea verde «Avisado · fecha · quién», o «Esperando a…» si la guía dice «¿Después se espera respuesta? Sí»
+     (EsperaDespues.alMarcar). Desmarcarla a mano funciona y no se vuelve a marcar sola: solo la marca un correo que sale.
+   Nada del centro en el código: las plantillas, a quién van y quién avisa se leen de la aplicación.
+   ============================================================ */
+var AvisarPorCorreo = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function norm(t) { return U.normalizar(String(t || '')); }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function tipoDe(a) { return (a.leido && a.leido.tipo) || (a.ficha && a.ficha.tipo) || ''; }
+  function CADA() { return AyudasTarea.CADA; }
+
+  /* ---------- las plantillas que se pueden elegir ---------- */
+
+  /* Las plantillas de correo del tipo de asunto (las mismas que ofrece el cuadro de Correo) que no adjuntan ningún documento. [] si aún no se han leído. */
+  function ofrecidas(a) {
+    var datos = window.Plantillas && Plantillas.enMemoria();
+    if (!datos || !a) return [];
+    var categoria = window.CorreoNucleo ? CorreoNucleo.categoriaDe(a) : '';
+    return Plantillas.deTipo(datos, categoria, tipoDe(a)).filter(function (p) { return !p.adjuntar; });
+  }
+  function leidas() { return !!(window.Plantillas && Plantillas.enMemoria()); }
+
+  var leyendo = false;
+  /* Lee las plantillas una vez y repinta (el asunto o el panel de la guía las necesitan ya leídas). */
+  function leer() {
+    if (leidas() || leyendo || !window.Plantillas || !window.App || !App.E) return;
+    leyendo = true;
+    Plantillas.cargarReciente(App.E.gestor).then(function () { leyendo = false; if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); }, function () { leyendo = false; });
+  }
+
+  function nombreDe(id) { var p = window.Plantillas && Plantillas.porId(id); return p ? p.nombre : ''; }
+
+  /* «va a la tutora y Jefatura»: lo que dice la plantilla (js/plantilla-papeles.js). */
+  function aQuienVa(p) {
+    var t = window.PlantillaPapeles && PlantillaPapeles.resumenDe ? PlantillaPapeles.resumenDe(p) : '';
+    return t ? 'va a: ' + t : 'va a quien se elija al enviar';
+  }
+
+  /* Lo que falta para que la tarea de este asunto funcione, '' si nada (la plantilla borrada, o que ahora adjunta un documento). */
+  function faltaDe(a, ay) {
+    if (!ay || ay.plantillaCorreo === CADA() || !ay.plantillaCorreo) return '';
+    if (!leidas()) { leer(); return ''; }
+    return ofrecidas(a).some(function (p) { return p.id === ay.plantillaCorreo; }) ? '' : 'la plantilla de correo';
+  }
+
+  /* ---------- el panel de la guía: «¿Con qué plantilla de correo?» ---------- */
+
+  /* Se busca escribiendo (filtra la lista, que no se esconde ni se corta); cada plantilla dice a quién va; y «Se elige en cada asunto». */
+  function preguntaHTML(gid, h, ay, a) {
+    leer();
+    var lista = ofrecidas(a), cada = ay.plantillaCorreo === CADA();
+    var q = AyudasTarea.pregunta('plantillaCorreo');
+    var ops = lista.map(function (p) {
+      return '<label class="ay-op" data-ay-busca="' + esc(norm(p.nombre)) + '"><input type="radio" name="ay-q-' + esc(gid) + '-plantillaCorreo" data-ay-q="plantillaCorreo" value="' + esc(p.id) + '"' + (ay.plantillaCorreo === p.id ? ' checked' : '') + '>' +
+        '<span><b>' + esc(p.nombre) + '</b> <span class="suave">— ' + esc(aQuienVa(p)) + '</span></span></label>';
+    }).join('');
+    var sin = !lista.length ? '<p class="suave">' + (leidas() ? 'Este tipo de asunto no tiene plantillas de correo sin documento adjunto. Se crean en Herramientas → Plantillas.' : 'Leyendo las plantillas…') + '</p>' : '';
+    return h + '<input type="text" class="campo ay-doc" data-ay-busca-plantilla="1" placeholder="Escribe para buscar la plantilla" aria-label="Buscar la plantilla de correo">' + sin + ops +
+      '<label class="ay-op"><input type="radio" name="ay-q-' + esc(gid) + '-plantillaCorreo" data-ay-q="plantillaCorreo" value="' + esc(CADA()) + '"' + (cada ? ' checked' : '') + '>' +
+      '<span><b>' + esc(CADA()) + '</b> <span class="suave">— ' + esc(q.lineaCada) + '</span></span></label>';
+  }
+
+  /* Filtra las plantillas del panel por lo escrito (sin tildes ni mayúsculas). */
+  function enganchar(panel) {
+    var campo = panel.querySelector('[data-ay-busca-plantilla]');
+    if (!campo) return;
+    campo.oninput = function () {
+      var t = norm(campo.value);
+      Array.prototype.forEach.call(panel.querySelectorAll('[data-ay-busca]'), function (l) { l.style.display = !t || l.getAttribute('data-ay-busca').indexOf(t) !== -1 ? '' : 'none'; });
+    };
+  }
+
+  /* ---------- el botón «Avisar» ---------- */
+
+  /* Abre el cuadro de Correo con la plantilla de la tarea puesta. Con «Se elige en cada asunto» sale con las plantillas del tipo y solo este envío la marca. */
+  function abrir(a, h, g) {
+    if (soloLectura() || !window.CorreoNucleo) return;
+    var ay = AyudasTarea.efectiva(g), id = ay && ay.plantillaCorreo && ay.plantillaCorreo !== CADA() ? ay.plantillaCorreo : '';
+    CorreoNucleo.abrirCuadro(a, false, { plantilla: id, avisoTarea: { tarea: g.id, hito: h.id, cadaAsunto: !id } });
+  }
+
+  /* ---------- lo que pasa al salir un correo ---------- */
+
+  function quien() { return (window.Hitos && Hitos._guionInterno && Hitos._guionInterno.quien && Hitos._guionInterno.quien()) || (window.App && App.E && App.E.usuario) || ''; }
+
+  /* Deja en el asunto con qué plantilla salió un correo. Lo usa todo envío (también la fila 966, un aviso por persona). */
+  async function apuntarEnvio(a, e) {
+    if (!a || !e || !e.plantilla) return;
+    var huella = { plantilla: e.plantilla, cuando: U.ahora(), quien: quien(), hilo: e.hilo || '' };
+    if (e.personas) huella.personas = e.personas;
+    await App.anotarLista(a.nombre, 'plantillasEnviadas', { anadir: [huella] });
+    if (a.ficha) a.ficha.plantillasEnviadas = App.unirPorIdentidad(a.ficha.plantillasEnviadas, [huella], App.IDENTIDAD_LISTA.plantillasEnviadas);
+  }
+
+  /* La tarea de aviso que marca este correo: la de su propio botón si es «Se elige en cada asunto»; si no, la primera sin hacer con esa plantilla. */
+  function tareaQueMarca(tareas, plantilla, pedido) {
+    var avisos = tareas.filter(function (g) { return g.ayuda && g.ayuda.tipo === 'avisar' && !g.hecho && !g.noaplica && !g.espera; });
+    if (pedido && pedido.cadaAsunto) return avisos.filter(function (g) { return g.id === pedido.tarea && g.ayuda.plantillaCorreo === CADA(); })[0] || null;
+    if (!plantilla) return null;
+    return avisos.filter(function (g) { return g.ayuda.plantillaCorreo === plantilla; })[0] || null;
+  }
+
+  function fechaLarga(iso) { return window.TareaHecha ? TareaHecha.fechaLarga(iso) : String(iso || '').slice(0, 10); }
+
+  /* Lo llama js/correo-cuadro.js al salir un correo (`datos.plantilla`: con la que salió; `pedido`: el `avisoTarea` del botón, si lo hubo). */
+  async function alEnviar(a, datos, pedido) {
+    if (soloLectura()) return;
+    var plantilla = (datos && datos.plantilla) || '';
+    try { await apuntarEnvio(a, { plantilla: plantilla, hilo: datos && datos.hilo }); } catch (e) { /* accesorio: el correo ya salió */ }
+    if (!window.AsuntoSinHitos || !window.Hitos) return;
+    var hitos = await Hitos.hitosDe(a.nombre), h = AsuntoSinHitos.hitoDe(hitos);
+    if (!h) return;
+    var g = tareaQueMarca(Hitos.guionDe(a, h).filter(function (x) { return !x.pregunta; }), plantilla, pedido);
+    if (!g) return;
+    if (window.EsperaDespues && await EsperaDespues.alMarcar(a, h, g)) {   /* «¿Después se espera respuesta? Sí»: queda «Esperando a…» */
+      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: avisado por correo' + (plantilla ? ' con «' + nombreDe(plantilla) + '»' : ''));
+      return;
+    }
+    var hoy = U.hoyIso();
+    await Hitos.marcarConDatos(a.nombre, h.id, g.id, { fecha: hoy, plantilla: plantilla, texto: 'Avisado · ' + fechaLarga(hoy) + ' · ' + quien() });
+    if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: avisado por correo' + (plantilla ? ' con «' + nombreDe(plantilla) + '»' : ''));
+    if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(a, h, g, true);   /* como la casilla: la última tarea pasa el asunto a Por liquidar */
+  }
+
+  /* La línea verde bajo la tarea hecha: «✔ Avisado · 14-dic-2026 · Francisco». */
+  function lineaHTML(g) {
+    if (!g || !g.ayuda || g.ayuda.tipo !== 'avisar' || !g.hecho || !g.hechoCon || !g.hechoCon.texto) return '';
+    return '<div class="guion-hecha-linea ay-hecha-linea">' + esc(g.hechoCon.texto) + '</div>';
+  }
+
+  return { ofrecidas: ofrecidas, nombreDe: nombreDe, aQuienVa: aQuienVa, faltaDe: faltaDe, preguntaHTML: preguntaHTML, enganchar: enganchar, abrir: abrir,
+           apuntarEnvio: apuntarEnvio, tareaQueMarca: tareaQueMarca, alEnviar: alEnviar, lineaHTML: lineaHTML };
+})();
+window.AvisarPorCorreo = AvisarPorCorreo;
 
 ;
 /* ---- js/asunto-guia-cuando.js ---- */
