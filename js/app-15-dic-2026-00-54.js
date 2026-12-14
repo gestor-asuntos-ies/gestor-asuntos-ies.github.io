@@ -19894,6 +19894,7 @@ App.IDENTIDAD_LISTA = {
   candidaturas: function (c) { return (c && c.id) || ''; },   /* fila 347 */
   actasMesa: function (x) { return (x && x.id) || ''; },   /* fila 813 */
   plantillasEnviadas: function (x) { return (x && x.cuando || '') + '|' + (x && x.plantilla || '') + '|' + (x && x.hilo || ''); },   /* fila 963: con qué plantilla salió cada correo */
+  marcasPorPersona: function (x) { return (x && x.id) || ''; },   /* fila 966: cada marca por persona es un apunte suelto */
   fijadas: function (x) { return (x && x.nota || '') + '|' + (x && x.el || '') + '|' + (x && x.fijada ? 1 : 0); }   /* fila 867: cada fijar o quitar es un elemento nuevo */
 };
 
@@ -20628,7 +20629,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '14-dic-2026 · 23:56';
+App.VERSION = '15-dic-2026 · 00:54';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20781,6 +20782,7 @@ App.VERSION = '14-dic-2026 · 23:56';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '966', fecha: '2026-12-14', texto: 'En un asunto de grupo, cada tarea de entregar, recoger, cobrar, generar, registrar, enviar, avisar o abrir otro asunto dice cuántas personas lleva hechas («23 de 25 ▾»). Al desplegarla se ve quién falta y a quién «No le toca»; los botones trabajan solo con las que faltan y la tarea queda hecha cuando están todas.' },
   { id: '965', fecha: '2026-12-14', texto: 'Cada tarea de la guía puede decir «Dónde se hace»: una pantalla de Séneca o una página de internet. En el asunto sale el botón «Abrir en Séneca» (el robot lleva Séneca a esa pantalla sin tocar nada más) o «Abrir la página»; abrir no marca la tarea como hecha.' },
   { id: '964', fecha: '2026-12-14', texto: 'Nueva acción «Abrir otro asunto» para las tareas de la guía: eliges de qué tipo es el asunto que viene después y, en el asunto, el botón «Abrir el asunto» abre «Nuevo asunto» con la misma persona y los datos comunes ya escritos (cada uno con un aviso «Viene de…: revísalo»). Al crearlo los dos quedan unidos: la ficha dice «Sigue en» y «Viene de», y la tarea queda hecha sola. Si la persona ya tiene uno abierto de ese tipo, puedes «Unir con ese».' },
   { id: '963', fecha: '2026-12-14', texto: 'Nueva acción «Avisar por correo» para las tareas de la guía: eliges la plantilla de correo (sin documento adjunto) y, en el asunto, el botón «Avisar» abre el correo ya preparado. Al salir el correo la tarea queda hecha sola, con «Avisado · fecha · quién», venga el correo de donde venga (también desde «Enviar ▾»). Si la plantilla falta, la tarea dice «Falta: la plantilla de correo».' },
@@ -56114,6 +56116,7 @@ var Relacionados = (function () {
       U.aviso('No he podido guardarlo: ' + U.mensajeDeError(e), 'malo');
       return false;
     }
+    if (window.TareaGrupo) await TareaGrupo.alAnadirPersona(a);   /* fila 966 */
     U.aviso('Relacionado añadido.', 'bueno');
     return true;
   }
@@ -56337,6 +56340,7 @@ var Relacionados = (function () {
       U.aviso('No he podido guardarlo: ' + U.mensajeDeError(e), 'malo');
       return false;
     }
+    if (window.TareaGrupo) await TareaGrupo.alAnadirPersona(a);   /* fila 966 */
 
     var partes = [resultado.anadidos + (resultado.anadidos === 1 ? ' añadido' : ' añadidos')];
     if (resultado.yaEstaban) partes.push(resultado.yaEstaban + ' ya estaban');
@@ -58047,7 +58051,7 @@ var PersonasDelGrupo = (function () {
   }
 
   return { alRenombrar: alRenombrar, repintar: repintar, estado: estado, filas: filas, cuentas: cuentas, textoResumen: textoResumen, conAlgoHecho: conAlgoHecho, conAlgo: conAlgo, celdaEnviado: celdaEnviado,
-           aplica: aplica, pintar: pintar, hitoActual: hitoActual, fechaLarga: fechaLarga, nombreDeTrabajo: nombreDeTrabajo };
+           aplica: aplica, pintar: pintar, hitoActual: hitoActual, fechaLarga: fechaLarga, nombreDeTrabajo: nombreDeTrabajo, abrirFicha: abrirFicha };
 })();
 window.PersonasDelGrupo = PersonasDelGrupo;
 
@@ -102719,6 +102723,9 @@ var GenerarParaRelacionados = (function () {
     if (opciones && opciones.soloA) {
       personas = personas.filter(function (r) { return r.categoria === opciones.soloA.categoria && r.nombre === opciones.soloA.nombre; });
     }
+    if (opciones && opciones.soloClaves) {   /* fila 966: solo las que faltan en la tarea (sin las que no les toca) */
+      personas = personas.filter(function (r) { return opciones.soloClaves.indexOf(r.categoria + '|' + r.nombre) !== -1; });
+    }
     if (!personas.length) { U.aviso('Este asunto no tiene relacionados.', 'ambar'); return; }
     var I = (window.PlantillasDocumento && PlantillasDocumento._interno) || {};
     if (!I.leerConMembrete) return;
@@ -104284,6 +104291,7 @@ var GrupoEnviar = (function () {
     var c = { envian: [], sinCorreo: [], yaEnviado: [], sinRegistrar: [] };
     var aviso = esAviso(trabajo);
     est.personas.forEach(function (p, i) {
+      if (ctx.excluir && ctx.excluir.indexOf(clave(p)) !== -1) return;   /* fila 966: a quien no le toca en la tarea */
       var h = p.hechos[trabajo] || null;
       if (aviso) { if (h && h.enviado) { c.yaEnviado.push(p); return; } }
       else {
@@ -104543,7 +104551,7 @@ var GrupoEnviarPantalla = (function () {
     if (!GrupoEnviar.puedeEnviar(a)) { U.aviso('Ahora no puedes enviar desde aquí: está en solo consulta o lo tiene el compañero.', 'ambar'); return; }
     try { await App.cargarRegistro(); } catch (e) { /* con lo que haya */ }
     var S = { a: a, aQuien: 'todas', indice: 0, valores: {}, fallos: [], enviando: false, parar: false, algoEnviado: false,
-      conRegistro: !!op.conRegistro, avisoId: '', texto: '', asunto: '', plantillaId: '' };
+      conRegistro: !!op.conRegistro, excluir: op.excluir || [], plantillaDeLaTarea: op.plantilla || '', tareaDelAviso: op.tarea || '', avisoId: '', texto: '', asunto: '', plantillaId: '' };
     var ficha = GrupoEnviar.fichaDe(a);
     var avisoViejo = op.trabajo && GrupoEnviar.esAviso(op.trabajo) ? (ficha.avisosEnBloque || []).filter(function (v) { return 'aviso:' + v.id === op.trabajo; })[0] : null;
     S.esAviso = !!(op.aviso || avisoViejo);
@@ -104561,7 +104569,7 @@ var GrupoEnviarPantalla = (function () {
       plantillas = Plantillas.deTipo(datos, categoria, tipo) || [];
     } catch (e1) { plantillas = []; }
     S.plantillas = plantillas;
-    var propia = S.esAviso ? null : GrupoEnviar.plantillaPropia(plantillas);
+    var propia = S.esAviso ? (S.plantillaDeLaTarea ? plantillas.filter(function (x) { return x.id === S.plantillaDeLaTarea; })[0] || null : null) : GrupoEnviar.plantillaPropia(plantillas);   /* fila 966: «Avisar» de una tarea abre el aviso con su plantilla */
     if (!avisoViejo) {
       S.plantillaId = propia ? propia.id : '';
       S.texto = propia ? propia.texto : (S.esAviso ? '' : 'Le enviamos adjunto el documento.');
@@ -104630,7 +104638,7 @@ var GrupoEnviarPantalla = (function () {
     document.addEventListener('keydown', alTeclear, true);
 
     function recalcular() {
-      clas = GrupoEnviar.clasificar(S.est, S.trabajo, { personas: S.personas, aQuien: S.aQuien, registro: S.conRegistro });
+      clas = GrupoEnviar.clasificar(S.est, S.trabajo, { personas: S.personas, aQuien: S.aQuien, registro: S.conRegistro, excluir: S.excluir });
       if (S.indice >= clas.envian.length) S.indice = Math.max(0, clas.envian.length - 1);
     }
 
@@ -104767,7 +104775,7 @@ var GrupoEnviarPantalla = (function () {
         var items = clas.envian.filter(function (x) { return !soloEstas || soloEstas.indexOf(x.persona.categoria + '|' + x.persona.nombre) !== -1; });
         if (!items.length) { U.aviso('No queda nadie a quien enviar.', 'ambar'); return; }
         if (S.esAviso && !S.avisoId) {
-          S.avisoId = await GrupoAvisos.registrar(a, S.asunto, S.texto);
+          S.avisoId = await GrupoAvisos.registrar(a, S.asunto, S.texto, { plantilla: S.plantillaId, tarea: S.tareaDelAviso });
           S.trabajo = 'aviso:' + S.avisoId;
         }
         var primero = items[0], valores1 = S.valores[primero.persona.categoria + '|' + primero.persona.nombre] || await GrupoEnviar.valoresDe(a, primero.persona);
@@ -104827,10 +104835,10 @@ window.GrupoEnviarPantalla = GrupoEnviarPantalla;
 var GrupoAvisos = (function () {
 
   /* Apunta un aviso nuevo en la ficha y devuelve su id. */
-  async function registrar(a, asunto, texto) {
+  async function registrar(a, asunto, texto, extra) {
     var id = 'av' + Date.now().toString(36);
     await GrupoEnviar.cambiarFicha(a, function (f) {
-      (f.avisosEnBloque = f.avisosEnBloque || []).push({ id: id, asunto: String(asunto || '').trim(), cuando: U.ahora(), quien: App.E.usuario || '', texto: texto || '' });
+      (f.avisosEnBloque = f.avisosEnBloque || []).push({ id: id, asunto: String(asunto || '').trim(), cuando: U.ahora(), quien: App.E.usuario || '', texto: texto || '', plantilla: (extra && extra.plantilla) || '', tarea: (extra && extra.tarea) || '' });   /* fila 966: con qué plantilla y desde qué tarea salió */
     });
     return id;
   }
@@ -104838,8 +104846,9 @@ var GrupoAvisos = (function () {
   function deLaFicha(a) { return GrupoEnviar.fichaDe(a).avisosEnBloque || []; }
 
   /* Abre la pantalla para un aviso nuevo (o, con `id`, para seguir con uno que quedó a medias). */
-  function abrir(a, id, conRegistro) {
-    return GrupoEnviarPantalla.abrir(a, id ? { trabajo: 'aviso:' + id, conRegistro: conRegistro } : { aviso: true, conRegistro: conRegistro });
+  function abrir(a, id, conRegistro, extra) {
+    var e = extra || {};
+    return GrupoEnviarPantalla.abrir(a, id ? { trabajo: 'aviso:' + id, conRegistro: conRegistro, excluir: e.excluir } : { aviso: true, conRegistro: conRegistro, plantilla: e.plantilla, tarea: e.tarea, excluir: e.excluir });
   }
 
   return { registrar: registrar, deLaFicha: deLaFicha, abrir: abrir };
@@ -141344,7 +141353,7 @@ var AsuntoSinHitos = (function () {
         (gf && gf.id ? AsuntoGuiaEncendida.motivoHTML(gf) + AsuntoGuiaEncendida.mandosHTML(gf) : '') +   /* fila 922 */
       '</div>' + (gf && gf.id && g.papel ? AsuntoGuiaEncendida.fraseAparteHTML(g) : '') +
       (window.AsuntoGuiaCuando ? (gf ? AsuntoGuiaCuando.debajoHTML(g, a, abierto && !soloLectura()) : AsuntoGuiaCuando.apagadaHTML(g)) : '') +   /* fila 924: «Cuándo se hace» */
-      (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) + (window.AyudasTareaAsunto ? AyudasTareaAsunto.debajoHTML(g, a, abierto) : '') + (window.AbrirPagina ? AbrirPagina.debajoHTML(g, a, abierto) : '') +   /* fila 923; fila 965: «Dónde se hace» */
+      (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) + (window.AyudasTareaAsunto ? AyudasTareaAsunto.debajoHTML(g, a, abierto) : '') + (window.AbrirPagina ? AbrirPagina.debajoHTML(g, a, abierto) : '') + (window.TareaGrupoPintar ? TareaGrupoPintar.debajoHTML(g, a, abierto) : '') +   /* fila 923; fila 965: «Dónde se hace»; fila 966: «N de M ▾» */
       (window.TareaEspera ? TareaEspera.debajoHTML(g, puede) : '') + '</div>';   /* fila 702: la espera de la tarea */
   }
 
@@ -141393,6 +141402,9 @@ var AsuntoSinHitos = (function () {
       if (window.AsuntoGuiaMapa) AsuntoGuiaMapa.pintar(a, abierto, filas !== lista ? filas : null);   /* fila 925: el mapa de la guía, a la derecha */
       if (window.SoltarDocumento && abierto) Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) { SoltarDocumento.enganchar(el, a); });   /* fila 686 */
     });
+    if (window.TareaGrupo && abierto && TareaGrupo.esGrupo(a) && tareasDe(a, h).some(function (g) { return TareaGrupo.cuenta(a, g); })) {   /* fila 966: la cuenta por persona se lee de la carpeta y las fichas */
+      TareaGrupo.refrescar(a).then(function (cambio) { return TareaGrupo.sincronizar(a, h).then(function (c2) { if ((cambio || c2) && window.HitosPanel) HitosPanel.programarRepintado(); }); }, function () { /* accesorio */ });
+    }
     if (window.AbrirAsunto && abierto && tareasDe(a, h).some(function (g) { return g.ayuda && g.ayuda.tipo === 'abrirAsunto' && g.hecho; })) {   /* fila 964: el asunto unido que ya no está */
       AbrirAsunto.sincronizar(a, h).then(function (cambio) { if (cambio && window.HitosPanel) HitosPanel.programarRepintado(); }, function () { /* accesorio */ });
     }
@@ -141473,7 +141485,8 @@ var AsuntoSinHitos = (function () {
       if (window.TareaEspera && g.espera) TareaEspera.enganchar(el, a, h, g, guardar);   /* fila 702 */
       if (g.papel && window.TareaPapelPintar) TareaPapelPintar.enganchar(el, a, h, g, guardar);   /* fila 703: el botón del paso que toca */
       if (window.AyudasTareaAsunto) AyudasTareaAsunto.enganchar(el, a, h, g, guardar);   /* fila 923: la ayuda de la tarea */
-      if (window.AbrirPagina) AbrirPagina.enganchar(el, a, h, g);   /* fila 965: «Abrir en Séneca» y «Dónde se hace» */
+      if (window.AbrirPagina) AbrirPagina.enganchar(el, a, h, g);
+      if (window.TareaGrupoPintar) TareaGrupoPintar.enganchar(el, a, h, g);   /* fila 966 */   /* fila 965: «Abrir en Séneca» y «Dónde se hace» */
 
       var editar = el.querySelector('.ash-editar-texto');
       if (editar) {
@@ -143940,7 +143953,8 @@ var AyudasTareaAsunto = (function () {
     var ay = g.ayuda, f = AyudasTarea.falta(ay);
     if (f) return f;
     if (ay.tipo === 'avisar' && window.AvisarPorCorreo) return AvisarPorCorreo.faltaDe(a, ay);   /* fila 963: la plantilla borrada o que ahora adjunta un documento */
-    if (ay.tipo === 'abrirAsunto' && window.AbrirAsunto) return AbrirAsunto.faltaDe(ay);   /* fila 964: el tipo ya no existe */
+    if (ay.tipo === 'abrirAsunto' && window.AbrirAsunto) return AbrirAsunto.faltaDe(ay);
+    if (window.TareaGrupoAcciones && TareaGrupo.cuenta(a, g)) return TareaGrupoAcciones.faltaDe(a, g);   /* fila 966: registrar por persona pide la casilla de la tarjeta */   /* fila 964: el tipo ya no existe */
     if (ay.tipo === 'generar' && window.AyudasTareaEditor) {
       var lista = AyudasTareaEditor.plantillasLeidas(a, ay.doc);
       if (lista && !lista.length) return 'una plantilla de ' + ay.doc;
@@ -143953,7 +143967,7 @@ var AyudasTareaAsunto = (function () {
   function ofertaDe(g, a) {
     if (g.hecho || g.noaplica || g.espera) return null;
     var ay = AyudasTarea.efectiva(g), d = AyudasTarea.de(ay.tipo);
-    if (ay.tipo === 'abrirAsunto' && window.AbrirAsunto && AbrirAsunto.esGrupo(a)) return { nota: 'Para un grupo, en una próxima versión' };   /* fila 964 */
+    if (window.TareaGrupo && TareaGrupo.cuenta(a, g)) { var sg = TareaGrupo.situacion(a, g); return sg ? { k: ay.tipo, texto: TareaGrupoAcciones.textoBoton(a, g, d.boton) } : null; }   /* fila 966: en un grupo, los botones trabajan con las que faltan */
     if (AyudasTarea.datosDe(ay)) return null;   /* fila 944: Rellenar y Comprobar llevan sus controles bajo la frase (js/acciones-datos.js) */
     if (ay.tipo === 'llamar' || ay.tipo === 'avisar' || ay.tipo === 'abrirAsunto' || AyudasTarea.ventanaDe(ay)) return { k: ay.tipo, texto: d.boton };   /* fila 963: Avisar */   /* fila 942: Grabado, Entregado, Recogido, Publicado, Pagado, Archivado */
     var doc = AyudasTarea.documentoDe(a, g);
@@ -144090,6 +144104,7 @@ var AyudasTareaAsunto = (function () {
   async function accion(a, h, g, boton, guardar) {
     var ay = AyudasTarea.efectiva(g), gp = comoPapel(g);
     if (soloLectura()) return;
+    if (window.TareaGrupoAcciones && TareaGrupo.cuenta(a, g)) { await TareaGrupoAcciones.accion(a, h, g, boton, guardar, { plantillasDe: plantillasDe }); return; }   /* fila 966 */
     if (siguientePregunta(g, a)) { preguntas[g.id] = { campo: '' }; seguir[g.id] = true; repintar(); return; }
     if (ay.tipo === 'llamar') { if (window.Llamadas) Llamadas.abrirDeTarea(a, h, g); return; }
     if (ay.tipo === 'avisar') { if (window.AvisarPorCorreo) AvisarPorCorreo.abrir(a, h, g); return; }   /* fila 963 */
@@ -144163,7 +144178,7 @@ var AyudasTareaAsunto = (function () {
     var cambio = false;
     if (window.AccionesDatos && await AccionesDatos.sincronizar(a, h)) cambio = true;   /* fila 944: Rellenar se marca sola cuando están todos los datos */
     function fresco() { return Hitos.hitosDe(a.nombre).then(function (hs) { return Hitos.buscar(hs, h.id) || h; }); }
-    function lista(hito) { return Hitos.guionDe(a, hito).filter(function (g) { return g.ayuda && AyudasTarea.conDocumento(g.ayuda) && !g.noaplica && !AyudasTarea.falta(g.ayuda); }); }
+    function lista(hito) { return Hitos.guionDe(a, hito).filter(function (g) { return g.ayuda && AyudasTarea.conDocumento(g.ayuda) && !g.noaplica && !AyudasTarea.falta(g.ayuda) && !(window.TareaGrupo && TareaGrupo.cuenta(a, g)); }); }   /* fila 966: en un grupo, la cuenta por persona (js/tarea-de-grupo.js) */
     var hito = await fresco(), l = lista(hito);
     if (!l.length) return false;
     for (var i = 0; i < l.length; i++) {   /* llegado el PDF firmado, deja de esperar */
@@ -144750,6 +144765,441 @@ var AvisarPorCorreo = (function () {
 window.AvisarPorCorreo = AvisarPorCorreo;
 
 ;
+/* ---- js/tarea-de-grupo.js ---- */
+/* ============================================================
+   tarea-de-grupo.js — las tareas de un asunto de grupo, persona a persona (fila 966, docs/966-TAREAS-DE-GRUPO-POR-PERSONA.md; tema 946).
+
+   En un asunto de grupo (`AsuntoDeGrupo.esGrupo`), una tarea de la guía con una de estas acciones cuenta por persona:
+   generar, registrar, enviar, avisar por correo, entregar, recoger, cobrar y abrir otro asunto. Las demás (recibir, añadir documento,
+   poner a la firma, llamar, grabar, rellenar, comprobar, publicar, pagar, archivar, copiar) se hacen una sola vez para el grupo.
+   Aquí, lo que no se ve:
+     - quién ha hecho qué: generado, registrado y enviado se LEEN de la tarjeta «Personas del grupo» (`PersonasDelGrupo.estado`) y los avisos
+       de `ficha.avisosEnBloque` (con `plantilla` y `tarea`); entregado, recogido, cobrado y abierto se APUNTAN en `ficha.marcasPorPersona`;
+     - «No le toca»: una marca más de esa lista que saca a la persona de la cuenta DE ESA TAREA (no del grupo);
+     - cada marca es un apunte suelto con su id (`{ id, tarea, persona, tipo: hecho|noToca|faltan, nota, cuando, quien }`) fundido con
+       `App.anotarLista`, nunca reescrito entero: lo que apuntan dos ordenadores a la vez se suma; para cada persona vale la última;
+     - la tarea queda hecha cuando todas las que cuentan están hechas, y vuelve a sin hacer si deja de ser así (`sincronizar`).
+   Lo que se ve (la cuenta «N de M ▾» y sus ventanas): js/tarea-de-grupo-pintar.js. Las acciones de los botones: js/tarea-de-grupo-acciones.js.
+   ============================================================ */
+var TareaGrupo = (function () {
+
+  var CUENTAN = { generar: 1, registrar: 1, enviar: 1, avisar: 1, entregar: 1, recoger: 1, cobrar: 1, abrirAsunto: 1 };
+  var memoria = {};   /* nombre del asunto → { est, correos: { persona: true|false }, firma } (lo leído de la carpeta y las fichas) */
+
+  function norm(t) { return U.normalizar(String(t || '')); }
+  function clave(p) { return p.categoria + '|' + p.nombre; }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function esGrupo(a) { return !!(window.AsuntoDeGrupo && AsuntoDeGrupo.esGrupo(a)); }
+  function fichaDe(a) {
+    var viva = a && window.App && App.E && App.E.registro && App.E.registro.asuntos && App.E.registro.asuntos[a.nombre];
+    return viva || (a && a.ficha) || {};
+  }
+  function quien() { return (window.Hitos && Hitos._guionInterno && Hitos._guionInterno.quien && Hitos._guionInterno.quien()) || (window.App && App.E && App.E.usuario) || ''; }
+
+  /* ¿Esta tarea cuenta por persona en este asunto? (pura) */
+  function cuenta(a, g) { return !!(g && g.ayuda && CUENTAN[g.ayuda.tipo] && esGrupo(a)); }
+
+  /* ---------- lo apuntado por persona ---------- */
+
+  /* La última marca de cada persona para esta tarea. Pura. */
+  function ultimasMarcas(ficha, tarea) {
+    var salida = {};
+    (ficha.marcasPorPersona || []).filter(function (m) { return m && m.tarea === tarea; })
+      .sort(function (x, y) { return (x.cuando || '') === (y.cuando || '') ? ((x.id || '') < (y.id || '') ? -1 : 1) : ((x.cuando || '') < (y.cuando || '') ? -1 : 1); })
+      .forEach(function (m) { salida[m.persona] = m; });
+    return salida;
+  }
+
+  /* Apunta una marca por cada persona (`personas`: claves «categoría|nombre»). Una escritura por marca suelta, fundida con la del disco. */
+  async function marcar(a, g, personas, tipo, nota) {
+    if (soloLectura() || !personas.length) return;
+    var cuando = U.ahora(), base = Date.now().toString(36);
+    var anadir = personas.map(function (k, i) {
+      return { id: 'mp' + base + i + Math.random().toString(36).slice(2, 5), tarea: g.id, persona: k, tipo: tipo, nota: nota || '', cuando: cuando, quien: quien() };
+    });
+    await App.anotarLista(a.nombre, 'marcasPorPersona', { anadir: anadir });
+    if (a.ficha) a.ficha.marcasPorPersona = App.unirPorIdentidad(a.ficha.marcasPorPersona, anadir, App.IDENTIDAD_LISTA.marcasPorPersona);
+  }
+
+  /* ---------- quién lo tiene hecho ---------- */
+
+  function delTipo(est, trabajo, doc) {
+    var t = est.trabajos.filter(function (x) { return x.clave === trabajo; })[0];
+    if (!t || !doc) return !!t;
+    var a = norm(t.tipo), b = norm(doc);
+    return !!a && (a === b || a.indexOf(b) !== -1 || b.indexOf(a) !== -1);
+  }
+
+  /* Los trabajos (plantillas generadas) de la tarjeta que son del documento de la tarea, del más viejo al último. */
+  function trabajosDe(est, g) {
+    var doc = g.ayuda && g.ayuda.doc;
+    return est.trabajos.filter(function (t) { return t.clave.indexOf('aviso:') !== 0 && delTipo(est, t.clave, doc); });
+  }
+
+  /* El aviso de la ficha que cuenta para esta tarea: su plantilla, o (si la tarea dice «Se elige en cada asunto») el que salió desde ella. */
+  function avisoCuenta(v, g) {
+    var ay = g.ayuda || {};
+    if (!ay.plantillaCorreo || ay.plantillaCorreo === AyudasTarea.CADA) return v.tarea === g.id;
+    return v.plantilla === ay.plantillaCorreo;
+  }
+
+  /* ¿Lo tiene hecho por lo que ya guarda la aplicación? (sin las marcas) Pura. */
+  function hechoSolo(ficha, est, g, p) {
+    var tipo = g.ayuda.tipo, k = clave(p), tr = trabajosDe(est, g);
+    if (tipo === 'generar') return tr.some(function (t) { return p.hechos[t.clave] && p.hechos[t.clave].generado; });
+    if (tipo === 'registrar') return tr.some(function (t) { return p.hechos[t.clave] && p.hechos[t.clave].registrado.length; });
+    if (tipo === 'enviar') return tr.some(function (t) { return p.hechos[t.clave] && p.hechos[t.clave].enviado; });
+    if (tipo === 'avisar') {
+      var avisos = (ficha.avisosEnBloque || []).filter(function (v) { return avisoCuenta(v, g); }).map(function (v) { return v.id; });
+      return (ficha.enviosPorPersona || []).some(function (e) { return e.aviso && e.persona === k && avisos.indexOf(e.aviso) !== -1; });
+    }
+    return false;
+  }
+
+  /* La cuenta de la tarea: { personas: [{ clave, categoria, nombre, estado: hecho|falta|noToca, nota, sinCorreo }], hechas, total } o null si aún no se ha leído. */
+  function situacion(a, g) {
+    var m = memoria[a.nombre];
+    if (!m || !cuenta(a, g)) return null;
+    var ficha = fichaDe(a), marcas = ultimasMarcas(ficha, g.id), esCorreo = g.ayuda.tipo === 'enviar' || g.ayuda.tipo === 'avisar';
+    var personas = m.est.personas.map(function (p) {
+      var k = clave(p), mk = marcas[k], estado, nota = '';
+      if (mk && mk.tipo === 'noToca') { estado = 'noToca'; nota = mk.nota || ''; }
+      else if ((mk && mk.tipo === 'hecho') || hechoSolo(ficha, m.est, g, p)) estado = 'hecho';
+      else estado = 'falta';
+      return { clave: k, categoria: p.categoria, nombre: p.nombre, estado: estado, nota: nota, sinCorreo: esCorreo && m.correos[k] === false };
+    });
+    var cuentan = personas.filter(function (p) { return p.estado !== 'noToca'; });
+    return { personas: personas, total: cuentan.length, hechas: cuentan.filter(function (p) { return p.estado === 'hecho'; }).length };
+  }
+
+  /* ---------- leer de la carpeta y las fichas ---------- */
+
+  var leyendo = {};
+  /* Lee lo que hay (carpeta, envíos, correos) y, si ha cambiado algo respecto a lo último leído, repinta. Una sola lectura a la vez por asunto. */
+  async function refrescar(a) {
+    if (!esGrupo(a) || leyendo[a.nombre] || !window.PersonasDelGrupo) return false;
+    leyendo[a.nombre] = true;
+    try {
+      var ficheros = [];
+      try { ficheros = (await Carpetas.ficheros(a.handle)).map(function (f) { return f.nombre; }); } catch (e) { ficheros = []; }
+      var est = PersonasDelGrupo.estado(a, ficheros), correos = {};
+      try {
+        var fichas = await GrupoEnviar.cargarPersonas(est);
+        est.personas.forEach(function (p) { var f = fichas[clave(p)]; correos[clave(p)] = !!(f && window.Destinatarios && Destinatarios.correosDe(f).length); });
+      } catch (e2) { /* sin saber los correos no se dice «sin dirección» */ }
+      var firma = JSON.stringify([est.personas.map(function (p) { return [clave(p), Object.keys(p.hechos).map(function (t) { var h = p.hechos[t]; return [t, !!h.generado, h.registrado.length, !!h.enviado]; })]; }), correos]);
+      var antes = memoria[a.nombre];
+      memoria[a.nombre] = { est: est, correos: correos, firma: firma };
+      return !antes || antes.firma !== firma;
+    } finally { leyendo[a.nombre] = false; }
+  }
+
+  function leido(a) { return !!memoria[a.nombre]; }
+  function olvidar(a) { if (a) delete memoria[a.nombre]; }
+  function estadoDe(a) { return memoria[a.nombre] ? memoria[a.nombre].est : null; }
+
+  /* ---------- la tarea hecha o sin hacer según la cuenta ---------- */
+
+  function fechaLarga(iso) { return window.TareaHecha ? TareaHecha.fechaLarga(iso) : String(iso || '').slice(0, 10); }
+
+  /* Marca hecha la tarea cuyas personas están todas hechas, y deja sin hacer la que se marcó así y ya no lo está. true si cambió algo. */
+  async function sincronizar(a, h) {
+    if (!esGrupo(a) || !memoria[a.nombre] || soloLectura() || !window.Hitos) return false;
+    var cambio = false, tareas = Hitos.guionDe(a, h).filter(function (x) { return !x.pregunta; });
+    for (var i = 0; i < tareas.length; i++) {
+      var g = tareas[i], s = situacion(a, g);
+      if (!s) continue;
+      if (!g.hecho && !g.noaplica && !g.espera && s.total > 0 && s.hechas === s.total) {
+        if (window.EsperaDespues && await EsperaDespues.alMarcar(a, h, g)) {   /* «¿Después se espera respuesta? Sí»: una sola espera para el grupo, no una por persona */
+          if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: hecha para las ' + s.hechas + ' personas del grupo; queda esperando');
+          cambio = true; continue;
+        }
+        var hoy = U.hoyIso();
+        await Hitos.marcarConDatos(a.nombre, h.id, g.id, { fecha: hoy, grupo: true, personas: s.hechas,
+          texto: 'Hecho para ' + s.hechas + (s.hechas === 1 ? ' persona' : ' personas') + ' · ' + fechaLarga(hoy) + ' · ' + quien() });
+        if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: hecha para las ' + s.hechas + (s.hechas === 1 ? ' persona' : ' personas') + ' del grupo');
+        if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(a, h, g, true);
+        cambio = true;
+      } else if (g.hecho && g.hechoCon && g.hechoCon.grupo && s.hechas < s.total) {
+        await Hitos.deshacerGuion(a.nombre, h.id, g.id);
+        if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: vuelve a sin hacer (' + s.hechas + ' de ' + s.total + ')');
+        cambio = true;
+      }
+    }
+    return cambio;
+  }
+
+  /* Al añadir una persona a un asunto de grupo que estaba en «Por liquidar», vuelve a «En Administración» (la tarea que contaba todas queda en «25 de 26»). */
+  async function alAnadirPersona(a) {
+    try {
+      if (!esGrupo(a)) return;
+      if (window.PorLiquidar && PorLiquidar.estaPorLiquidar(a)) {
+        await PorLiquidar.quitar(a);
+        if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Vuelve a En Administración: se ha añadido una persona al grupo');
+        U.aviso('El asunto vuelve a «En Administración»: se ha añadido una persona.', 'bueno');
+      }
+      /* Las cuentas de las tareas se ponen al día en el momento, sin salir y volver a entrar en el asunto. */
+      await refrescar(a);
+      var hs = await Hitos.hitosDe(a.nombre), h = window.AsuntoSinHitos && AsuntoSinHitos.hitoDe(hs);
+      if (h) await sincronizar(a, h);
+      if (window.HitosPanel) HitosPanel.programarRepintado();
+    } catch (e) { U.accesorio('No he podido poner al día las tareas del grupo', e); }
+  }
+
+  return { alAnadirPersona: alAnadirPersona, CUENTAN: CUENTAN, clave: clave, esGrupo: esGrupo, cuenta: cuenta, fichaDe: fichaDe, ultimasMarcas: ultimasMarcas, marcar: marcar, hechoSolo: hechoSolo,
+           trabajosDe: trabajosDe, situacion: situacion, refrescar: refrescar, leido: leido, olvidar: olvidar, estadoDe: estadoDe, sincronizar: sincronizar,
+           quien: quien, soloLectura: soloLectura };
+})();
+window.TareaGrupo = TareaGrupo;
+
+;
+/* ---- js/tarea-de-grupo-pintar.js ---- */
+/* ============================================================
+   tarea-de-grupo-pintar.js — lo que se ve de una tarea de grupo contada por persona (fila 966, docs/966-TAREAS-DE-GRUPO-POR-PERSONA.md).
+
+   Bajo la frase de la tarea, la cuenta «N de M ▾». Al pulsarla se despliega «Faltan» (una línea por persona, con «No le toca» y, en un envío
+   sin dirección, «sin dirección» y «Escribir su correo») y «No le toca» (las personas sacadas, con su nota; pulsar una la devuelve a «Faltan»).
+   La lógica de la cuenta está en js/tarea-de-grupo.js; los botones de la tarea, en js/tarea-de-grupo-acciones.js.
+   ============================================================ */
+var TareaGrupoPintar = (function () {
+
+  var abiertas = {};   /* id de la tarea → true: la cuenta desplegada */
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function nombreLimpio(p) { return (window.GrupoEnviar && GrupoEnviar.soloElNombre(p.nombre)) || p.nombre; }
+  function repintar() { if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); }
+
+  function lineaFalta(p, g, puede) {
+    return '<li data-tg-persona="' + esc(p.clave) + '"><span class="tg-nombre">' + esc(nombreLimpio(p)) + '</span>' +
+      (p.sinCorreo ? ' <span class="tg-sin suave">sin dirección</span>' + (puede ? ' <button type="button" class="enlace" data-tg-correo="' + esc(p.clave) + '">Escribir su correo</button>' : '') : '') +
+      (puede ? ' <button type="button" class="boton boton-chico" data-tg-notoca="' + esc(p.clave) + '">No le toca</button>' : '') + '</li>';
+  }
+
+  function lineaSacada(p, puede) {
+    return '<li data-tg-persona="' + esc(p.clave) + '"><span class="tg-nombre">' + esc(nombreLimpio(p)) + '</span>' + (p.nota ? ' <span class="suave">· ' + esc(p.nota) + '</span>' : '') +
+      (puede ? ' <button type="button" class="enlace" data-tg-devolver="' + esc(p.clave) + '">Volver a «Faltan»</button>' : '') + '</li>';
+  }
+
+  /* Lo que va bajo la frase de la tarea: la cuenta y, desplegada, las dos listas. '' si la tarea no cuenta por persona o aún no se ha leído el grupo. */
+  function debajoHTML(g, a, abierto) {
+    var s = window.TareaGrupo && TareaGrupo.situacion(a, g);
+    if (!s) return '';
+    var puede = abierto && !TareaGrupo.soloLectura(), des = !!abiertas[g.id];
+    var faltan = s.personas.filter(function (p) { return p.estado === 'falta'; }), fuera = s.personas.filter(function (p) { return p.estado === 'noToca'; });
+    var h = '<div class="tg" data-tg="' + esc(g.id) + '"><button type="button" class="tg-cuenta enlace" data-tg-cuenta="1" aria-expanded="' + des + '">' + s.hechas + ' de ' + s.total + ' ' + (des ? '▴' : '▾') + '</button>' +
+      (fuera.length ? ' <span class="suave">· ' + fuera.length + (fuera.length === 1 ? ' persona a la que no le toca' : ' personas a las que no les toca') + '</span>' : '');
+    if (des) {
+      h += '<div class="tg-detalle">';
+      h += '<b>Faltan' + (faltan.length ? ' (' + faltan.length + ')' : '') + '</b>' + (faltan.length ? '<ul class="tg-lista">' + faltan.map(function (p) { return lineaFalta(p, g, puede); }).join('') + '</ul>' : ' <span class="suave">Nadie.</span>');
+      if (fuera.length) h += '<b>No le toca (' + fuera.length + ')</b><ul class="tg-lista">' + fuera.map(function (p) { return lineaSacada(p, puede); }).join('') + '</ul>';
+      h += '</div>';
+    }
+    return h + '</div>';
+  }
+
+  /* «No le toca» pide una nota, sin obligar. Devuelve null si se cancela. */
+  async function pedirNota(nombre) {
+    var ok = await U.preguntar('No le toca', '<p>' + esc(nombre) + ' sale de la cuenta de esta tarea (no del grupo).</p><label>Nota (si quieres) <input type="text" class="campo" id="tg-nota" maxlength="120" placeholder="Por ejemplo: avisada por teléfono"></label>', 'No le toca');
+    if (!ok) return null;
+    var c = document.getElementById('tg-nota');
+    return c ? c.value.trim() : '';
+  }
+
+  function enganchar(el, a, h, g) {
+    var caja = el.querySelector('[data-tg]');
+    if (!caja || !window.TareaGrupo) return;
+    var s = TareaGrupo.situacion(a, g);
+    caja.querySelector('[data-tg-cuenta]').onclick = function () { abiertas[g.id] = !abiertas[g.id]; repintar(); };
+    function guardar(boton, que, hacer) { return window.AsuntoSinHitos ? AsuntoSinHitos.guardar(boton, que, hacer) : hacer(); }
+    function persona(k) { return s && s.personas.filter(function (p) { return p.clave === k; })[0]; }
+    Array.prototype.forEach.call(caja.querySelectorAll('[data-tg-notoca]'), function (b) {
+      b.onclick = async function () {
+        var p = persona(b.dataset.tgNotoca);
+        if (!p) return;
+        var nota = await pedirNota(nombreLimpio(p));
+        if (nota === null) return;
+        guardar(b, 'apuntar que no le toca', async function () {
+          await TareaGrupo.marcar(a, g, [p.clave], 'noToca', nota);
+          if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: a ' + nombreLimpio(p) + ' no le toca' + (nota ? ' (' + nota + ')' : ''));
+          await TareaGrupo.sincronizar(a, h);
+        });
+      };
+    });
+    Array.prototype.forEach.call(caja.querySelectorAll('[data-tg-devolver]'), function (b) {
+      b.onclick = function () {
+        var p = persona(b.dataset.tgDevolver);
+        if (!p) return;
+        guardar(b, 'devolverla a «Faltan»', async function () {
+          await TareaGrupo.marcar(a, g, [p.clave], 'faltan', '');
+          await TareaGrupo.sincronizar(a, h);
+        });
+      };
+    });
+    Array.prototype.forEach.call(caja.querySelectorAll('[data-tg-correo]'), function (b) {
+      b.onclick = function () {
+        var p = persona(b.dataset.tgCorreo);
+        if (p && window.PersonasDelGrupo) PersonasDelGrupo.abrirFicha({ categoria: p.categoria, nombre: p.nombre });
+      };
+    });
+  }
+
+  return { debajoHTML: debajoHTML, enganchar: enganchar, pedirNota: pedirNota, nombreLimpio: nombreLimpio };
+})();
+window.TareaGrupoPintar = TareaGrupoPintar;
+
+;
+/* ---- js/tarea-de-grupo-acciones.js ---- */
+/* ============================================================
+   tarea-de-grupo-acciones.js — los botones de una tarea de grupo, que trabajan solo con las personas que faltan (fila 966,
+   docs/966-TAREAS-DE-GRUPO-POR-PERSONA.md). Lo llama `AyudasTareaAsunto.accion` cuando la tarea cuenta por persona (`TareaGrupo.cuenta`):
+     - Generar: «Generar para todos» de la tarjeta (`GenerarParaRelacionados.generar`), solo con las que faltan;
+     - Enviar: «Enviar…» de la tarjeta (`GrupoEnviarPantalla`), que ya deja fuera las enviadas y las que no le tocan;
+     - Avisar: «Enviar un aviso…» de la tarjeta, con la plantilla de la tarea puesta (`GrupoAvisos.abrir`);
+     - Entregar, Recoger y Cobrar: una ventana con la lista de las que faltan y una casilla por persona;
+     - Registrar: lo que ya hace la tarjeta (columna «Registrado»); sin su casilla, «Falta: marcar que se registran por persona»;
+     - Abrir otro asunto: la lista de quién ya lo tiene (se une) y quién no (se crea), y uno por persona, unido con «Viene de».
+   ============================================================ */
+var TareaGrupoAcciones = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function norm(t) { return U.normalizar(String(t || '')); }
+  function nombre(p) { return TareaGrupoPintar.nombreLimpio(p); }
+  function conRegistro(a) { return !!TareaGrupo.fichaDe(a).registroPorPersona; }
+  function faltan(s) { return s.personas.filter(function (p) { return p.estado === 'falta'; }); }
+  function aviso(t, c) { U.aviso(t, c || 'ambar'); }
+
+  /* Lo que falta para que la tarea funcione en un grupo ('' si nada): registrar pide la casilla de la tarjeta. */
+  function faltaDe(a, g) {
+    if (!TareaGrupo.cuenta(a, g)) return '';
+    return g.ayuda.tipo === 'registrar' && !conRegistro(a) ? 'marcar que se registran por persona' : '';
+  }
+
+  /* El texto del botón: «Seguir creando» si se cortó a mitad. */
+  function textoBoton(a, g, texto) {
+    var s = TareaGrupo.cuenta(a, g) && TareaGrupo.situacion(a, g);
+    return s && g.ayuda.tipo === 'abrirAsunto' && s.hechas > 0 && s.hechas < s.total ? 'Seguir creando' : texto;
+  }
+
+  /* ---------- ventana de apuntar: Entregar, Recoger y Cobrar ---------- */
+
+  async function apuntar(a, h, g, s) {
+    var pend = faltan(s), verbo = { entregar: 'Entregado', recoger: 'Recogido', cobrar: 'Cobrado' }[g.ayuda.tipo];
+    if (!pend.length) { aviso('No falta nadie.', 'bueno'); return; }
+    var lista = pend.map(function (p) { return '<label class="tg-op"><input type="checkbox" class="tg-marca" value="' + esc(p.clave) + '" checked> ' + esc(nombre(p)) + '</label>'; }).join('');
+    var ok = await U.preguntar(verbo + ': ¿a quiénes?', '<p>Las que faltan (' + pend.length + '). Marca las que ya lo tienen.</p><div class="tg-ventana">' + lista + '</div>' +
+      '<label>Nota (si quieres) <input type="text" class="campo" id="tg-nota" maxlength="120"></label>', verbo);
+    if (!ok) return;
+    var cuerpo = document.getElementById('cuadro-cuerpo'), marcadas = Array.prototype.map.call(cuerpo.querySelectorAll('.tg-marca:checked'), function (c) { return c.value; });
+    var nota = (document.getElementById('tg-nota') || {}).value || '';
+    if (!marcadas.length) return;
+    await TareaGrupo.marcar(a, g, marcadas, 'hecho', nota.trim());
+    if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: ' + verbo.toLowerCase() + ' a ' + marcadas.length + (marcadas.length === 1 ? ' persona' : ' personas'));
+    await TareaGrupo.sincronizar(a, h);
+  }
+
+  /* ---------- Abrir otro asunto, uno por persona ---------- */
+
+  function esperarNumero() {
+    return new Promise(function (ok) {
+      var t0 = Date.now();
+      (function mirar() { if ((App.E.nuevo && App.E.nuevo.numero) || Date.now() - t0 > 6000) return ok(!!(App.E.nuevo && App.E.nuevo.numero)); setTimeout(mirar, 40); })();
+    });
+  }
+
+  async function personaDe(p) {
+    try {
+      var fuente = await Datos.cargar(App.E.datos, p.categoria);
+      return fuente.lista.filter(function (x) { return App.textoTercero(x) === p.nombre; })[0] || null;
+    } catch (e) { return null; }
+  }
+
+  /* El asunto abierto de ese tipo que ya tiene la persona (para unirlo en vez de crearlo), o null. */
+  function yaTiene(tipo, p) {
+    return (App.E.listaAbiertos || []).filter(function (x) {
+      var f = AbrirAsunto.fichaDe(x), t = f.tercero || (x.leido && x.leido.resto && Nombres.terceroDeResto(x.leido.resto)) || '';
+      return !AsuntoDeGrupo.esGrupo(x) && AbrirAsunto.tipoDe(x) === tipo.tipo && norm(t) === norm(p.nombre);
+    })[0] || null;
+  }
+
+  async function abrirAsuntos(a, h, g, s) {
+    var ay = g.ayuda, tipo = AbrirAsunto.elTipo(ay.tipoNuevo), pend = faltan(s);
+    if (!tipo) { aviso('No encuentro el tipo «' + ay.tipoNuevo + '».'); return; }
+    if (!pend.length) { aviso('No falta nadie.', 'bueno'); return; }
+    var unir = [], crear = [];
+    pend.forEach(function (p) { var x = yaTiene(tipo, p); if (x) unir.push({ p: p, a: x }); else crear.push(p); });
+    var ok = await U.preguntar('Abrir ' + tipo.tipo + ' para las que faltan',
+      (unir.length ? '<p><b>Ya tienen un asunto abierto (se unen, sin crear nada) (' + unir.length + '):</b></p><ul class="tg-lista">' + unir.map(function (x) { return '<li>' + esc(nombre(x.p)) + '</li>'; }).join('') + '</ul>' : '') +
+      (crear.length ? '<p><b>No lo tienen (se crea uno por persona) (' + crear.length + '):</b></p><ul class="tg-lista">' + crear.map(function (p) { return '<li>' + esc(nombre(p)) + '</li>'; }).join('') + '</ul>' : ''),
+      crear.length ? 'Abrir ' + crear.length + (unir.length ? ' y unir ' + unir.length : '') : 'Unir ' + unir.length);
+    if (!ok) return;
+    var f = AbrirAsunto.fichaDe(a), barra = document.createElement('div');
+    barra.className = 'tg-barra'; barra.setAttribute('role', 'status');
+    document.body.appendChild(barra);
+    var hechas = 0, total = unir.length + crear.length, fallo = '';
+    function origenDe(p) { return { nombre: a.nombre, numero: AbrirAsunto.numeroDe(a), hito: h.id, tarea: g.id, campos: JSON.parse(JSON.stringify(f.campos || {})), tipo: AbrirAsunto.tipoDe(a), persona: p.clave }; }
+    try {
+      for (var i = 0; i < unir.length; i++) {
+        barra.textContent = 'Uniendo ' + (hechas + 1) + ' de ' + total + '…';
+        var x = unir[i];
+        await AbrirAsunto.unir(origenDe(x.p), { nombre: x.a.nombre, numero: AbrirAsunto.numeroDe(x.a), tipo: AbrirAsunto.tipoDe(x.a) });
+        hechas++;
+      }
+      for (var j = 0; j < crear.length; j++) {
+        barra.textContent = 'Abriendo ' + (hechas + 1) + ' de ' + total + '…';
+        var antes = Object.keys(App.E.registro.asuntos || {}).length, persona = await personaDe(crear[j]), op = { tipo: tipo.tipo, fecha: U.hoyIso(), origenSiguiente: origenDe(crear[j]) };
+        if (persona && App.tipoEncajaConTercero(tipo, persona)) op.tercero = persona;
+        App.nuevoAsuntoCon(op);
+        if (!(await esperarNumero())) { fallo = 'no he podido pedir el número del asunto de ' + nombre(crear[j]); break; }
+        try { await App.crearAsuntoDelFormulario(); } catch (err) { fallo = nombre(crear[j]) + ' (' + U.mensajeDeError(err) + ')'; break; }
+        if (Object.keys(App.E.registro.asuntos || {}).length <= antes) { fallo = nombre(crear[j]); break; }
+        hechas++;
+      }
+    } catch (e) { fallo = U.mensajeDeError(e); }
+    document.body.removeChild(barra);
+    if (window.Navegacion && Navegacion.abrirAbierto) Navegacion.abrirAbierto(a.nombre); else App.ir('abiertos');
+    if (fallo) U.aviso('Se han abierto ' + hechas + ' de ' + total + '. No he podido seguir con ' + fallo + '. Faltan ' + (total - hechas) + ': pulsa «Seguir creando».', 'malo');
+    else U.aviso(hechas === 1 ? 'Asunto abierto.' : 'Asuntos abiertos: ' + hechas + '.', 'bueno');
+    await TareaGrupo.sincronizar(a, h);
+  }
+
+  /* ---------- el botón de la tarea ---------- */
+
+  async function accion(a, h, g, boton, guardar, ayuda) {
+    var s = TareaGrupo.situacion(a, g), tipo = g.ayuda.tipo;
+    if (TareaGrupo.soloLectura()) return;
+    if (!s) { aviso('Estoy leyendo el grupo: vuelve a pulsar en un momento.'); TareaGrupo.refrescar(a).then(function () { AsuntoSinHitos.repintar(); }); return; }
+    var pend = faltan(s), claves = pend.map(function (p) { return p.clave; }), fuera = s.personas.filter(function (p) { return p.estado === 'noToca'; }).map(function (p) { return p.clave; });
+    if (!pend.length && tipo !== 'registrar') { aviso('No falta nadie.', 'bueno'); return; }
+    if (tipo === 'generar') {
+      var lista = await ayuda.plantillasDe(a, g.ayuda), fija = lista.filter(function (p) { return p.nombre === g.ayuda.plantilla; })[0] || (lista.length === 1 ? lista[0] : null);
+      if (!fija) { aviso('Elige la plantilla en «Generar para todos» de la tarjeta «Personas del grupo».'); return; }
+      guardar(boton, 'generar los documentos', async function () { await GenerarParaRelacionados.generar(a, fija, h, { soloClaves: claves }); });
+    } else if (tipo === 'enviar') {
+      var est = TareaGrupo.estadoDe(a), tr = est ? TareaGrupo.trabajosDe(est, g) : [];
+      if (!tr.length) { aviso('Primero hay que generar el documento para el grupo.'); return; }
+      await GrupoEnviarPantalla.abrir(a, { trabajo: tr[tr.length - 1].clave, conRegistro: conRegistro(a), excluir: fuera });
+      AsuntoSinHitos.repintar();
+    } else if (tipo === 'avisar') {
+      var pl = g.ayuda.plantillaCorreo && g.ayuda.plantillaCorreo !== AyudasTarea.CADA ? g.ayuda.plantillaCorreo : '';
+      await GrupoAvisos.abrir(a, '', conRegistro(a), { plantilla: pl, tarea: g.id, excluir: fuera });
+      AsuntoSinHitos.repintar();
+    } else if (tipo === 'registrar') {
+      if (!conRegistro(a)) { aviso('Falta marcar que se registran por persona, en la tarjeta «Personas del grupo».'); return; }
+      var tarjeta = document.querySelector('.pg-tabla-caja, [data-tarjeta="relacionados"]');
+      if (tarjeta && tarjeta.scrollIntoView) tarjeta.scrollIntoView({ block: 'center' });
+      aviso('Se registra desde la tarjeta «Personas del grupo»: columna «Registrado».', 'bueno');
+    } else if (tipo === 'abrirAsunto') {
+      guardar(boton, 'abrir los asuntos', function () { return abrirAsuntos(a, h, g, s); });
+    } else {
+      guardar(boton, 'apuntarlo', function () { return apuntar(a, h, g, s); });
+    }
+  }
+
+  return { accion: accion, faltaDe: faltaDe, textoBoton: textoBoton, _interno: { yaTiene: yaTiene } };
+})();
+window.TareaGrupoAcciones = TareaGrupoAcciones;
+
+;
 /* ---- js/abrir-pagina-tarea.js ---- */
 /* ============================================================
    abrir-pagina-tarea.js — «Dónde se hace»: llevar a la pantalla de Séneca o a la página de internet de una tarea (fila 965, docs/965-LLEVAR-A-LA-PAGINA-DONDE-SE-HACE.md; tema 946).
@@ -145096,7 +145546,9 @@ var AbrirAsunto = (function () {
     var hitos = await Hitos.hitosDe(o.nombre), h = Hitos.buscar(hitos, o.hito) || AsuntoSinHitos.hitoDe(hitos);
     if (!h) return;
     var g = Hitos.guionDe(origen, h).filter(function (x) { return x.id === o.tarea; })[0];
-    if (!g || g.hecho) return;
+    if (!g) return;
+    if (o.persona && window.TareaGrupo) { await TareaGrupo.marcar(origen, g, [o.persona], 'hecho', 'Abierto ' + texto); return; }   /* fila 966: en un grupo, cada asunto marca a su persona; la tarea queda hecha con todas (TareaGrupo.sincronizar) */
+    if (g.hecho) return;
     var hoy = U.hoyIso();
     await Hitos.marcarConDatos(o.nombre, h.id, g.id, { fecha: hoy, numeroUnido: idNuevo, texto: 'Abierto ' + texto + ' · ' + fechaLarga(hoy) + ' · ' + quien() });
     if (window.RegistroAsunto) await RegistroAsunto.auto(origen, 'Tarea «' + g.texto + '»: abierto ' + texto);
@@ -145172,7 +145624,7 @@ var AbrirAsunto = (function () {
   if (window.Gestor && Gestor.alCrearAsunto) Gestor.alCrearAsunto.push(alCrear);
 
   return { preguntaHTML: preguntaHTML, enganchar: enganchar, faltaDe: faltaDe, esGrupo: esGrupo, abrir: abrir, deOrigen: deOrigen, unirCon: unirCon, lineaHTML: lineaHTML,
-           pintarLineas: pintarLineas, sincronizar: sincronizar, alMoverAsunto: alMoverAsunto, buscar: buscar, olvidarIndice: olvidarIndice, ir: ir };
+           pintarLineas: pintarLineas, sincronizar: sincronizar, unir: unir, elTipo: elTipo, numeroDe: numeroDe, tipoDe: tipoDe, fichaDe: fichaDe, alMoverAsunto: alMoverAsunto, buscar: buscar, olvidarIndice: olvidarIndice, ir: ir };
 })();
 window.AbrirAsunto = AbrirAsunto;
 
