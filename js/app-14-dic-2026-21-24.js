@@ -20624,7 +20624,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '14-dic-2026 · 21:01';
+App.VERSION = '14-dic-2026 · 21:24';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20777,6 +20777,8 @@ App.VERSION = '14-dic-2026 · 21:01';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '961', fecha: '2026-12-14', texto: 'En «Cobrado», si escribes un concepto que no está en la lista de precios, sale el aviso y el botón «Crearlo»: lo creas ahí mismo y vuelves con su precio y el importe puestos. Si el concepto no existe, no se guarda el cobro hasta elegir uno o crearlo.' },
+  { id: '960', fecha: '2026-12-14', texto: 'Los tipos de asunto nuevos nacen ya como lista de tareas: la casilla «Sin hitos» sale marcada al crearlos (puedes desmarcarla si quieres un tipo con hitos). Los tipos que ya existían no cambian.' },
   { id: '959', fecha: '2026-12-14', texto: 'Al guardar un correo o un documento en un asunto, en «Todos los asuntos» salen también los asuntos cerrados (con su marca «Cerrado»), y el buscador los encuentra por el nombre, la persona o el número. Si un correo nombra un número de asunto que la app no conoce, rehace sola la lista del archivo para reconocerlo.' },
   { id: '955', fecha: '2026-12-14', texto: 'El robot de Séneca acierta ahora con quién envía o recibe el documento (alumnado, familia, profesorado, empresa, ayuntamiento, otro centro…), con el modo de recepción (correo electrónico o entrega en mano) y recorta el extracto a 370 caracteres; si Séneca no encuentra a la persona, escribe su nombre en «Descripción» y te lo dice. Hay que sustituir la carpeta del robot por la nueva (versión 2.1.0).' },
   { id: '954', fecha: '2026-12-14', texto: 'Cada tipo de documento tiene ahora su clase de Séneca para el Libro de entrada y otra para el de salida: se buscan escribiendo en su recorrido, y el robot pone la del libro que toca. Para la entrada, la aplicación propone la que se llama como el tipo (FACTURA › Facturas).' },
@@ -29904,6 +29906,7 @@ App.crearTipo = async function (datos) {
   var tipo = { tipo: datos.nombre, categoria: datos.categoria, categorias: [datos.categoria] };   /* fila 493 */
   if (datos.nombreCorto) tipo.nombreCorto = datos.nombreCorto;
   if (datos.organo) tipo.organo = datos.organo;   /* fila 134 */
+  if (datos.sinHitos !== false) tipo.sinHitos = true;   /* fila 960: todo tipo nuevo nace como lista de tareas; solo sinHitos: false a propósito lo deja con hitos */
   await Borrados.revivir(App.E.gestor, 'tipos', datos.nombre);
   /* Fila 279: crear de todas formas — el nombre sale del `alias` de quien lo llevaba, en este mismo guardado. */
   if (datos.parecidos && window.TiposParecidos) TiposParecidos.alCrearNombre(datos.nombre, datos.parecidos);
@@ -120049,7 +120052,7 @@ var PreciosVentana = (function () {
 
   /* ---------- crear un concepto (desde la ventana y desde la guía) ---------- */
 
-  /* Pide nombre, precio y fecha; avisa de los parecidos. `o.nombre`: el nombre ya escrito. Devuelve el concepto creado o null. */
+  /* Pide nombre, precio y fecha; avisa de los parecidos. `o.nombre`: el nombre ya escrito; `o.desde`: «Vale desde» (por defecto hoy, fila 961). Devuelve el concepto creado o null. */
   function nuevoConcepto(o) {
     o = o || {};
     return new Promise(function (resolver) {
@@ -120059,7 +120062,7 @@ var PreciosVentana = (function () {
         '<label class="th-rotulo" for="pn-nombre">Qué se cobra</label><input type="text" class="campo" id="pn-nombre" autocomplete="off" value="' + esc(o.nombre || '') + '">' +
         '<div id="pn-aviso"></div>' +
         '<label class="th-rotulo" for="pn-precio">Precio por unidad, en euros</label><input type="text" class="campo" id="pn-precio" inputmode="decimal" placeholder="1,12" autocomplete="off">' +
-        '<label class="th-rotulo" for="pn-desde">Vale desde</label><input type="date" class="campo" id="pn-desde" value="' + esc(hoy()) + '">' +
+        '<label class="th-rotulo" for="pn-desde">Vale desde</label><input type="date" class="campo" id="pn-desde" value="' + esc(o.desde || hoy()) + '">' +
         '<div class="cuadro-botones"><button type="button" class="boton" id="pn-no">Cancelar</button><button type="button" class="boton boton-principal" id="pn-ok">Crear el concepto</button></div></div>';
       document.body.appendChild(capa);
       var previo = document.activeElement;
@@ -120227,6 +120230,7 @@ var CobrarVentana = (function () {
       capa.innerHTML = '<div class="cuadro th-cuadro" role="dialog" aria-modal="true" aria-labelledby="th-titulo"><h3 id="th-titulo">Cobrado · ' + esc(g.texto) + '</h3><div class="th-cuerpo">' +
         '<label class="th-rotulo" for="cv-concepto">Concepto</label><input type="text" class="campo" id="cv-concepto" list="cv-conceptos" autocomplete="off" placeholder="Escribe para buscar el concepto" value="' + esc(inicial ? inicial.nombre : '') + '">' +
         '<datalist id="cv-conceptos">' + conceptos.map(function (c) { return '<option value="' + esc(c.nombre) + '">'; }).join('') + '</datalist>' +
+        '<p class="suave" id="cv-no-esta" hidden><span id="cv-no-esta-texto"></span> <button type="button" class="boton boton-chico" id="cv-crear">Crearlo</button></p>' +
         '<label class="th-rotulo" for="th-fecha">Fecha</label><input type="date" class="campo" id="th-fecha">' +
         '<label class="th-rotulo" for="cv-precio">Precio por unidad, en euros</label><input type="text" class="campo" id="cv-precio" inputmode="decimal" placeholder="1,12" autocomplete="off">' +
         '<p class="suave" id="cv-sin-precio" hidden>Sin precio en esa fecha</p>' +
@@ -120247,7 +120251,25 @@ var CobrarVentana = (function () {
         linea = v;
         $('cv-precio').value = v ? coma(v.precio) : '';
         $('cv-sin-precio').hidden = !(c && !v);
+        pintarNoEsta(false);
         recalcular();
+      }
+      /* Fila 961: un concepto escrito que no está en la lista se ofrece crear; con `rojo`, es que se pulsó «Guardar» sin elegir uno. */
+      function pintarNoEsta(rojo) {
+        var texto = $('cv-concepto').value.trim(), hay = !!texto && !conceptoElegido();
+        $('cv-no-esta').hidden = !hay;
+        $('cv-no-esta').style.color = hay && rojo ? '#b3261e' : '';
+        $('cv-no-esta-texto').textContent = hay ? '«' + texto + '» no está en la lista de precios' + (rojo ? ': elige uno de la lista o créalo.' : '.') : '';
+      }
+      async function crearConcepto() {
+        var nuevo = await PreciosVentana.nuevoConcepto({ nombre: $('cv-concepto').value.trim(), desde: $('th-fecha').value || undefined });
+        if (!nuevo) { try { $('cv-concepto').focus(); } catch (e) { /* sin foco */ } return; }
+        var dl = $('cv-conceptos');
+        var op = document.createElement('option'); op.value = nuevo.nombre; dl.appendChild(op);
+        $('cv-concepto').value = nuevo.nombre;
+        importeAMano = false;
+        proponerPrecio();
+        try { $('cv-unidades').focus(); } catch (e) { /* sin foco */ }
       }
       function recalcular() {
         if (importeAMano) return;
@@ -120278,6 +120300,7 @@ var CobrarVentana = (function () {
       document.addEventListener('keydown', alTeclear, true);
       function aceptar() {
         var c = conceptoElegido(), texto = $('cv-concepto').value.trim();
+        if (texto && !c) { pintarNoEsta(true); return; }   /* fila 961: un concepto que no existe no se guarda */
         var precio = TareaHecha.importeDe($('cv-precio').value), importe = TareaHecha.importeDe($('th-importe').value), unidades = unidadesDe($('cv-unidades').value);
         if (($('cv-precio').value.trim() && precio == null) || ($('th-importe').value.trim() && importe == null)) { U.aviso('El importe no es un número: escríbelo como 1,12.', 'ambar'); return; }
         var r = { fecha: $('th-fecha').value || '', concepto: c ? c.nombre : texto, forma: $('th-forma').value, nota: $('th-nota').value.trim() };
@@ -120293,6 +120316,7 @@ var CobrarVentana = (function () {
         if (!b) return;
         if (b.id === 'th-no') cerrar(null);
         else if (b.id === 'th-ok') aceptar();
+        else if (b.id === 'cv-crear') crearConcepto();
       });
       $('cv-concepto').focus();
     });
@@ -130605,7 +130629,7 @@ var BajaMatricula = (function () {
   async function asegurarTipo(d) {
     var t = buscarTipo(d), r = { tipo: t, renombrado: false, creado: false, reactivado: false };
     if (!t) {
-      t = await App.crearTipo({ nombre: d.largo, categoria: d.categoria, nombreCorto: d.corto });
+      t = await App.crearTipo({ nombre: d.largo, categoria: d.categoria, nombreCorto: d.corto, sinHitos: false });
       r.tipo = t; r.creado = true;
       return r;
     }
@@ -137577,7 +137601,7 @@ var ActividadesTabla = (function () {
       if (Actividades.certMarcado()) return null;
       var tipo = tipoQueHay();
       if (!tipo) {
-        tipo = await App.crearTipo({ nombre: TIPO, categoria: 'PERSONAL', nombreCorto: NOMBRE_CORTO });
+        tipo = await App.crearTipo({ nombre: TIPO, categoria: 'PERSONAL', nombreCorto: NOMBRE_CORTO, sinHitos: false });
         await asegurarCampos();
         await asegurarPlantilla();
       }
@@ -137971,7 +137995,7 @@ var LibrosFicha = (function () {
 
   /* Crea el tipo con sus campos, su guía y su plantilla (sin mirar si ya está). */
   async function crear() {
-    var tipo = await App.crearTipo({ nombre: TIPO, categoria: 'ALUMNADO', nombreCorto: NOMBRE_CORTO });
+    var tipo = await App.crearTipo({ nombre: TIPO, categoria: 'ALUMNADO', nombreCorto: NOMBRE_CORTO, sinHitos: false });
     await asegurarCampos();
     await asegurarGuia();
     await asegurarPlantilla();
