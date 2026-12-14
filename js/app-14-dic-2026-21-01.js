@@ -20624,7 +20624,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '14-dic-2026 · 19:53';
+App.VERSION = '14-dic-2026 · 21:01';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20777,6 +20777,7 @@ App.VERSION = '14-dic-2026 · 19:53';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '959', fecha: '2026-12-14', texto: 'Al guardar un correo o un documento en un asunto, en «Todos los asuntos» salen también los asuntos cerrados (con su marca «Cerrado»), y el buscador los encuentra por el nombre, la persona o el número. Si un correo nombra un número de asunto que la app no conoce, rehace sola la lista del archivo para reconocerlo.' },
   { id: '955', fecha: '2026-12-14', texto: 'El robot de Séneca acierta ahora con quién envía o recibe el documento (alumnado, familia, profesorado, empresa, ayuntamiento, otro centro…), con el modo de recepción (correo electrónico o entrega en mano) y recorta el extracto a 370 caracteres; si Séneca no encuentra a la persona, escribe su nombre en «Descripción» y te lo dice. Hay que sustituir la carpeta del robot por la nueva (versión 2.1.0).' },
   { id: '954', fecha: '2026-12-14', texto: 'Cada tipo de documento tiene ahora su clase de Séneca para el Libro de entrada y otra para el de salida: se buscan escribiendo en su recorrido, y el robot pone la del libro que toca. Para la entrada, la aplicación propone la que se llama como el tipo (FACTURA › Facturas).' },
   { id: '953', fecha: '2026-12-14', texto: 'El robot de Séneca ya hace el recorrido entero: al pulsar «Registrar», abre solo el libro que toca y el asiento nuevo, lo rellena y espera a que lo guardes tú (nunca pulsa «Aceptar»); después adjunta el PDF y trae el documento sellado de ese asiento. Si Séneca no está abierto o el robot de este ordenador es antiguo, te lo dice. Hay que sustituir el robot en cada ordenador.' },
@@ -23970,11 +23971,18 @@ window.ElegirAsunto = (function () {
      LA LISTA COMPLETA
      ========================================================== */
 
-  function todosLosAsuntos() {
+  /* Fila 959: con `conCerrados`, detrás de los abiertos van también los cerrados del ARCHIVO (la copia del índice,
+     `CerradosReconocer`; todos los cursos), sin repetir los que aún estén en el registro. Sin esa copia leída, solo los de memoria. */
+  function todosLosAsuntos(conCerrados) {
     var registro = (App.E.registro && App.E.registro.asuntos) || {};
     var lista = Object.keys(registro).map(function (nombre) {
       return { nombre: nombre, ficha: registro[nombre] || {} };
     });
+    if (conCerrados && window.CerradosReconocer) {
+      CerradosReconocer.porNombre().forEach(function (x) {
+        if (!registro[x.nombre]) lista.push({ nombre: x.nombre, ficha: x.ficha });
+      });
+    }
     lista.sort(function (a, b) {
       var ca = estaArchivado(a.ficha) ? 1 : 0;
       var cb = estaArchivado(b.ficha) ? 1 : 0;
@@ -23982,6 +23990,12 @@ window.ElegirAsunto = (function () {
       return a.nombre < b.nombre ? -1 : 1;
     });
     return lista;
+  }
+
+  /* Lo que mira el buscador de un asunto: nombre, tercero y número (el nombre archivado con número va sin la persona). */
+  function textoParaBuscar(x) {
+    var numero = (x.ficha && x.ficha.numero) || (window.Numeros && Numeros.delNombreDeAsunto ? Numeros.delNombreDeAsunto(x.nombre) : '');
+    return U.normalizar(x.nombre + ' ' + ((x.ficha && x.ficha.tercero) || '') + ' ' + numero);
   }
 
   /* Fila 175, punto 6b: la puntuación sigue ordenando la lista (en
@@ -24028,7 +24042,7 @@ window.ElegirAsunto = (function () {
       var resuelto = false;
       function unaVez(v) { if (!resuelto) { resuelto = true; resolver(v); } }
 
-      var todos = todosLosAsuntos();
+      var todos = todosLosAsuntos(!!o.conCerrados);
       var capa = $('capa');
       var cuadro = document.querySelector('#capa .cuadro');
       if (cuadro) cuadro.classList.add('cuadro-medio', 'cuadro-elegir');
@@ -24111,7 +24125,9 @@ window.ElegirAsunto = (function () {
           b.onclick = function () {
             var nombre = b.dataset.nombre;
             cerrar();
-            unaVez({ nombre: nombre, ficha: (App.E.registro.asuntos || {})[nombre] || {} });
+            var delRegistro = (App.E.registro.asuntos || {})[nombre];
+            var visto = todos.filter(function (x) { return x.nombre === nombre; })[0];
+            unaVez({ nombre: nombre, ficha: delRegistro || (visto && visto.ficha) || {} });
           };
         });
       }
@@ -24121,7 +24137,7 @@ window.ElegirAsunto = (function () {
         var caja = $('enlace-todos');
         var vistos = todos.filter(function (x) {
           if (!busca) return true;
-          return U.normalizar(x.nombre + ' ' + (x.ficha.tercero || '')).indexOf(busca) !== -1;
+          return textoParaBuscar(x).indexOf(busca) !== -1;
         });
         caja.innerHTML = vistos.length
           ? vistos.slice(0, CUANTOS_EN_LA_LISTA).map(function (x) {
@@ -24133,6 +24149,14 @@ window.ElegirAsunto = (function () {
 
       engancharFilas($('cuadro-cuerpo'));
       pintarTodos();
+      /* Fila 959: si el índice del ARCHIVO aún no está leído, se lee una vez y la lista se repinta al llegar. */
+      if (o.conCerrados && window.CerradosReconocer) {
+        CerradosReconocer.asegurar(function () {
+          if (resuelto) return;
+          todos = todosLosAsuntos(true);
+          pintarTodos();
+        });
+      }
       var buscador = $('enlace-buscar');
       if (buscador) {
         buscador.oninput = pintarTodos;
@@ -24480,7 +24504,7 @@ App.parecidoDelSuelto = function (nombre) {
   var texto = U.normalizar(nombre);
   var leido = window.LectorDeSueltos && window.LectorDeSueltos.resultadoDe(nombre);
   var S = window.SugerenciasAsuntoExistente;
-  return E.mejores(E.todos().map(function (x) {
+  return E.mejores(E.todos(true).map(function (x) {
     var puntos = E.puntosPorPalabras(palabras, x.nombre);
     if (E.terceroDentroDe(x.ficha, texto)) puntos += 40;
     puntos += E.puntosDeBase(x.nombre, x.ficha);
@@ -24503,7 +24527,7 @@ App.meterSueltoEnAsunto = async function (s) {
     titulo: 'Guardar el documento en un asunto',
     cabecera: '<p class="explica">' + U.escapar(s.nombre) +
               '<br><span class="suave">Elige el asunto. Después le pones nombre y dices de qué tarea es.</span></p>',   /* fila 661 */
-    sugeridos: sugeridos,
+    sugeridos: sugeridos, conCerrados: true,   /* fila 959 */
     crearNuevo: { texto: 'No está: crear un asunto nuevo con él',
                   alPulsar: function () { App.empezarAsuntoCon(s); } }
   });
@@ -88998,6 +89022,33 @@ window.CerradosReconocer = (function () {
     return leyendo || Promise.resolve(null);
   }
 
+  /* Fila 959: un correo nombra un número de asunto (A26-0749) que no está ni entre los abiertos ni en el índice leído: el índice
+     no tiene lo que ya está en el ARCHIVO. Se reconstruye UNA vez por sesión (`IndiceArchivo.construir` + `guardar`, lo mismo que
+     «Reconstruir el índice», sin que nadie pulse nada; el índice es prescindible) y, al terminar, se vuelve a leer y se repinta. */
+  var reconstruido = false;
+  async function recuperarSiFalta(textos, alLlegar) {
+    if (reconstruido || !lista || !window.IndiceArchivo || !IndiceArchivo.construir || !App.E || !App.E.archivo) return false;
+    var registro = (App.E.registro && App.E.registro.asuntos) || {};
+    var conocidos = {};
+    Object.keys(registro).forEach(function (n) { var x = (registro[n] || {}).numero || (window.Numeros && Numeros.delNombreDeAsunto ? Numeros.delNombreDeAsunto(n) : ''); if (x) conocidos[x] = true; });
+    lista.forEach(function (e) { var x = numeroDe(e); if (x) conocidos[x] = true; });
+    var falta = false;
+    (textos || []).forEach(function (t) {
+      (String(t || '').toUpperCase().match(/(?:^|[^A-Z0-9])(A\d{2}-\d{4})(?![A-Z0-9])/g) || []).forEach(function (m) {
+        var n = m.replace(/^[^A]*/, '');
+        if (!conocidos[n]) falta = true;
+      });
+    });
+    if (!falta) return false;
+    reconstruido = true;
+    try {
+      await IndiceArchivo.guardar(await IndiceArchivo.construir());
+    } catch (e) { return false; }                      /* sin permiso o sin carpeta: queda como estaba */
+    olvidar();
+    asegurar(alLlegar);
+    return true;
+  }
+
   /* El índice ha cambiado (se archivó, se reabrió, se reconstruyó): la copia ya no vale. */
   function olvidar() { lista = null; intentoEn = 0; turno++; if (leyendo) { leyendo = null; if (esperando.length) asegurar(); } }
 
@@ -89015,7 +89066,7 @@ window.CerradosReconocer = (function () {
   }
 
   return {
-    asegurar: asegurar, cargado: cargado, olvidar: olvidar, listo: function () { return !!lista; },
+    asegurar: asegurar, cargado: cargado, olvidar: olvidar, recuperarSiFalta: recuperarSiFalta, listo: function () { return !!lista; },
     porNumero: porNumero, porNombre: porNombre, delHilo: delHilo, deLaMatricula: deLaMatricula
   };
 })();
@@ -90759,7 +90810,11 @@ var BandejaPantalla = (function () {
     pintarCaja(correos);
     aplicarPlegado();
     /* Fila 869: los asuntos cerrados se leen una vez; cuando llegan, se pinta otra vez con ellos. */
-    if (n > 0 && window.CerradosReconocer) CerradosReconocer.asegurar(pintar);
+    if (n > 0 && window.CerradosReconocer) {
+      CerradosReconocer.asegurar(pintar);
+      /* Fila 959: un número de asunto que ni los abiertos ni el índice conocen → se reconstruye el índice una vez. */
+      CerradosReconocer.cargado().then(function () { return CerradosReconocer.recuperarSiFalta(correos.map(function (c) { return c.asunto; }), pintar); });
+    }
   }
 
   function pintarCaja(correos) {
@@ -91435,7 +91490,7 @@ var BandejaPantalla = (function () {
     var texto = U.normalizar((d.asunto || '') + ' ' + (d.texto || ''));
     var suyos = await tercerosDelCorreo(d);
 
-    var porPuntos = E.mejores(E.todos().map(function (x) {
+    var porPuntos = E.mejores(E.todos(true).map(function (x) {
       return { nombre: x.nombre, ficha: x.ficha,
                puntos: puntuarUno(x.nombre, x.ficha, palabras, texto, suyos) };
     }));
@@ -91472,7 +91527,7 @@ var BandejaPantalla = (function () {
                 '<br><span class="suave">de ' +
                 U.escapar((d.de && (d.de.nombre || d.de.correo)) || 'remitente desconocido') +
                 '</span></p>',
-      sugeridos: sugeridos,
+      sugeridos: sugeridos, conCerrados: true,   /* fila 959 */
       crearNuevo: { texto: 'No está: crear un asunto nuevo con este correo',
                     alPulsar: function () { window.Bandeja.llevarANuevo(item); } }
     });
