@@ -306,6 +306,8 @@ var U = (function () {
   function fallo(texto, e) {
     if (e && e.yaAvisado) return;   /* fila 364: js/guardado-pendiente.js ya ha avisado, con su aviso fijo */
     if (window.Medidas) Medidas.cuentaError('fallo', e);   /* fila 332 */
+    /* Fila 949: el programa de Google no ha dado el número; su aviso ya es la frase entera (y, si falta la dirección, lleva a ponerla). */
+    if (e && e.sinNumero) { (window.U && U.aviso ? U : { aviso: aviso }).aviso(e.message, 'malo', e.accion); return; }
     avisar(texto + (e ? ': ' + mensajeDeError(e) : '.'), 'malo');
   }
 
@@ -6784,6 +6786,14 @@ var Nombres = (function () {
    aparece ya en ninguna ficha ni en el índice del ARCHIVO; si aparece,
    se salta al siguiente libre. Un número dado no se reutiliza nunca.
 
+   Fila 949 (docs/949-UN-SOLO-REPARTIDOR-DE-NUMEROS.md): el número lo da UN SOLO
+   contador, el programa de Google de la cuenta común (el de los correos,
+   `accion: 'numero'` de apps-script/gestor-correos.gs), que atiende de una en
+   una: dos ordenadores nunca reciben el mismo número, tarde lo que tarde en
+   sincronizarse Drive. `numeros.json` queda de historia y de respaldo. Sin
+   respuesta del programa no se da ningún número; con un programa todavía sin
+   poner al día (no conoce la orden) se da como hasta entonces.
+
    Todo el acceso al fichero va por `ColaGuardado` (en fila con los
    demás) y se guarda con `Copias.guardar`.
 
@@ -6910,6 +6920,54 @@ var Numeros = (function () {
     return formato(clase, ano, n);
   }
 
+  /* ---------- el programa de Google (fila 949) ---------- */
+
+  var LIMITE_PROGRAMA_MS = 25000;   /* el script espera su candado hasta 20 s */
+
+  /* El error que ven quien llama y la persona: nada se ha guardado. Con `conBoton`
+     (falta la dirección) el aviso lleva a donde se pone, el mismo sitio de los correos. */
+  function falloDelPrograma(motivo, conBoton) {
+    var m = String(motivo || 'no ha contestado').trim().replace(/[.\s]+$/, '');
+    var e = new Error('No he podido pedir el número al programa de Google: ' + m + '. No se ha guardado nada; vuelve a intentarlo.');
+    e.sinNumero = true;
+    if (conBoton && window.CorreoEnviar && CorreoEnviar.irAAjustes) {
+      e.accion = { boton: 'Ir a «Enviar correo»', alPulsar: function () { CorreoEnviar.irAAjustes(); } };
+    }
+    return e;
+  }
+
+  /* Pide al programa el número siguiente a `minimo` (lo más alto que conoce este ordenador).
+     Devuelve el número, o null si el programa es una versión antigua que no conoce la orden
+     (entonces se da como hasta ahora y Ajustes → Problemas lo dice). Lanza falloDelPrograma si no
+     hay dirección o el programa no contesta. */
+  async function pedirAlPrograma(clase, ano, minimo) {
+    var CE = window.CorreoEnviar;
+    if (!CE || !CE.enviar) return null;   /* pruebas sueltas, sin el módulo del correo */
+    var enDemo = !!(window.Demo && Demo.activo && Demo.activo());
+    var sinDireccion = enDemo ? CE.marcaDemoNumeros() === 'sin-direccion' : !CE.leerUrl();
+    if (sinDireccion) throw falloDelPrograma('este navegador no tiene guardada la dirección del programa; se pone en Ajustes → Enviar correo', true);
+    var esperada = CE.numeroDeFila(CE.SCRIPT_ESPERADO);
+    var esAntigua = function (version) {
+      var f = CE.numeroDeFila(version);
+      return f === null || f < esperada;
+    };
+    if (!enDemo) {
+      var conocida = CE.versionConocida();
+      if (conocida !== null && esAntigua(conocida)) return null;   /* ya se sabe: no se pregunta */
+    }
+    var r = await CE.enviar({ accion: 'numero', clase: clase, ano: ano, minimo: minimo }, LIMITE_PROGRAMA_MS);
+    if (r && r.ok === true) {
+      if (typeof r.numero === 'number' && isFinite(r.numero) && Math.floor(r.numero) === r.numero && r.numero > minimo) return r.numero;
+      throw falloDelPrograma('la respuesta no trae un número válido');
+    }
+    var motivo = r && r.motivo;
+    /* Un programa anterior a esta orden contesta «No hay ningún destinatario» (sin enviar nada). */
+    if (r && ((Object.prototype.hasOwnProperty.call(r, 'version') && esAntigua(r.version)) ||
+        (!Object.prototype.hasOwnProperty.call(r, 'version') && /No hay ningún destinatario/.test(motivo || '')))) return null;
+    if (r && r.sinSaber) motivo = 'no ha contestado a tiempo';
+    throw falloDelPrograma(motivo);
+  }
+
   /* Gasta un número de verdad. `esperado` (el que se enseñó en la vista
      previa) se respeta si sigue libre; si otro ordenador se lo ha quedado,
      se da el siguiente y `cambio` sale a true para que quien llama lo diga.
@@ -6928,7 +6986,13 @@ var Numeros = (function () {
         if (e.n >= libre) quiero = e.n;   /* el esperado sigue libre (o más alto, por un hueco) */
         else cambio = true;
       }
-      c[clase][ano] = quiero;
+      /* Fila 949: el que manda es el programa de Google. */
+      var delPrograma = await pedirAlPrograma(clase, ano, quiero - 1);
+      if (delPrograma !== null && delPrograma !== quiero) {
+        if (e && e.clase === clase && e.ano === ano) cambio = true;
+        quiero = delPrograma;
+      }
+      c[clase][ano] = Math.max(Number(c[clase][ano]) || 0, quiero);
       await guardarContadores(c);
       return { numero: formato(clase, ano, quiero), cambio: cambio };
     }
@@ -6970,7 +7034,7 @@ var Numeros = (function () {
     FICHERO: FICHERO, RE_ASUNTO: RE_ASUNTO, RE_DOCUMENTO: RE_DOCUMENTO,
     anoDe: anoDe, formato: formato, leer: leer, siguienteLibre: siguienteLibre,
     delNombreDeAsunto: delNombreDeAsunto, delNombreDeDocumento: delNombreDeDocumento,
-    proximo: proximo, reservar: reservar, _ocupados: ocupados
+    proximo: proximo, reservar: reservar, _ocupados: ocupados, _pedirAlPrograma: pedirAlPrograma
   };
 })();
 
@@ -20534,7 +20598,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '14-dic-2026 · 14:52';
+App.VERSION = '14-dic-2026 · 17:11';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20687,6 +20751,7 @@ App.VERSION = '14-dic-2026 · 14:52';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '949', fecha: '2026-12-14', texto: 'Los números de asunto y de documento ya no se repiten aunque trabajéis los dos a la vez: los reparte un solo contador, el programa de Google de Administración. Crear un asunto o guardar un documento puede tardar un segundo más; si no hay internet o el programa no contesta, sale un aviso y no se guarda nada.' },
   { id: '950', fecha: '2026-12-14', texto: 'En Etiquetas, la casilla «Incluir antiguos» ya funciona: con ella marcada puedes buscar, pegar o filtrar al alumnado que ya no está matriculado (por su unidad de última matrícula) y sacar sus sobres y etiquetas. Sale un criterio nuevo, «Curso de su última matrícula», y cada antiguo lleva su nota gris con el curso de su última matrícula.' },
   { id: '944', texto: 'Dos acciones nuevas para las tareas de la guía: «Rellenar datos del asunto» (pide los datos dentro de la tarea y se marca sola) y «Comprobar» (enseña los datos para compararlos con el papel, con «Está bien» y «Falta algo»).' },
   { id: '925', fecha: '2026-12-12', texto: 'Con «Guía» encendido en un asunto, a la derecha sale el mapa de la guía: un dibujo de las tareas, con una columna por cada caso donde hay «Solo si». Se dibuja solo y cambia al escribir; pulsa una caja para ir a su tarea. Las de otros casos salen en gris. También sale en la pantalla grande de la guía, donde ya no está «Ver la guía para».' },
@@ -30708,7 +30773,7 @@ var ProblemasTextos = (function () {
   function script() {
     return {
       titulo: 'El envío de correo está anticuado',
-      que: 'Los correos se siguen enviando, pero sin las últimas mejoras.',
+      que: 'Los correos se siguen enviando, pero sin las últimas mejoras. El programa de Google está sin poner al día: los números se siguen dando como antes y pueden repetirse si trabajáis los dos a la vez.',
       porque: 'El script de Gmail que está puesto en Google es más antiguo que la aplicación.',
       quien: QUIEN,
       pasos: [
@@ -78694,7 +78759,7 @@ window.ExportarInforme = ExportarInforme;
     /* Fila 239: un documento generado es nuevo: recibe su número de documento. */
     var numeroDoc = '';
     try { numeroDoc = (await Numeros.reservar('documentos', '')).numero; }
-    catch (eNum) { U.aviso('No he podido dar número al documento: ' + U.mensajeDeError(eNum), 'malo'); return; }
+    catch (eNum) { U.fallo('No he podido dar número al documento', eNum); return; }
     var nombreDoc = nombreDelDocumentoGenerado(plantillaDoc, U.hoyIso(), numeroDoc);
     if (nombreDoc.length > App.LARGO_MAXIMO_NOMBRE) {
       U.aviso('El nombre del documento sale demasiado largo (más de ' +
@@ -85989,7 +86054,7 @@ var FormulariosRellenar = (function () {
     /* Fila 239: un impreso preparado es un documento nuevo, con su número. */
     var numeroDoc = '';
     try { numeroDoc = (await Numeros.reservar('documentos', '')).numero; }
-    catch (eNum) { U.aviso('No he podido dar número al documento: ' + U.mensajeDeError(eNum), 'malo'); return; }
+    catch (eNum) { U.fallo('No he podido dar número al documento', eNum); return; }
     var nombreDoc = Nombres.montarDocumento({ fecha: U.hoyIso(), tipo: 'IMPRESO', curso: f.n, extension: 'pdf', numeroDoc: numeroDoc });
     if (nombreDoc.length > App.LARGO_MAXIMO_NOMBRE) {
       U.aviso('El nombre del impreso sale demasiado largo (más de ' + App.LARGO_MAXIMO_NOMBRE + ' letras).', 'malo');
@@ -91568,7 +91633,7 @@ window.CorreoEnviar = (function () {
 
   /* La versión de este mismo cambio (ha de coincidir con VERSION_SCRIPT
      de apps-script/gestor-correos.gs). */
-  var SCRIPT_ESPERADO = '27-nov-2026 · fila 772';
+  var SCRIPT_ESPERADO = '14-dic-2026 · fila 949';
   var CLAVE_VERSION_CONOCIDA = 'gestor-envio-script-version';
 
   /* El número de fila de una versión ('24-sep-2026 · fila 130' -> 130):
@@ -91834,9 +91899,38 @@ window.CorreoEnviar = (function () {
     }
   }
 
+  /* Fila 949: el script de mentira de la demostración reparte números (js/numeros.js los pide con
+     `accion: 'numero'`). Responde al momento (la demostración pide muchos al arrancar) y según una marca
+     de este navegador, para poder ver cada caso (localStorage `gestor-demo-numeros`):
+       'sin-respuesta'  el programa no contesta;      'sin-direccion'  este navegador no tiene la dirección.
+     Sin marca: con `gestor-demo-script-al-dia` = '1' el script está al día y reparte (el contador se
+     guarda en este navegador, así que dos pestañas reciben números distintos); si no, es uno antiguo, que
+     no conoce la orden y contesta como contestaría el de verdad. */
+  var VERSION_VIEJA_DEMO_NUMEROS = '20-sep-2026 · fila 180';
+
+  function marcaDemoNumeros() {
+    try { return window.localStorage.getItem('gestor-demo-numeros') || ''; } catch (e) { return ''; }
+  }
+
+  function numeroDeMentira(cuerpo) {
+    var marca = marcaDemoNumeros();
+    if (marca === 'sin-respuesta') return { ok: false, motivo: 'No hay conexión con Google (simulada).' };
+    var alDia = false;
+    try { alDia = window.localStorage.getItem('gestor-demo-script-al-dia') === '1'; } catch (e) { /* sin memoria: antiguo */ }
+    if (!alDia) return { ok: false, motivo: 'No hay ningún destinatario.', version: VERSION_VIEJA_DEMO_NUMEROS };
+    var clave = 'gestor-demo-numero:' + cuerpo.clase + ':' + cuerpo.ano;
+    var guardado = 0;
+    try { guardado = parseInt(window.localStorage.getItem(clave) || '0', 10) || 0; } catch (e2) { guardado = 0; }
+    var minimo = Number(cuerpo.minimo) || 0;
+    var numero = Math.max(guardado + 1, minimo + 1);
+    try { window.localStorage.setItem(clave, String(numero)); } catch (e3) { /* sin memoria: sin contador */ }
+    return { ok: true, numero: numero, clase: cuerpo.clase, ano: cuerpo.ano, version: SCRIPT_ESPERADO, cuenta: cuentaDeAdministracion(), demo: true };
+  }
+
   async function llamar(cuerpo, limiteMs) {
+    if (cuerpo && cuerpo.accion === 'numero' && enDemo()) return numeroDeMentira(cuerpo);
     /* Fila 411: el nombre que ve quien recibe el correo, siempre el del centro. */
-    if (cuerpo && !cuerpo.nombreRemitente) {
+    if (cuerpo && !cuerpo.nombreRemitente && !(cuerpo && cuerpo.accion === 'numero')) {
       if (!datosDelCentro() && window.Plantillas && window.App && App.E && App.E.gestor) {
         try { await Plantillas.cargarReciente(App.E.gestor); } catch (e) { /* se usa el de siempre */ }
       }
@@ -92118,6 +92212,7 @@ window.CorreoEnviar = (function () {
     mismaCuenta: mismaCuenta, lineaDeCuenta: lineaDeCuenta, estadoDeCuenta: estadoDeCuenta, repintarCuenta: repintarCuenta,
     versionConocida: leerVersionConocida,
     registrarVersionScript: registrarVersionScript,   /* fila 471: la usa js/correo-version.js */
+    numeroDeFila: numeroDeFila, marcaDemoNumeros: marcaDemoNumeros,   /* fila 949: los usa js/numeros.js */
     /* solo para las pruebas */
     _numeroDeFila: numeroDeFila,
     _registrarVersionScript: registrarVersionScript,
