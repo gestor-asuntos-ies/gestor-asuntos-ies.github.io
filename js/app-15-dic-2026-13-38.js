@@ -20644,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '15-dic-2026 · 13:00';
+App.VERSION = '15-dic-2026 · 13:38';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20797,6 +20797,7 @@ App.VERSION = '15-dic-2026 · 13:00';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '986', fecha: '2026-12-15', texto: 'Asuntos de grupo: un PDF que vuelve de Séneca firmado y sellado se coloca solo en su persona, aunque no esté marcada «Estos documentos se registran en Séneca»; sube «llegados N de M» y no sale el aviso ámbar.' },
   { id: '985', fecha: '2026-12-15', texto: 'Guía del asunto: «+ Acción» abre y cierra la lista de acciones, «Cerrar» está arriba, y una acción elegida se cambia con «Cambiar de acción».' },
   { id: '974', fecha: '2026-12-15', texto: 'Etiquetas: con «Incluir antiguos» sale también el alumnado que se trasladó o cuya matrícula se anuló este curso. En la nota gris se ve «(trasladada)» o «(anulada)» y la etiqueta lleva su unidad y su dirección de siempre.' },
   { id: '972', fecha: '2026-12-15', texto: 'En un asunto de grupo, «Poner a la firma» se hace una sola vez para todos los documentos de la plantilla, sin preguntar cuál, y bajo la tarea sale «llegados N de M»: «Faltan» enseña a quién le falta la firma («falta 1 de 2 firmas»). Los PDF firmados que vuelven de Séneca se colocan solos en su persona y suben la cuenta; al llegar todos, la tarea queda hecha y el asunto deja de esperar, y si aparece un documento nuevo vuelve a esperar.' },
@@ -50776,7 +50777,9 @@ window.RepartirFicheros = RepartirFicheros;
      renombrar y avisar) vive en js/registro-sellado.js; aquí solo se
      pinta y se engancha. */
 
+  var turnoSellos = 0;   /* fila 986: solo vale la última pintada; una más lenta no tapa lo que ya se ha quitado */
   async function pintarSellos(a) {
+    var mio = ++turnoSellos;
     var caja = $('ficha-sellos');
     if (!caja || !window.RegistroSellado) return;
     if (N.modoActual !== 'abierto') { caja.innerHTML = ''; return; }
@@ -50784,23 +50787,23 @@ window.RepartirFicheros = RepartirFicheros;
     var detectados;
     try { detectados = await RegistroSellado.detectar(a); }
     catch (e) { detectados = []; }
-    if (N.actual !== a) return;   /* se ha cambiado de ficha mientras se leía */
+    if (N.actual !== a || mio !== turnoSellos) return;   /* se ha cambiado de ficha mientras se leía */
     /* Fila 826: lo que devuelve la Ventanilla (la comunicación y el documento con el mismo registro de salida) se coloca solo. */
     if (window.VentanillaComunicacion) detectados = await VentanillaComunicacion.alDetectar(a, detectados);
-    if (N.actual !== a) return;
+    if (N.actual !== a || mio !== turnoSellos) return;
     /* Fila 285: con un hito esperando su PDF sellado, se coloca solo sin preguntar (si no hay dudas). */
     if (window.HacerEsteHitoSello) detectados = await HacerEsteHitoSello.alDetectar(a, detectados);
-    if (N.actual !== a) return;
+    if (N.actual !== a || mio !== turnoSellos) return;
     /* Fila 294: en un asunto con «Estos documentos se registran en Séneca», esos PDF van a la lista de la tarjeta. */
     if (window.GrupoRegistro) detectados = await GrupoRegistro.filtrarAviso(a, detectados);
-    if (N.actual !== a) return;
+    if (N.actual !== a || mio !== turnoSellos) return;
 
     if (!detectados.length) { caja.innerHTML = ''; return; }
 
     var lista;
     try { lista = await Carpetas.ficheros(a.handle); }
     catch (e) { lista = []; }
-    if (N.actual !== a) return;
+    if (N.actual !== a || mio !== turnoSellos) return;
 
     var elegibles = lista
       .filter(function (f) { return Documentos.pareceDeLaAplicacion(f.nombre); })
@@ -57862,7 +57865,11 @@ var PersonasDelGrupo = (function () {
     var mem = memoria[a.nombre] || (memoria[a.nombre] = { trabajo: '', texto: '', solo: false });
     /* Fila 294: con «Estos documentos se registran en Séneca», se miran antes los PDF sellados de la carpeta. */
     var conRegistro = !!(window.GrupoRegistro && GrupoRegistro.activo(a)), sinColocar = [];
-    if (conRegistro && GrupoRegistro.hayPendientes(a)) sinColocar = (await GrupoRegistro.revisar(a)).sinColocar;
+    if (window.GrupoRegistro && GrupoRegistro.hayPendientes(a)) {   /* fila 986: sin la casilla también se colocan los que traen su referencia */
+      var visto = await GrupoRegistro.revisar(a);
+      if (conRegistro) sinColocar = visto.sinColocar;
+
+    }
     var ficheros = [];
     try { ficheros = (await Carpetas.ficheros(a.handle)).map(function (f) { return f.nombre; }); } catch (e) { ficheros = []; }
     var plantillas = null;
@@ -58338,8 +58345,9 @@ window.GrupoGenerar = GrupoGenerar;
        Con varias, una por página o grupo de páginas seguidas, se parte por referencia y cada trozo sigue ese
        camino. Sin referencia, o si no cuadra, NO se decide: sale en la tarjeta, «PDF sellados sin colocar»,
        con «¿De quién es?». Un registro mal puesto es peor que una pregunta.
-     - Solo en un asunto con `ficha.registroPorPersona` (la casilla «Estos documentos se registran en Séneca»;
-       sale marcada sola si el hito actual tiene una tarea de registrar).
+     - Con la casilla `ficha.registroPorPersona` («Estos documentos se registran en Séneca»; sale marcada sola si el hito
+       actual tiene una tarea de registrar) lo que no se coloca va a la tarjeta. Sin la casilla, en un asunto de grupo
+       también se colocan los que traen referencia que cuadra (fila 986); lo demás sale en el aviso ámbar de la ficha.
      - Se mira al abrir la ficha (`PersonasDelGrupo.pintar`) y en la pasada de fondo
        (`HacerEsteHitoSello.alRefrescar`): no en solo consulta, no con un guardado en marcha, no si el
        compañero tiene el mando, nunca dos a la vez.
@@ -58357,6 +58365,7 @@ var GrupoRegistro = (function () {
     var viva = a && window.App && App.E && App.E.registro && App.E.registro.asuntos && App.E.registro.asuntos[a.nombre];
     return viva || (a && a.ficha) || {};
   }
+  function esGrupo(a) { return !!(window.AsuntoDeGrupo && AsuntoDeGrupo.esGrupo(a)); }
   function soloConsulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
   function hitoActual(a) { return window.PersonasDelGrupo && PersonasDelGrupo.hitoActual ? PersonasDelGrupo.hitoActual(a) : null; }
 
@@ -58520,7 +58529,8 @@ var GrupoRegistro = (function () {
     try {
       var r = await trabajar(a, 0);
       ultimoSin[a.nombre] = r.sinColocar;
-      if (r.colocados && puedeEscribir(a)) await marcarSiTodos(a);
+      if (r.colocados && !activo(a) && window.FichaNucleo && FichaNucleo.actual === a && FichaNucleo.pintarSellos) FichaNucleo.pintarSellos(a);   /* fila 986: el aviso ámbar de lo ya colocado se quita */
+      if (r.colocados && puedeEscribir(a) && activo(a)) await marcarSiTodos(a);   /* fila 986: marcar la tarea de registrar sigue solo con la casilla */
       return r;
     } catch (e) {
       return { sinColocar: ultimoSin[a.nombre] || [], colocados: 0 };
@@ -58555,7 +58565,7 @@ var GrupoRegistro = (function () {
       var abiertos = Gestor.asuntos ? Gestor.asuntos() : [];
       for (var i = 0; i < abiertos.length; i++) {
         var a = abiertos[i];
-        if (!hayPendientes(a) || !activo(a) || !puedeEscribir(a)) continue;
+        if (!hayPendientes(a) || !(activo(a) || esGrupo(a)) || !puedeEscribir(a)) continue;
         var r = await revisar(a);
         if (r.colocados && window.PersonasDelGrupo) PersonasDelGrupo.repintar(a);
       }
@@ -58565,9 +58575,16 @@ var GrupoRegistro = (function () {
 
   /* El aviso ámbar de la ficha no sale por estos PDF (van a la lista), salvo los de «No es de este trabajo». */
   async function filtrarAviso(a, detectados) {
-    if (!detectados.length || !activo(a) || !hayPendientes(a)) return detectados;
+    if (!detectados.length || !hayPendientes(a)) return detectados;
     var noEs = await leerNoEs(a);
-    return detectados.filter(function (d) { return noEs.indexOf(d.nombre) !== -1; });
+    if (activo(a)) return detectados.filter(function (d) { return noEs.indexOf(d.nombre) !== -1; });
+    if (!esGrupo(a) || !puedeEscribir(a)) return detectados;
+    /* Fila 986, sin la casilla: los que traen referencia que cuadra se colocan solos; el aviso es para el resto. */
+    var lista = await Carpetas.ficheros(a.handle), salida = [];
+    for (var i = 0; i < detectados.length; i++) {
+      if (noEs.indexOf(detectados[i].nombre) !== -1 || !(await planDe(a, detectados[i], lista))) salida.push(detectados[i]);
+    }
+    return salida;
   }
 
   /* ---------- lo que pinta la tarjeta ---------- */
