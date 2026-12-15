@@ -13268,7 +13268,8 @@ var Datos = (function () {
         porId[clave] = {
           nombre: nombre, id: id, ano: 0, categoria: 'ALUMNADO', campos: {},
           fechaNac: '', matriculado: false, unidad: '', curso: '',
-          anoUltima: 0, unidadUltima: '', cursoUltima: ''
+          anoUltima: 0, unidadUltima: '', cursoUltima: '',
+          anoReciente: 0, unidadReciente: '', cursoReciente: '', estadoReciente: ''
         };
       }
       var r = porId[clave];
@@ -13284,6 +13285,9 @@ var Datos = (function () {
           if (v) campos[String(cab[c]).trim()] = v;
         }
         r.campos = campos;
+        /* Fila 974: la matrícula más reciente sea cual sea su estado (Etiquetas la usa para el alumnado antiguo). */
+        r.anoReciente = ano; r.unidadReciente = unidad; r.cursoReciente = curso;
+        r.estadoReciente = cuenta ? '' : estado;
       }
 
       if (!cuenta) continue;
@@ -20640,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '15-dic-2026 · 06:45';
+App.VERSION = '15-dic-2026 · 11:49';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20793,6 +20797,7 @@ App.VERSION = '15-dic-2026 · 06:45';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '974', fecha: '2026-12-15', texto: 'Etiquetas: con «Incluir antiguos» sale también el alumnado que se trasladó o cuya matrícula se anuló este curso. En la nota gris se ve «(trasladada)» o «(anulada)» y la etiqueta lleva su unidad y su dirección de siempre.' },
   { id: '972', fecha: '2026-12-15', texto: 'En un asunto de grupo, «Poner a la firma» se hace una sola vez para todos los documentos de la plantilla, sin preguntar cuál, y bajo la tarea sale «llegados N de M»: «Faltan» enseña a quién le falta la firma («falta 1 de 2 firmas»). Los PDF firmados que vuelven de Séneca se colocan solos en su persona y suben la cuenta; al llegar todos, la tarea queda hecha y el asunto deja de esperar, y si aparece un documento nuevo vuelve a esperar.' },
   { id: '971', fecha: '2026-12-15', texto: 'La acción «Avisar» de las tareas de la guía ya puede avisar por Séneca además de por correo: eliges «Por correo», «Por Séneca» o «Se elige en cada asunto» y el botón de la tarea abre el correo o el mensaje de Séneca con su plantilla. La ventana del mensaje de Séneca lleva un tercer botón, «3. Ya lo he enviado en Séneca», que marca la tarea («Avisado por Séneca») y deja en el Registro el mensaje con su texto y sus destinatarios; copiar el texto ya no apunta nada. En un asunto de grupo la ventana pregunta a quién se avisa y suma a la cuenta las personas marcadas.' },
   { id: '966', fecha: '2026-12-14', texto: 'En un asunto de grupo, cada tarea de entregar, recoger, cobrar, generar, registrar, enviar, avisar o abrir otro asunto dice cuántas personas lleva hechas («23 de 25 ▾»). Al desplegarla se ve quién falta y a quién «No le toca»; los botones trabajan solo con las que faltan y la tarea queda hecha cuando están todas.' },
@@ -135112,15 +135117,21 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   /* Fila 950: «Incluir antiguos». El alumnado que ya no está matriculado entra en Etiquetas como una copia con los datos de su
      última matrícula (la unidad, el curso); `matriculado: true` solo vale para que los filtros de unidad, nivel y enseñanza
      lo traten como a uno más: la copia no sale de esta pantalla. `antiguo` lo distingue. */
-  function paraEtiquetas(p) {
+  /* Fila 974: «última matrícula» aquí es la más reciente del listado, sea cual sea su estado (también trasladada o anulada);
+     si el listado no trae años, esa matrícula es la del curso actual (`cursoActual`). */
+  function paraEtiquetas(p, cursoActual) {
     var c = Object.assign({}, p);
     c.antiguo = true; c.matriculado = true;
-    c.unidad = p.unidadUltima || ''; c.curso = p.cursoUltima || '';
-    c.cursoUltimo = U.cursoDeAno(p.anoUltima);
+    var hayReciente = p.anoReciente !== undefined;
+    c.unidad = hayReciente ? (p.unidadReciente || '') : (p.unidadUltima || '');
+    c.curso = hayReciente ? (p.cursoReciente || '') : (p.cursoUltima || '');
+    var ano = (hayReciente && p.anoReciente) || p.anoUltima;
+    c.cursoUltimo = ano ? U.cursoDeAno(ano) : (cursoActual || U.cursoActual());
+    c.estadoUltimo = p.estadoReciente || '';
     return c;
   }
   function notaAntiguo(p) {
-    return p.antiguo ? 'antiguo · última matrícula ' + (p.cursoUltimo || '—') + (p.unidad ? ' · ' + p.unidad : '') : '';
+    return p.antiguo ? 'antiguo · última matrícula ' + (p.cursoUltimo || '—') + (p.estadoUltimo ? ' (' + p.estadoUltimo + ')' : '') + (p.unidad ? ' · ' + p.unidad : '') : '';
   }
   function conAntiguos() { return !!(E.filtro && E.filtro.antiguos); }
   /* Quien está en la lista de partida de esta pestaña: los matriculados y, con la casilla marcada, los antiguos. */
@@ -135861,8 +135872,10 @@ var EtiquetasPantalla = (function () {
   async function cargarDatos(op) {
     var fuenteAl = await Datos.cargar(App.E.datos, 'ALUMNADO');
     E.matriculados = (fuenteAl.lista || []).filter(function (p) { return p.matriculado; });
-    /* Fila 950: el alumnado antiguo, como copias con los datos de su última matrícula; solo se ve con «Incluir antiguos». */
-    E.antiguos = (fuenteAl.lista || []).filter(function (p) { return !p.matriculado && p.anoUltima; }).map(I.paraEtiquetas);
+    /* Fila 950: el alumnado antiguo, como copias con los datos de su última matrícula; solo se ve con «Incluir antiguos».
+       Fila 974: es antiguo todo el que no está matriculado este curso (también con la matrícula trasladada o anulada), menos los solicitantes. */
+    E.antiguos = (fuenteAl.lista || []).filter(function (p) { return !p.matriculado && !p.solicitante; })
+      .map(function (p) { return I.paraEtiquetas(p, fuenteAl.curso); });
     E.indice = PersonasFamilias.indice(E.matriculados.concat(E.antiguos));   /* las familias solo agrupan a quien está elegido */
     E.tutoresIdx = EtiquetasTutores.indice(E.matriculados);   /* fila 870 */
     E.filtro = null;
