@@ -11526,7 +11526,7 @@ var GuiasGuion = (function () {
   function limpiarAyuda(ay) {
     if (!ay || !window.AyudasTarea || !AyudasTarea.de(String(ay.tipo || ''))) return null;
     var r = { tipo: String(ay.tipo) };
-    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera', 'aquienEntrega', 'concepto', 'plantillaCorreo', 'tipoNuevo'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'espera', 'aquienEntrega', 'concepto', 'plantillaCorreo', 'viaAviso', 'tipoNuevo'].forEach(function (k) { var v = String(ay[k] == null ? '' : ay[k]).trim(); if (v) r[k] = v; });
     /* Fila 944: «¿Qué datos?» y «¿Qué datos se enseñan?»: una lista de nombres. */
     ['datos', 'ver'].forEach(function (k) {
       if (!Array.isArray(ay[k])) return;
@@ -18052,7 +18052,18 @@ window.Grupos = Grupos;
     return { usuarios: usuarios, sinUsuario: sinUsuario };
   }
 
+  /* Fila 971: los usuarios IdEA de los tutores legales 1 y 2 de una persona, sin repetidos, los que la aplicación tiene. */
+  function usuariosDeTutores(persona) {
+    var usuarios = [], vistos = {};
+    [1, 2].forEach(function (n) {
+      var u = usuarioDelTutor(persona, n);
+      if (u && !vistos[u.toLowerCase()]) { vistos[u.toLowerCase()] = true; usuarios.push(u); }
+    });
+    return usuarios;
+  }
+
   window.IdEA = {
+    usuariosDeTutores: usuariosDeTutores,
     usuarioDe: usuarioDe,
     usuarioDelTutor: usuarioDelTutor,
     usuariosDeGrupo: usuariosDeGrupo
@@ -20629,7 +20640,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '15-dic-2026 · 00:54';
+App.VERSION = '15-dic-2026 · 05:51';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20782,6 +20793,7 @@ App.VERSION = '15-dic-2026 · 00:54';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '971', fecha: '2026-12-15', texto: 'La acción «Avisar» de las tareas de la guía ya puede avisar por Séneca además de por correo: eliges «Por correo», «Por Séneca» o «Se elige en cada asunto» y el botón de la tarea abre el correo o el mensaje de Séneca con su plantilla. La ventana del mensaje de Séneca lleva un tercer botón, «3. Ya lo he enviado en Séneca», que marca la tarea («Avisado por Séneca») y deja en el Registro el mensaje con su texto y sus destinatarios; copiar el texto ya no apunta nada. En un asunto de grupo la ventana pregunta a quién se avisa y suma a la cuenta las personas marcadas.' },
   { id: '966', fecha: '2026-12-14', texto: 'En un asunto de grupo, cada tarea de entregar, recoger, cobrar, generar, registrar, enviar, avisar o abrir otro asunto dice cuántas personas lleva hechas («23 de 25 ▾»). Al desplegarla se ve quién falta y a quién «No le toca»; los botones trabajan solo con las que faltan y la tarea queda hecha cuando están todas.' },
   { id: '965', fecha: '2026-12-14', texto: 'Cada tarea de la guía puede decir «Dónde se hace»: una pantalla de Séneca o una página de internet. En el asunto sale el botón «Abrir en Séneca» (el robot lleva Séneca a esa pantalla sin tocar nada más) o «Abrir la página»; abrir no marca la tarea como hecha.' },
   { id: '964', fecha: '2026-12-14', texto: 'Nueva acción «Abrir otro asunto» para las tareas de la guía: eliges de qué tipo es el asunto que viene después y, en el asunto, el botón «Abrir el asunto» abre «Nuevo asunto» con la misma persona y los datos comunes ya escritos (cada uno con un aviso «Viene de…: revísalo»). Al crearlo los dos quedan unidos: la ficha dice «Sigue en» y «Viene de», y la tarea queda hecha sola. Si la persona ya tiene uno abierto de ese tipo, puedes «Unir con ese».' },
@@ -72902,6 +72914,7 @@ window.Destinatarios = Destinatarios;
       (extra && extra.cerrarTexto) || (I.avisoLoPide ? 'Esta vez no' : 'Cerrar'), true);
     var persona = null;
     try { persona = await buscarPersona(a); } catch (e) { persona = null; }
+    I.persona = persona;   /* fila 971: el cuadro de Séneca propone los usuarios de sus tutores legales */
     try { plantillasDatos = await Plantillas.cargar(App.E.gestor); } catch (e) { plantillasDatos = null; }
     try { valoresActuales = await Plantillas.valoresDeAsunto(a, { hito: I.hitoActual }); } catch (e) { valoresActuales = null; }
     await pintarCuadro(a, persona);
@@ -72942,6 +72955,7 @@ window.Destinatarios = Destinatarios;
     try { opcionesGrupo = await window.CorreoGrupos.opciones(); } catch (e) { opcionesGrupo = ''; }
 
     if (I.porSeneca) {
+      if (window.SenecaDestinatarios && window.IdEA && I.persona && I.categoriaDe(a) === 'ALUMNADO') SenecaDestinatarios.anadir({ usuarios: IdEA.usuariosDeTutores(I.persona), sinUsuario: [] });   /* fila 971: a quién hay que marcar, ya puesto */
       caja.innerHTML = window.SenecaCuadro ? SenecaCuadro.cuerpoHtml(a, opcionesGrupo) : '';
       if (window.SenecaCuadro) SenecaCuadro.enganchar(a);
       if (window.SenecaDestinatarios) SenecaDestinatarios.enganchar();
@@ -73309,7 +73323,12 @@ window.Destinatarios = Destinatarios;
     var asunto = campoAsunto ? campoAsunto.value : '';
     var cola = asunto ? ' — asunto: "' + asunto + '"' : '';
     if (I.porSeneca) {
-      return 'Mensaje por Séneca a ' + (aQuien(I.viendo) || 'el tercero') + cola;
+      /* Fila 971: la nota la escribe el tercer botón, «3. Ya lo he enviado en Séneca»: el mensaje con su asunto, su texto y sus destinatarios. */
+      var campoTexto = $('seneca-cuerpo-texto'), textoMensaje = campoTexto ? campoTexto.value.trim() : '';
+      var usuarios = window.SenecaDestinatarios ? SenecaDestinatarios.estado().destinatarios : [];
+      return 'Mensaje por Séneca a ' + (aQuien(I.viendo) || 'el tercero') + cola +
+        (usuarios.length ? ' · destinatarios: ' + usuarios.map(function (u) { return '@' + u; }).join(', ') : '') +
+        (textoMensaje ? ' · texto: "' + textoMensaje + '"' : '');
     }
     var cc = window.CorreoCuadro;
     var para = cc ? cc.paraDelCuadro() : '';
@@ -74164,6 +74183,7 @@ var SenecaCuadro = (function () {
            '<div class="seneca-grid">' +
              '<div class="seneca-col-izq">' +
                (window.SenecaDestinatarios ? SenecaDestinatarios.bloqueHtml(opcionesGrupo) : '') +
+               (window.AvisarPorSeneca ? AvisarPorSeneca.grupoHtml() : '') +   /* fila 971: «A quién se avisa», en un asunto de grupo */
                bloqueAsunto(a) +
              '</div>' +
              '<div class="seneca-col-der">' +
@@ -74173,6 +74193,7 @@ var SenecaCuadro = (function () {
            '<div class="seneca-pasos">' +
              '<button type="button" class="boton boton-principal" id="seneca-copiar-asunto">1. Copiar el asunto</button>' +
              '<button type="button" class="boton" id="seneca-copiar-texto">2. Copiar el texto</button>' +
+             (window.AvisarPorSeneca ? AvisarPorSeneca.botonHtml() : '') +   /* fila 971: «3. Ya lo he enviado en Séneca» */
            '</div>' +
            '<div class="seneca-ayudante-caja">' +
              '<div id="seneca-ayudante-enlace"></div>' +
@@ -74235,7 +74256,7 @@ var SenecaCuadro = (function () {
     return desplegable +
       '<label class="etiqueta">Texto del mensaje</label>' +
       /* Fila 530: lo que falta se escribe aquí y se guarda en el asunto (js/datos-del-asunto-cuadro.js). */
-      (window.DatosDelAsuntoCuadro ? DatosDelAsuntoCuadro.html('seneca', a, cuerpo.faltan)
+      (window.DatosDelAsuntoCuadro && !(n()._interno && n()._interno.avisoTarea && n()._interno.avisoTarea.grupo) ? DatosDelAsuntoCuadro.html('seneca', a, cuerpo.faltan)   /* fila 971: en un asunto de grupo lo que falta no se guarda en el asunto */
         : (cuerpo.faltan.length ? '<p class="aviso aviso-ambar" id="seneca-faltan-datos">Faltan datos: ' + U.escapar(cuerpo.faltan.join(', ')) + '</p>' : '')) +
       '<textarea id="seneca-cuerpo-texto" class="campo" rows="14">' + U.escapar(cuerpo.texto) + '</textarea>';
   }
@@ -74269,6 +74290,7 @@ var SenecaCuadro = (function () {
 
     engancharPlantilla(a);
     engancharPasos(a);
+    if (window.AvisarPorSeneca) AvisarPorSeneca.enganchar(a);   /* fila 971 */
     engancharRuta(a);
     engancharDocAdjuntar();
     if (window.CorreoAdjuntoPlantilla) CorreoAdjuntoPlantilla.paraSeneca(a, plantillaElegida);   /* fila 299 */
@@ -74352,6 +74374,7 @@ var SenecaCuadro = (function () {
     $('seneca-comunes-der').innerHTML = bloqueCuerpo(a);
     engancharPlantilla(a);
     if (window.CorreoAdjuntoPlantilla) CorreoAdjuntoPlantilla.paraSeneca(a, plantillaElegida);   /* fila 299 */
+    if (window.AvisarPorSeneca) AvisarPorSeneca.alCambiarPlantilla(a);   /* fila 971: el tercer botón dice qué marcará con esta plantilla */
   }
 
   /* ---------- crear/editar la plantilla desde el propio cuadro
@@ -74392,7 +74415,7 @@ var SenecaCuadro = (function () {
          formato en español: no siempre está, así que el separador de
          millar se escribe a mano, como ya hacía el aviso de antes. */
       if (recortado) U.aviso('Copiado, recortado a ' + String(maximo).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' letras.', 'ambar');
-      if (n().apuntarElRastro) n().apuntarElRastro(a);
+      /* Fila 971: copiar ya no apunta nada en el Registro; lo apunta «3. Ya lo he enviado en Séneca» (js/avisar-por-seneca.js). */
     };
   }
 
@@ -141456,6 +141479,7 @@ var AsuntoSinHitos = (function () {
         guardar(casilla, 'guardar la tarea', async function () {
           /* Fila 785: si la guía dice «Después se espera a…», la tarea no queda hecha: queda esperando (js/espera-despues.js). */
           if (hecha && window.EsperaDespues && await EsperaDespues.alMarcar(a, h, g)) return;
+          if (!hecha && window.TareaGrupoAcciones) await TareaGrupoAcciones.alDesmarcar(a, h, g);   /* fila 971: un aviso de grupo pregunta «¿Quitar también a las N personas avisadas?» */
           if (!hecha && window.AyudasTareaAsunto) await AyudasTareaAsunto.alCambiarAMano(a, h, g, false);   /* fila 923: lo desmarcado a mano no se vuelve a marcar solo (antes de desmarcar, para que ningún repintado la marque otra vez) */
           var comoEstaBien = hecha && window.AccionesDatos && await AccionesDatos.alMarcarAMano(a, h, g);   /* fila 944: en una tarea Comprobar, la casilla a mano = «Está bien» (línea verde y Registro) */
           if (!comoEstaBien) await Hitos.marcarGuion(a.nombre, h.id, g.id, { hecho: hecha });
@@ -143547,6 +143571,11 @@ var AyudasTarea = (function () {
       opciones: function () { return []; },
       lineaCada: 'Al pulsar «Avisar», la ventana de correo sale con las plantillas del tipo para elegir una.'
     },
+    /* Fila 971: «Avisar» por correo o por Séneca. Sin respuesta vale «Por correo» (las tareas de la fila 963). «Se elige en cada asunto» es el botón «Avisar ▾» con las dos. */
+    viaAviso: {
+      campo: 'viaAviso', falta: 'por dónde se avisa', titulo: '¿Por dónde?',
+      opciones: function () { return [{ valor: 'Por correo', linea: 'El botón abre la ventana de correo.' }, { valor: 'Por Séneca', linea: 'El botón abre la ventana del mensaje de Séneca.' }, { valor: CADA, linea: 'El botón ofrece las dos.' }]; }
+    },
     /* Fila 964: Abrir otro asunto (de qué tipo es el asunto que viene después: el nombre del tipo). Se busca escribiendo. */
     tipoNuevo: {
       campo: 'tipoNuevo', falta: 'de qué tipo es el asunto nuevo', titulo: '¿De qué tipo es el asunto nuevo?',
@@ -143570,7 +143599,7 @@ var AyudasTarea = (function () {
     { id: 'enviar', bloque: 'doc', nombre: 'Enviar', linea: 'Prepara el envío del documento y lo apunta en el Registro del asunto.', preguntas: ['doc', 'aquien', 'via', 'espera'], boton: 'Enviar', paso: 'enviado' },
     { id: 'copiar', bloque: 'doc', nombre: 'Copiar a otra carpeta', linea: 'Copia el documento registrado a una carpeta de fuera del asunto.', preguntas: ['doc'], boton: 'Copiar', paso: '' },
     { id: 'llamar', bloque: 'sin', nombre: 'Llamar', linea: 'Abre «Apuntar llamada» y se marca al apuntarla.', preguntas: ['aquien', 'espera'], boton: 'Apuntar la llamada', paso: '' },
-    { id: 'avisar', bloque: 'sin', nombre: 'Avisar por correo', linea: 'Abre el correo con la plantilla y se marca sola al salir.', preguntas: ['plantillaCorreo', 'espera'], boton: 'Avisar', paso: '' },   /* fila 963 */
+    { id: 'avisar', bloque: 'sin', nombre: 'Avisar', linea: 'Abre el correo o el mensaje de Séneca con la plantilla y se marca al salir el aviso.', preguntas: ['plantillaCorreo', 'viaAviso', 'espera'], boton: 'Avisar', paso: '' },   /* fila 963; fila 971: por correo o por Séneca */
     { id: 'abrirAsunto', bloque: 'sin', nombre: 'Abrir otro asunto', linea: 'Abre el asunto siguiente con la misma persona y deja los dos unidos.', preguntas: ['tipoNuevo'], boton: 'Abrir el asunto', paso: '' },   /* fila 964 */
     { id: 'grabar', bloque: 'sin', ventana: 'seneca', nombre: 'Grabar o cambiar datos', linea: 'Para lo que se hace en Séneca o en otro programa. Se marca al pulsar «Grabado».', preguntas: [], boton: 'Grabado', paso: '' },
     { id: 'rellenar', bloque: 'sin', datos: 'rellenar', nombre: 'Rellenar datos del asunto', linea: 'Pide los datos que se elijan dentro de la tarea y se marca cuando están todos puestos.', preguntas: ['datos'], boton: '', paso: '' },
@@ -143628,6 +143657,7 @@ var AyudasTarea = (function () {
     if (!d) return 'la acción';
     for (var i = 0; i < d.preguntas.length; i++) {
       var q = d.preguntas[i];
+      if (q === 'viaAviso') continue;   /* fila 971: sin contestar vale «Por correo» */
       if (!lleno(ay[q])) { var f = PREGUNTAS[q].falta; return typeof f === 'function' ? f(ay.tipo) : f; }
     }
     return '';
@@ -143638,12 +143668,15 @@ var AyudasTarea = (function () {
     var d = ay && de(ay.tipo);
     if (!d) return '';
     var p = [d.nombre];
-    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'aquienEntrega', 'donde', 'concepto', 'plantillaCorreo', 'tipoNuevo', 'datos', 'ver'].forEach(function (q) {
+    ['doc', 'plantilla', 'quien', 'sentido', 'aquien', 'via', 'aquienEntrega', 'donde', 'concepto', 'plantillaCorreo', 'viaAviso', 'tipoNuevo', 'datos', 'ver'].forEach(function (q) {
       if (d.preguntas.indexOf(q) !== -1 && lleno(ay[q])) p.push(ay[q] === CADA ? 'se elige en cada asunto' : textoDeRespuesta(q, ay[q]));
     });
     if (ay.espera === 'Sí') p.push('después se espera');
     return p.join(' · ');
   }
+
+  /* Fila 971: por dónde sale el aviso de una tarea «Avisar»: 'correo' (sin respuesta, como antes), 'seneca' o 'cada' (el botón ofrece las dos). */
+  function viaAvisoDe(ay) { var v = ay && ay.viaAviso; return v === 'Por Séneca' ? 'seneca' : (v === CADA ? 'cada' : 'correo'); }
 
   /* Fila 942: la acción de ventana de una acción (seneca, entregar, recoger, publicar, pagar, archivar) o ''. */
   /* Fila 944: 'rellenar' o 'comprobar' si la acción trabaja con datos del asunto (sin ventana ni botón propio), si no ''. */
@@ -143723,7 +143756,7 @@ var AyudasTarea = (function () {
 
   return {
     CADA: CADA, NINGUNO: NINGUNO, datosDe: datosDe, AYUDAS: AYUDAS, PREGUNTAS: PREGUNTAS, PERSONAS_VENTANA: PERSONAS_VENTANA, ventanaDe: ventanaDe, valorGuardado: valorGuardado, textoDeRespuesta: textoDeRespuesta,
-    lleno: lleno, igualRespuesta: igualRespuesta, de: de, pregunta: pregunta, tituloDe: tituloDe, nueva: nueva, falta: falta, resumen: resumen,
+    viaAvisoDe: viaAvisoDe, lleno: lleno, igualRespuesta: igualRespuesta, de: de, pregunta: pregunta, tituloDe: tituloDe, nueva: nueva, falta: falta, resumen: resumen,
     conDocumento: conDocumento, efectiva: efectiva, porElegir: porElegir, recorridoDe: recorridoDe, documentoDe: documentoDe, papelDocDe: papelDocDe,
     documentosDe: documentosDe, anotarBase: anotarBase, yaEstaba: yaEstaba, sinBase: sinBase, huella: huella, docDeAgrupar: docDeAgrupar, plantillasDe: plantillasDe, tiposDeDocumento: tiposDeDocumento
   };
@@ -143817,7 +143850,7 @@ var AyudasTareaEditor = (function () {
     if (p.cada) ops = ops.concat([{ valor: AyudasTarea.CADA, linea: p.lineaCada }]);
     if (campo === 'plantilla' && !ay.doc) return h + '<p class="suave">Primero elige el documento.</p>';
     return h + ops.map(function (o) {
-      return '<label class="ay-op"><input type="radio" name="ay-q-' + esc(gid + '-' + campo) + '" data-ay-q="' + esc(campo) + '" value="' + esc(o.valor) + '"' + (AyudasTarea.textoDeRespuesta(campo, ay[campo]) === o.valor ? ' checked' : '') + '>' +
+      return '<label class="ay-op"><input type="radio" name="ay-q-' + esc(gid + '-' + campo) + '" data-ay-q="' + esc(campo) + '" value="' + esc(o.valor) + '"' + ((AyudasTarea.textoDeRespuesta(campo, ay[campo]) === o.valor || (campo === 'viaAviso' && !ay.viaAviso && o.valor === 'Por correo')) ? ' checked' : '') + '>' +
         '<span><b>' + esc(o.valor) + '</b> <span class="suave">— ' + esc(o.linea) + '</span></span></label>';
     }).join('');
   }
@@ -143967,9 +144000,10 @@ var AyudasTareaAsunto = (function () {
   function ofertaDe(g, a) {
     if (g.hecho || g.noaplica || g.espera) return null;
     var ay = AyudasTarea.efectiva(g), d = AyudasTarea.de(ay.tipo);
-    if (window.TareaGrupo && TareaGrupo.cuenta(a, g)) { var sg = TareaGrupo.situacion(a, g); return sg ? { k: ay.tipo, texto: TareaGrupoAcciones.textoBoton(a, g, d.boton) } : null; }   /* fila 966: en un grupo, los botones trabajan con las que faltan */
+    var botonAvisar = ay.tipo === 'avisar' && window.AvisarPorCorreo ? AvisarPorCorreo.textoBoton(ay) : d.boton;   /* fila 971: «Avisar por correo», «Avisar por Séneca» o «Avisar ▾» */
+    if (window.TareaGrupo && TareaGrupo.cuenta(a, g)) { var sg = TareaGrupo.situacion(a, g); return sg ? { k: ay.tipo, texto: TareaGrupoAcciones.textoBoton(a, g, botonAvisar) } : null; }   /* fila 966: en un grupo, los botones trabajan con las que faltan */
     if (AyudasTarea.datosDe(ay)) return null;   /* fila 944: Rellenar y Comprobar llevan sus controles bajo la frase (js/acciones-datos.js) */
-    if (ay.tipo === 'llamar' || ay.tipo === 'avisar' || ay.tipo === 'abrirAsunto' || AyudasTarea.ventanaDe(ay)) return { k: ay.tipo, texto: d.boton };   /* fila 963: Avisar */   /* fila 942: Grabado, Entregado, Recogido, Publicado, Pagado, Archivado */
+    if (ay.tipo === 'llamar' || ay.tipo === 'avisar' || ay.tipo === 'abrirAsunto' || AyudasTarea.ventanaDe(ay)) return { k: ay.tipo, texto: botonAvisar };   /* fila 963: Avisar */   /* fila 942: Grabado, Entregado, Recogido, Publicado, Pagado, Archivado */
     var doc = AyudasTarea.documentoDe(a, g);
     if (ay.tipo === 'copiar') return doc.numero || doc.varios.length ? { k: 'copiar', texto: d.boton } : { espera: ay.doc };
     var est = TareaPapel.estado(a, g);
@@ -144101,13 +144135,13 @@ var AyudasTareaAsunto = (function () {
     FichaMenus.montar(boton, opciones);
   }
 
-  async function accion(a, h, g, boton, guardar) {
+  async function accion(a, h, g, boton, guardar, via) {   /* fila 971: `via` ('correo' | 'seneca'), la que eligió el menú «Avisar ▾» */
     var ay = AyudasTarea.efectiva(g), gp = comoPapel(g);
     if (soloLectura()) return;
-    if (window.TareaGrupoAcciones && TareaGrupo.cuenta(a, g)) { await TareaGrupoAcciones.accion(a, h, g, boton, guardar, { plantillasDe: plantillasDe }); return; }   /* fila 966 */
+    if (window.TareaGrupoAcciones && TareaGrupo.cuenta(a, g)) { await TareaGrupoAcciones.accion(a, h, g, boton, guardar, { plantillasDe: plantillasDe, via: via }); return; }   /* fila 966 */
     if (siguientePregunta(g, a)) { preguntas[g.id] = { campo: '' }; seguir[g.id] = true; repintar(); return; }
     if (ay.tipo === 'llamar') { if (window.Llamadas) Llamadas.abrirDeTarea(a, h, g); return; }
-    if (ay.tipo === 'avisar') { if (window.AvisarPorCorreo) AvisarPorCorreo.abrir(a, h, g); return; }   /* fila 963 */
+    if (ay.tipo === 'avisar') { if (window.AvisarPorCorreo) AvisarPorCorreo.abrir(a, h, g, via); return; }   /* fila 963 */
     if (ay.tipo === 'abrirAsunto') { if (window.AbrirAsunto) AbrirAsunto.abrir(a, h, g); return; }   /* fila 964 */
     if (AyudasTarea.ventanaDe(ay)) { AccionesSinDocumento.abrir(a, h, g, boton, guardar); return; }   /* fila 942 */
     await fijarDoc(a, h, gp);
@@ -144142,6 +144176,12 @@ var AyudasTareaAsunto = (function () {
     if (boton && g.ayuda) {
       var efec = AyudasTarea.efectiva(g);
       if (efec.tipo === 'generar' && efec.plantilla === AyudasTarea.CADA && !soloLectura()) montarMenuGenerar(a, h, g, boton, guardar);
+      else if (efec.tipo === 'avisar' && AyudasTarea.viaAvisoDe(efec) === 'cada' && window.FichaMenus && !soloLectura()) {   /* fila 971: «Avisar ▾» ofrece las dos vías */
+        FichaMenus.montar(boton, [
+          { texto: 'Por correo', clase: 'ay-avisar-correo', alPulsar: function () { accion(a, h, g, boton, guardar, 'correo'); } },
+          { texto: 'Por Séneca', clase: 'ay-avisar-seneca', alPulsar: function () { accion(a, h, g, boton, guardar, 'seneca'); } }
+        ]);
+      }
       else boton.onclick = function () { accion(a, h, g, boton, guardar); };
     }
     Array.prototype.forEach.call(el.querySelectorAll('.ay-resp'), function (b) {
@@ -144222,6 +144262,7 @@ var AyudasTareaAsunto = (function () {
   async function alCambiarAMano(a, h, g, hecha) {
     if (!g.ayuda) return;
     var huella = hecha ? '' : AyudasTarea.huella(a, g);
+    if (!hecha && g.ayuda.tipo === 'avisar' && window.TareaGrupo && TareaGrupo.cuenta(a, g)) { var sit = TareaGrupo.situacion(a, g); huella = 'g|' + (sit ? sit.hechas : 0); }   /* fila 971: la cuenta de personas avisadas al desmarcar */
     await editar(a, h, function (x) {
       x.guionHecho = x.guionHecho || {};
       var e = x.guionHecho[g.id] = x.guionHecho[g.id] || {};
@@ -144628,7 +144669,7 @@ window.AccionesSinDocumento = AccionesSinDocumento;
      la fila 966 usará el mismo dato para sus avisos de grupo, con `apuntarEnvio`);
    - se marca la PRIMERA tarea sin hacer que lleva esa plantilla, y solo esa. Una tarea «Se elige en cada asunto» solo se marca con el correo
      que sale desde su propio botón (`avisoTarea`, que el botón pasa al cuadro);
-   - la tarea queda hecha con la línea verde «Avisado · fecha · quién», o «Esperando a…» si la guía dice «¿Después se espera respuesta? Sí»
+   - la tarea queda hecha con la línea verde «Avisado por correo · fecha · quién» (fila 971: «Avisado por Séneca · …» si el aviso salió por Séneca; js/avisar-por-seneca.js), o «Esperando a…» si la guía dice «¿Después se espera respuesta? Sí»
      (EsperaDespues.alMarcar). Desmarcarla a mano funciona y no se vuelve a marcar sola: solo la marca un correo que sale.
    Nada del centro en el código: las plantillas, a quién van y quién avisa se leen de la aplicación.
    ============================================================ */
@@ -144703,10 +144744,16 @@ var AvisarPorCorreo = (function () {
 
   /* ---------- el botón «Avisar» ---------- */
 
-  /* Abre el cuadro de Correo con la plantilla de la tarea puesta. Con «Se elige en cada asunto» sale con las plantillas del tipo y solo este envío la marca. */
-  function abrir(a, h, g) {
+  /* Fila 971: lo que dice el botón de la tarea según «¿Por dónde?»: «Avisar por correo», «Avisar por Séneca» o «Avisar ▾» (las dos). */
+  function textoBoton(ay) { var v = AyudasTarea.viaAvisoDe(ay); return v === 'seneca' ? 'Avisar por Séneca' : (v === 'cada' ? 'Avisar ▾' : 'Avisar por correo'); }
+
+  /* Abre el cuadro de Correo con la plantilla de la tarea puesta. Con «Se elige en cada asunto» sale con las plantillas del tipo y solo este envío la marca.
+     Fila 971: `via` 'seneca' abre la ventana del mensaje de Séneca (js/avisar-por-seneca.js); sin `via`, la que dice la tarea. */
+  function abrir(a, h, g, via) {
     if (soloLectura() || !window.CorreoNucleo) return;
     var ay = AyudasTarea.efectiva(g), id = ay && ay.plantillaCorreo && ay.plantillaCorreo !== CADA() ? ay.plantillaCorreo : '';
+    var v = via || AyudasTarea.viaAvisoDe(ay);
+    if (v === 'seneca') { if (window.AvisarPorSeneca) AvisarPorSeneca.abrir(a, h, g, id); return; }
     CorreoNucleo.abrirCuadro(a, false, { plantilla: id, avisoTarea: { tarea: g.id, hito: h.id, cadaAsunto: !id } });
   }
 
@@ -144718,6 +144765,7 @@ var AvisarPorCorreo = (function () {
   async function apuntarEnvio(a, e) {
     if (!a || !e || !e.plantilla) return;
     var huella = { plantilla: e.plantilla, cuando: U.ahora(), quien: quien(), hilo: e.hilo || '' };
+    if (e.via) huella.via = e.via;   /* fila 971: 'seneca' si salió por un mensaje de Séneca */
     if (e.personas) huella.personas = e.personas;
     await App.anotarLista(a.nombre, 'plantillasEnviadas', { anadir: [huella] });
     if (a.ficha) a.ficha.plantillasEnviadas = App.unirPorIdentidad(a.ficha.plantillasEnviadas, [huella], App.IDENTIDAD_LISTA.plantillasEnviadas);
@@ -144733,36 +144781,193 @@ var AvisarPorCorreo = (function () {
 
   function fechaLarga(iso) { return window.TareaHecha ? TareaHecha.fechaLarga(iso) : String(iso || '').slice(0, 10); }
 
-  /* Lo llama js/correo-cuadro.js al salir un correo (`datos.plantilla`: con la que salió; `pedido`: el `avisoTarea` del botón, si lo hubo). */
+  /* La tarea que marcaría ahora un aviso con esa plantilla (la misma regla que `alEnviar`), o null. Lo usa el tercer botón de la ventana de Séneca para decirlo. */
+  async function tareaQueMarcaAhora(a, plantilla, pedido) {
+    if (!window.AsuntoSinHitos || !window.Hitos) return null;
+    var hitos = await Hitos.hitosDe(a.nombre), h = AsuntoSinHitos.hitoDe(hitos);
+    if (!h) return null;
+    if (pedido && pedido.grupo) return Hitos.guionDe(a, h).filter(function (x) { return x.id === pedido.tarea && !x.hecho && !x.noaplica; })[0] || null;
+    return tareaQueMarca(Hitos.guionDe(a, h).filter(function (x) { return !x.pregunta; }), plantilla || '', pedido);
+  }
+
+  /* Lo llama js/correo-cuadro.js al salir un correo (`datos.plantilla`: con la que salió; `pedido`: el `avisoTarea` del botón, si lo hubo).
+     Fila 971: también el tercer botón de la ventana de Séneca, con `datos.via` = 'seneca': cuenta igual, y la línea verde dice la vía. */
   async function alEnviar(a, datos, pedido) {
     if (soloLectura()) return;
-    var plantilla = (datos && datos.plantilla) || '';
-    try { await apuntarEnvio(a, { plantilla: plantilla, hilo: datos && datos.hilo }); } catch (e) { /* accesorio: el correo ya salió */ }
+    var plantilla = (datos && datos.plantilla) || '', porSeneca = !!(datos && datos.via === 'seneca'), viaTexto = porSeneca ? 'Séneca' : 'correo';
+    try { await apuntarEnvio(a, { plantilla: plantilla, hilo: datos && datos.hilo, via: porSeneca ? 'seneca' : '' }); } catch (e) { /* accesorio: el correo ya salió */ }
     if (!window.AsuntoSinHitos || !window.Hitos) return;
     var hitos = await Hitos.hitosDe(a.nombre), h = AsuntoSinHitos.hitoDe(hitos);
     if (!h) return;
     var g = tareaQueMarca(Hitos.guionDe(a, h).filter(function (x) { return !x.pregunta; }), plantilla, pedido);
     if (!g) return;
     if (window.EsperaDespues && await EsperaDespues.alMarcar(a, h, g)) {   /* «¿Después se espera respuesta? Sí»: queda «Esperando a…» */
-      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: avisado por correo' + (plantilla ? ' con «' + nombreDe(plantilla) + '»' : ''));
+      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: avisado por ' + viaTexto + (plantilla ? ' con «' + nombreDe(plantilla) + '»' : ''));
       return;
     }
     var hoy = U.hoyIso();
-    await Hitos.marcarConDatos(a.nombre, h.id, g.id, { fecha: hoy, plantilla: plantilla, texto: 'Avisado · ' + fechaLarga(hoy) + ' · ' + quien() });
-    if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: avisado por correo' + (plantilla ? ' con «' + nombreDe(plantilla) + '»' : ''));
+    await Hitos.marcarConDatos(a.nombre, h.id, g.id, { fecha: hoy, plantilla: plantilla, texto: 'Avisado por ' + viaTexto + ' · ' + fechaLarga(hoy) + ' · ' + quien() });
+    if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: avisado por ' + viaTexto + (plantilla ? ' con «' + nombreDe(plantilla) + '»' : ''));
     if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(a, h, g, true);   /* como la casilla: la última tarea pasa el asunto a Por liquidar */
   }
 
-  /* La línea verde bajo la tarea hecha: «✔ Avisado · 14-dic-2026 · Francisco». */
+  /* La línea verde bajo la tarea hecha: «✔ Avisado por correo · 14-dic-2026 · Francisco». */
   function lineaHTML(g) {
     if (!g || !g.ayuda || g.ayuda.tipo !== 'avisar' || !g.hecho || !g.hechoCon || !g.hechoCon.texto) return '';
     return '<div class="guion-hecha-linea ay-hecha-linea">' + esc(g.hechoCon.texto) + '</div>';
   }
 
-  return { ofrecidas: ofrecidas, nombreDe: nombreDe, aQuienVa: aQuienVa, faltaDe: faltaDe, preguntaHTML: preguntaHTML, enganchar: enganchar, abrir: abrir,
+  return { textoBoton: textoBoton, tareaQueMarcaAhora: tareaQueMarcaAhora, ofrecidas: ofrecidas, nombreDe: nombreDe, aQuienVa: aQuienVa, faltaDe: faltaDe, preguntaHTML: preguntaHTML, enganchar: enganchar, abrir: abrir,
            apuntarEnvio: apuntarEnvio, tareaQueMarca: tareaQueMarca, alEnviar: alEnviar, lineaHTML: lineaHTML };
 })();
 window.AvisarPorCorreo = AvisarPorCorreo;
+
+;
+/* ---- js/avisar-por-seneca.js ---- */
+/* ============================================================
+   avisar-por-seneca.js — «Avisar por Séneca» desde una tarea de la guía y el tercer botón de la ventana del mensaje de Séneca
+   (fila 971, docs/971-AVISAR-POR-SENECA.md; tema 969).
+
+   La acción «Avisar» (js/avisar-por-correo.js) tiene la pregunta «¿Por dónde?»: por correo, por Séneca o «Se elige en cada asunto» («Avisar ▾»).
+   Por Séneca, el botón de la tarea abre la ventana del mensaje de Séneca de siempre (js/seneca-cuadro.js) con la plantilla puesta y la
+   identidad de la tarea (`avisoTarea`). En esa ventana, el tercer botón «3. Ya lo he enviado en Séneca» sale SIEMPRE, abierta desde donde se abra:
+   - dice la tarea que marcará («— marcará "frase"») o nada si no marca ninguna, y se pone al día al cambiar de plantilla;
+   - al pulsarlo escribe la única línea del Registro (el mensaje, con asunto, texto y destinatarios: `CorreoNucleo.apuntarElRastro`), marca la tarea
+     con «Avisado por Séneca · fecha · quién» (`AvisarPorCorreo.alEnviar` con `via: 'seneca'`: un aviso cuenta salga por la vía que salga) y cierra la
+     ventana. No se puede pulsar dos veces en la misma apertura. «2. Copiar el texto» ya no apunta nada.
+   En un asunto de grupo, abierta desde la tarea que cuenta por persona (fila 966), la ventana enseña «A quién se avisa»: las que faltan, todas marcadas;
+   el tercer botón suma a la cuenta las marcadas (`ficha.avisosEnBloque` y `ficha.enviosPorPersona`, como el aviso por correo de la tarjeta).
+   Nada del centro en el código.
+   ============================================================ */
+var AvisarPorSeneca = (function () {
+
+  var turno = 0;   /* el último texto del botón gana */
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function $(id) { return document.getElementById(id); }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function interno() { return (window.CorreoNucleo && CorreoNucleo._interno) || {}; }
+  function pedido() { return interno().avisoTarea || null; }
+
+  /* ---------- el botón de la tarea ---------- */
+
+  /* Abre la ventana de Séneca con la plantilla de la tarea. En un asunto de grupo lleva las personas que faltan. */
+  function abrir(a, h, g, plantillaId) {
+    if (soloLectura() || !window.CorreoNucleo) return;
+    var p = { tarea: g.id, hito: h.id, cadaAsunto: !plantillaId };
+    if (window.TareaGrupo && TareaGrupo.cuenta(a, g)) {
+      var s = TareaGrupo.situacion(a, g);
+      if (!s) { U.aviso('Estoy leyendo el grupo: vuelve a pulsar en un momento.', 'ambar'); TareaGrupo.refrescar(a).then(function () { if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); }); return; }
+      var faltan = s.personas.filter(function (x) { return x.estado === 'falta'; });
+      if (!faltan.length) { U.aviso('No falta nadie.', 'bueno'); return; }
+      p.grupo = true;
+      p.faltan = faltan.map(function (x) { return { clave: x.clave, nombre: window.TareaGrupoPintar ? TareaGrupoPintar.nombreLimpio(x) : x.nombre }; });
+    }
+    CorreoNucleo.abrirCuadro(a, true, { plantilla: plantillaId || '', avisoTarea: p });
+  }
+
+  /* ---------- lo que pone la ventana ---------- */
+
+  /* El tercer botón, con el texto de antes de saber qué marcará. */
+  function botonHtml() { return '<button type="button" class="boton" id="seneca-ya-enviado">3. Ya lo he enviado en Séneca</button>'; }
+
+  /* Asunto de grupo, desde la tarea: «A quién se avisa» con las que faltan, todas marcadas, y el aviso ámbar de los datos de cada persona. */
+  function grupoHtml() {
+    var p = pedido();
+    if (!p || !p.grupo) return '';
+    return '<div id="seneca-a-quien"><label class="etiqueta">A quién se avisa</label><div class="tg-ventana">' +
+      p.faltan.map(function (x) { return '<label class="tg-op"><input type="checkbox" class="sg-marca" value="' + esc(x.clave) + '" checked> ' + esc(x.nombre) + '</label>'; }).join('') +
+      '</div><div id="seneca-datos-persona"></div></div>';
+  }
+
+  function marcadas() { return Array.prototype.map.call(document.querySelectorAll('#seneca-a-quien .sg-marca:checked'), function (c) { return c.value; }); }
+  function plantillaElegida() { var s = $('seneca-plantilla'); return s ? s.value : ''; }
+
+  /* Lo que dice el botón: la tarea que marcará, o a cuántas suma en un grupo. */
+  async function ponerTexto(a) {
+    var b = $('seneca-ya-enviado');
+    if (!b) return;
+    var mio = ++turno, base = '3. Ya lo he enviado en Séneca', p = pedido();
+    if (p && p.grupo) { var n = marcadas().length; b.textContent = base + ' a estas ' + n; b.disabled = !n; return; }
+    var g = null;
+    try { g = window.AvisarPorCorreo ? await AvisarPorCorreo.tareaQueMarcaAhora(a, plantillaElegida(), p) : null; } catch (e) { g = null; }
+    if (mio !== turno || !$('seneca-ya-enviado')) return;
+    b.textContent = g ? base + ' — marcará "' + g.texto + '"' : base;
+  }
+
+  /* En un grupo, si la plantilla lleva datos de cada persona, en Séneca sale el mismo texto para todos: aviso ámbar. */
+  async function avisarDatosDePersona(a) {
+    var p = pedido(), caja = $('seneca-datos-persona');
+    if (!p || !p.grupo || !caja) return;
+    var plantilla = window.Plantillas && Plantillas.porId(plantillaElegida()), texto = plantilla ? (String(plantilla.textoSeneca || '').trim() ? plantilla.textoSeneca : plantilla.texto) : '';
+    var lleva = false;
+    try {
+      var k = p.faltan[0].clave, rel = { categoria: k.slice(0, k.indexOf('|')), nombre: k.slice(k.indexOf('|') + 1) };
+      var deAsunto = (window.CorreoNucleo && CorreoNucleo.valoresDelCuadro()) || await Plantillas.valoresDeAsunto(a, {}), dePersona = await Plantillas.valoresDePersona(a, rel, { fecha: U.hoyIso() });
+      lleva = !!texto && Plantillas.rellenar(texto, deAsunto).texto !== Plantillas.rellenar(texto, dePersona).texto;
+    } catch (e) { lleva = false; }
+    if (!$('seneca-datos-persona')) return;
+    $('seneca-datos-persona').innerHTML = lleva ? '<p class="aviso aviso-ambar" id="seneca-aviso-persona">Esta plantilla lleva datos de cada persona; en Séneca saldrá el mismo texto para todos.</p>' : '';
+  }
+
+  /* Tras pintar el cuadro (o cambiar de plantilla). */
+  function enganchar(a) {
+    var b = $('seneca-ya-enviado');
+    if (!b) return;
+    b.onclick = function () { confirmar(a, b); };
+    Array.prototype.forEach.call(document.querySelectorAll('#seneca-a-quien .sg-marca'), function (c) { c.onchange = function () { ponerTexto(a); }; });
+    ponerTexto(a);
+    avisarDatosDePersona(a);
+  }
+
+  /* Se cambió de plantilla en la ventana: cuenta la plantilla con la que se confirma. */
+  function alCambiarPlantilla(a) { ponerTexto(a); avisarDatosDePersona(a); }
+
+  /* ---------- el tercer botón ---------- */
+
+  /* Un aviso a las personas marcadas: queda en `avisosEnBloque` y un envío por persona en `enviosPorPersona`, para que la cuenta de la tarea lo lea. */
+  async function apuntarGrupo(a, p, claves, plantilla, asunto, texto) {
+    var id = await GrupoAvisos.registrar(a, asunto, texto, { plantilla: plantilla, tarea: p.tarea });
+    var tanda = Date.now().toString(36), cuando = U.ahora(), quien = App.E.usuario || '';
+    await GrupoEnviar.cambiarFicha(a, function (f) {
+      var lista = f.enviosPorPersona || [], hay = {};
+      lista.forEach(function (e) { hay[e.persona + '|' + (e.aviso || e.documento)] = true; });
+      claves.forEach(function (k) { if (!hay[k + '|' + id]) lista.push({ persona: k, correo: '', cuando: cuando, quien: quien, tanda: tanda, aviso: id, via: 'seneca' }); });
+      f.enviosPorPersona = lista;
+    });
+    return id;
+  }
+
+  async function confirmar(a, boton) {
+    if (boton.disabled || soloLectura()) return;
+    boton.disabled = true;
+    var I = interno(), p = pedido();
+    try {
+      var plantilla = plantillaElegida(), asunto = ($('seneca-asunto') || {}).value || '', texto = ($('seneca-cuerpo-texto') || {}).value || '';
+      if (p && p.grupo) {
+        var claves = marcadas();
+        if (!claves.length) { boton.disabled = false; return; }
+        await apuntarGrupo(a, p, claves, plantilla, asunto, texto);
+        await CorreoNucleo.apuntarElRastro(a);
+        if (window.Hitos && window.AsuntoSinHitos) { var hs = await Hitos.hitosDe(a.nombre), h = AsuntoSinHitos.hitoDe(hs); if (h) await TareaGrupo.sincronizar(a, h); }
+      } else {
+        await CorreoNucleo.apuntarElRastro(a);
+        if (window.AvisarPorCorreo) await AvisarPorCorreo.alEnviar(a, { plantilla: plantilla, via: 'seneca' }, p);
+      }
+      I.avisoTarea = null;
+      I.algoCambiado = true;
+      if (window.AsuntoSinHitos) AsuntoSinHitos.repintar();
+      /* En un asunto con hitos, el rastro ofrece «Dejar el asunto esperando a…»: la ventana se queda para poder pulsarlo. */
+      if (!document.querySelector('#correo-rastro button')) { var cerrar = $('cuadro-aceptar'); if (cerrar) cerrar.click(); }
+    } catch (e) {
+      boton.disabled = false;
+      U.fallo('No he podido apuntar el aviso', e);
+    }
+  }
+
+  return { abrir: abrir, botonHtml: botonHtml, grupoHtml: grupoHtml, enganchar: enganchar, alCambiarPlantilla: alCambiarPlantilla, confirmar: confirmar };
+})();
+window.AvisarPorSeneca = AvisarPorSeneca;
 
 ;
 /* ---- js/tarea-de-grupo.js ---- */
@@ -144843,6 +145048,12 @@ var TareaGrupo = (function () {
     return v.plantilla === ay.plantillaCorreo;
   }
 
+  /* Fila 971: ¿tiene esta persona un aviso de la tarea posterior a `cuando` (el momento en que se la devolvió a «Faltan»)? Pura. */
+  function avisoPosterior(ficha, g, k, cuando) {
+    var avisos = (ficha.avisosEnBloque || []).filter(function (v) { return avisoCuenta(v, g); }).map(function (v) { return v.id; });
+    return (ficha.enviosPorPersona || []).some(function (e) { return e.aviso && e.persona === k && avisos.indexOf(e.aviso) !== -1 && String(e.cuando || '') > String(cuando || ''); });
+  }
+
   /* ¿Lo tiene hecho por lo que ya guarda la aplicación? (sin las marcas) Pura. */
   function hechoSolo(ficha, est, g, p) {
     var tipo = g.ayuda.tipo, k = clave(p), tr = trabajosDe(est, g);
@@ -144864,6 +145075,7 @@ var TareaGrupo = (function () {
     var personas = m.est.personas.map(function (p) {
       var k = clave(p), mk = marcas[k], estado, nota = '';
       if (mk && mk.tipo === 'noToca') { estado = 'noToca'; nota = mk.nota || ''; }
+      else if (mk && mk.tipo === 'faltan' && g.ayuda.tipo === 'avisar' && !avisoPosterior(ficha, g, k, mk.cuando)) estado = 'falta';   /* fila 971: «¿Quitar también a las N personas avisadas?» → «Sí» */
       else if ((mk && mk.tipo === 'hecho') || hechoSolo(ficha, m.est, g, p)) estado = 'hecho';
       else estado = 'falta';
       return { clave: k, categoria: p.categoria, nombre: p.nombre, estado: estado, nota: nota, sinCorreo: esCorreo && m.correos[k] === false };
@@ -144909,6 +145121,12 @@ var TareaGrupo = (function () {
     for (var i = 0; i < tareas.length; i++) {
       var g = tareas[i], s = situacion(a, g);
       if (!s) continue;
+      /* Fila 971: un aviso desmarcado a mano con «No» no se vuelve a marcar solo mientras la cuenta sea la misma (`sinMarcaSola` = «g|<hechas>»). */
+      if (!g.hecho && g.sinMarcaSola && String(g.sinMarcaSola).indexOf('g|') === 0) {
+        if (g.sinMarcaSola === 'g|' + s.hechas) continue;
+        await Hitos._guionInterno.editarHito(a.nombre, h.id, function (x) { var e = (x.guionHecho || {})[g.id]; if (e) delete e.sinMarcaSola; });
+        cambio = true;
+      }
       if (!g.hecho && !g.noaplica && !g.espera && s.total > 0 && s.hechas === s.total) {
         if (window.EsperaDespues && await EsperaDespues.alMarcar(a, h, g)) {   /* «¿Después se espera respuesta? Sí»: una sola espera para el grupo, no una por persona */
           if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: hecha para las ' + s.hechas + ' personas del grupo; queda esperando');
@@ -145181,6 +145399,8 @@ var TareaGrupoAcciones = (function () {
       AsuntoSinHitos.repintar();
     } else if (tipo === 'avisar') {
       var pl = g.ayuda.plantillaCorreo && g.ayuda.plantillaCorreo !== AyudasTarea.CADA ? g.ayuda.plantillaCorreo : '';
+      var via = (ayuda && ayuda.via) || (AyudasTarea.viaAvisoDe(g.ayuda) === 'seneca' ? 'seneca' : 'correo');   /* fila 971: «Avisar por Séneca» abre su ventana con las que faltan */
+      if (via === 'seneca') { AvisarPorCorreo.abrir(a, h, g, 'seneca'); return; }
       await GrupoAvisos.abrir(a, '', conRegistro(a), { plantilla: pl, tarea: g.id, excluir: fuera });
       AsuntoSinHitos.repintar();
     } else if (tipo === 'registrar') {
@@ -145195,7 +145415,21 @@ var TareaGrupoAcciones = (function () {
     }
   }
 
-  return { accion: accion, faltaDe: faltaDe, textoBoton: textoBoton, _interno: { yaTiene: yaTiene } };
+  /* Fila 971: al desmarcar a mano una tarea de aviso que cuenta por persona, pregunta «¿Quitar también a las N personas avisadas?».
+     «Sí» las devuelve a «Faltan»; «No» deja la tarea desmarcada sin tocar la cuenta (y no se vuelve a marcar sola: `sinMarcaSola`, js/tarea-de-grupo.js). */
+  async function alDesmarcar(a, h, g) {
+    if (!g.ayuda || g.ayuda.tipo !== 'avisar' || !TareaGrupo.cuenta(a, g)) return;
+    var s = TareaGrupo.situacion(a, g);
+    if (!s || !s.hechas) return;
+    var avisadas = s.personas.filter(function (p) { return p.estado === 'hecho'; });
+    var si = await U.preguntar('¿Quitar también a las ' + avisadas.length + ' personas avisadas?', '<p>La tarea se desmarca. Si las quitas, vuelven a «Faltan» y se podrá avisarlas otra vez; si no, la cuenta se queda como está.</p>', 'Sí', false, 'No');
+    if (si) {
+      await TareaGrupo.marcar(a, g, avisadas.map(function (p) { return p.clave; }), 'faltan', '');
+      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: ' + avisadas.length + ' personas vuelven a «Faltan»');
+    }
+  }
+
+  return { alDesmarcar: alDesmarcar, accion: accion, faltaDe: faltaDe, textoBoton: textoBoton, _interno: { yaTiene: yaTiene } };
 })();
 window.TareaGrupoAcciones = TareaGrupoAcciones;
 
