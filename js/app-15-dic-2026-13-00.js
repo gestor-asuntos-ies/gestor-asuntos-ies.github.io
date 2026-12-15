@@ -20644,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '15-dic-2026 · 11:49';
+App.VERSION = '15-dic-2026 · 13:00';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20797,6 +20797,7 @@ App.VERSION = '15-dic-2026 · 11:49';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '985', fecha: '2026-12-15', texto: 'Guía del asunto: «+ Acción» abre y cierra la lista de acciones, «Cerrar» está arriba, y una acción elegida se cambia con «Cambiar de acción».' },
   { id: '974', fecha: '2026-12-15', texto: 'Etiquetas: con «Incluir antiguos» sale también el alumnado que se trasladó o cuya matrícula se anuló este curso. En la nota gris se ve «(trasladada)» o «(anulada)» y la etiqueta lleva su unidad y su dirección de siempre.' },
   { id: '972', fecha: '2026-12-15', texto: 'En un asunto de grupo, «Poner a la firma» se hace una sola vez para todos los documentos de la plantilla, sin preguntar cuál, y bajo la tarea sale «llegados N de M»: «Faltan» enseña a quién le falta la firma («falta 1 de 2 firmas»). Los PDF firmados que vuelven de Séneca se colocan solos en su persona y suben la cuenta; al llegar todos, la tarea queda hecha y el asunto deja de esperar, y si aparece un documento nuevo vuelve a esperar.' },
   { id: '971', fecha: '2026-12-15', texto: 'La acción «Avisar» de las tareas de la guía ya puede avisar por Séneca además de por correo: eliges «Por correo», «Por Séneca» o «Se elige en cada asunto» y el botón de la tarea abre el correo o el mensaje de Séneca con su plantilla. La ventana del mensaje de Séneca lleva un tercer botón, «3. Ya lo he enviado en Séneca», que marca la tarea («Avisado por Séneca») y deja en el Registro el mensaje con su texto y sus destinatarios; copiar el texto ya no apunta nada. En un asunto de grupo la ventana pregunta a quién se avisa y suma a la cuenta las personas marcadas.' },
@@ -143897,6 +143898,7 @@ window.AyudasTarea = AyudasTarea;
 var AyudasTareaEditor = (function () {
 
   var abiertas = {};     /* id de la tarea de la guía → true: el panel está a la vista */
+  var eligiendo = {};    /* id → true: «Cambiar de acción» (fila 985): se ve la lista aunque la tarea ya lleve una */
   var avisados = {};     /* id → true: ya se mandó el aviso de «No encuentro lo que necesito» */
   var plantillas = {};   /* «tipo de asunto|documento» → [nombre] ya leídos */
   var cargando = {};
@@ -143907,7 +143909,7 @@ var AyudasTareaEditor = (function () {
 
   function estaAbierta(gid) { return !!abiertas[gid]; }
   function abrir(gid) { abiertas[gid] = true; }
-  function cerrar(gid) { delete abiertas[gid]; }
+  function cerrar(gid) { delete abiertas[gid]; delete eligiendo[gid]; }
 
   /* La tarea de la guía (con su ayuda tal como está guardada en la guía). */
   function tareaDeGuia(a, gid) {
@@ -143936,7 +143938,7 @@ var AyudasTareaEditor = (function () {
     function bloque(clave, rotulo) {
       return '<div class="ay-bloque-rotulo">' + rotulo + '</div>' + AyudasTarea.AYUDAS.filter(function (d) { return d.bloque === clave; }).map(boton).join('');
     }
-    return '<h4>¿Qué acción lleva esta tarea?</h4><div class="ay-ayudas">' + bloque('doc', 'Con un documento') + bloque('sin', 'Sin documento') +
+    return '<div class="ay-cabecera"><h4>¿Qué acción lleva esta tarea?</h4><button type="button" class="boton boton-chico" data-ay-cerrar="1">Cerrar</button></div><div class="ay-ayudas">' + bloque('doc', 'Con un documento') + bloque('sin', 'Sin documento') +
       '<button type="button" class="ay-eleccion" data-ay-noesta="1"><b>No encuentro la acción que necesito</b>' +
       '<small>Avisa por «Soporte» con la frase de la tarea, para programar esa acción.</small></button></div>';
   }
@@ -143977,10 +143979,9 @@ var AyudasTareaEditor = (function () {
   /* El panel de una tarea de la guía `t` (con su `ayuda` guardada, si la lleva). */
   function panelHTML(a, t) {
     var ay = t.ayuda, d = ay && AyudasTarea.de(ay.tipo);
-    if (!d) return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '">' + listaHTML() +
-      (avisados[t.id] ? '<p class="suave ay-aviso">Lo que has pedido: «Falta una acción para: ' + esc(t.texto) + ' (' + esc(tipoDe(a)) + ')».</p>' : '') +
-      '<p><button type="button" class="boton boton-chico" data-ay-cerrar="1">Cerrar</button></p></div>';
-    return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '"><h4>' + esc(d.nombre) + '</h4><p class="suave">' + esc(d.linea) + '</p>' +
+    if (!d || eligiendo[t.id]) return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '">' + listaHTML() +
+      (avisados[t.id] ? '<p class="suave ay-aviso">Lo que has pedido: «Falta una acción para: ' + esc(t.texto) + ' (' + esc(tipoDe(a)) + ')».</p>' : '') + '</div>';
+    return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '"><div class="ay-cabecera"><h4>' + esc(d.nombre) + '</h4><button type="button" class="boton boton-chico" data-ay-cambiar="1">Cambiar de acción</button></div><p class="suave">' + esc(d.linea) + '</p>' +
       d.preguntas.map(function (q) { return preguntaHTML(t.id, q, ay, a); }).join('') +
       '<p><button type="button" class="boton boton-chico boton-primario" data-ay-cerrar="1">Hecho</button> <button type="button" class="boton boton-chico" data-ay-quitar="1">Quitar la acción</button></p></div>';
   }
@@ -144034,9 +144035,16 @@ var AyudasTareaEditor = (function () {
     var panel = el.querySelector('.ay-panel');
     if (!panel) return;
     var cierra = panel.querySelector('[data-ay-cerrar]');
-    if (cierra) cierra.onclick = function () { cerrar(t.id); AsuntoSinHitos.repintar(); };
+    if (cierra) cierra.onclick = function () { if (eligiendo[t.id]) delete eligiendo[t.id]; else cerrar(t.id); AsuntoSinHitos.repintar(); };   /* con «Cambiar de acción», «Cerrar» deja la acción de antes */
+    var cambia = panel.querySelector('[data-ay-cambiar]');
+    if (cambia) cambia.onclick = function () { eligiendo[t.id] = true; AsuntoSinHitos.repintar(); };
     Array.prototype.forEach.call(panel.querySelectorAll('[data-ay-pon]'), function (b) {
-      b.onclick = function () { guardar(b, 'poner la acción', function () { return ponerAyuda(a, t.id, b.dataset.ayPon); }); };
+      b.onclick = function () {
+        var misma = eligiendo[t.id] && t.ayuda && t.ayuda.tipo === b.dataset.ayPon;
+        delete eligiendo[t.id];
+        if (misma) { AsuntoSinHitos.repintar(); return; }   /* la misma acción: se queda como estaba, con sus respuestas */
+        guardar(b, 'poner la acción', function () { return ponerAyuda(a, t.id, b.dataset.ayPon); });
+      };
     });
     var no = panel.querySelector('[data-ay-noesta]');
     if (no) no.onclick = function () { avisarFalta(a, t); AsuntoSinHitos.repintar(); };
@@ -144320,7 +144328,7 @@ var AyudasTareaAsunto = (function () {
     });
     if (window.AccionesDatos && g.ayuda && AccionesDatos.tipoDe(g)) AccionesDatos.montar(el, a, h, g, guardar);   /* fila 944 */
     var abrirBoton = el.querySelector('[data-ay-abrir]');
-    if (abrirBoton && gf) abrirBoton.onclick = function () { if (AyudasTareaEditor.estaAbierta(gf.id) && !abrirBoton.dataset.ayMas) AyudasTareaEditor.cerrar(gf.id); else AyudasTareaEditor.abrir(gf.id); repintar(); };
+    if (abrirBoton && gf) abrirBoton.onclick = function () { if (AyudasTareaEditor.estaAbierta(gf.id)) AyudasTareaEditor.cerrar(gf.id); else AyudasTareaEditor.abrir(gf.id); repintar(); };
     if (gf && window.AyudasTareaEditor) {
       var t = AyudasTareaEditor.tareaDeGuia(a, gf.id);
       if (t) AyudasTareaEditor.enganchar(el, a, t, guardar);
