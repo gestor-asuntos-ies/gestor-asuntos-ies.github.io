@@ -20640,7 +20640,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '15-dic-2026 · 05:51';
+App.VERSION = '15-dic-2026 · 06:45';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20793,6 +20793,7 @@ App.VERSION = '15-dic-2026 · 05:51';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '972', fecha: '2026-12-15', texto: 'En un asunto de grupo, «Poner a la firma» se hace una sola vez para todos los documentos de la plantilla, sin preguntar cuál, y bajo la tarea sale «llegados N de M»: «Faltan» enseña a quién le falta la firma («falta 1 de 2 firmas»). Los PDF firmados que vuelven de Séneca se colocan solos en su persona y suben la cuenta; al llegar todos, la tarea queda hecha y el asunto deja de esperar, y si aparece un documento nuevo vuelve a esperar.' },
   { id: '971', fecha: '2026-12-15', texto: 'La acción «Avisar» de las tareas de la guía ya puede avisar por Séneca además de por correo: eliges «Por correo», «Por Séneca» o «Se elige en cada asunto» y el botón de la tarea abre el correo o el mensaje de Séneca con su plantilla. La ventana del mensaje de Séneca lleva un tercer botón, «3. Ya lo he enviado en Séneca», que marca la tarea («Avisado por Séneca») y deja en el Registro el mensaje con su texto y sus destinatarios; copiar el texto ya no apunta nada. En un asunto de grupo la ventana pregunta a quién se avisa y suma a la cuenta las personas marcadas.' },
   { id: '966', fecha: '2026-12-14', texto: 'En un asunto de grupo, cada tarea de entregar, recoger, cobrar, generar, registrar, enviar, avisar o abrir otro asunto dice cuántas personas lleva hechas («23 de 25 ▾»). Al desplegarla se ve quién falta y a quién «No le toca»; los botones trabajan solo con las que faltan y la tarea queda hecha cuando están todas.' },
   { id: '965', fecha: '2026-12-14', texto: 'Cada tarea de la guía puede decir «Dónde se hace»: una pantalla de Séneca o una página de internet. En el asunto sale el botón «Abrir en Séneca» (el robot lleva Séneca a esa pantalla sin tocar nada más) o «Abrir la página»; abrir no marca la tarea como hecha.' },
@@ -50957,6 +50958,7 @@ window.RepartirFicheros = RepartirFicheros;
 
   async function sueltos(a) {
     if (!window.RegistroLector || !window.DocumentosFirmados) return [];
+    if (window.GrupoFirmas) await GrupoFirmas.revisar(a);   /* fila 972: en un grupo, los firmados con referencia se colocan antes de preguntar */
     if (window.GrupoRegistro && GrupoRegistro.activo(a)) return [];
     var lista = await Carpetas.ficheros(a.handle);
     var pdfs = lista.filter(function (f) {
@@ -57698,7 +57700,8 @@ var PersonasDelGrupo = (function () {
       persona.hechos[plantilla] = {
         generado: { fecha: d.fecha || '', numero: n, fichero: porNumero[n] },
         registrado: (d.registros || []).map(function (r) { return r.codigo; }).filter(Boolean),
-        enviado: null
+        enviado: null,
+        firmas: Number(d.firmas) || 0   /* fila 972: las firmas que trae el documento que cuenta */
       };
       elegido[persona.categoria + '|' + persona.nombre + '|' + plantilla] = n;
     });
@@ -58486,7 +58489,11 @@ var GrupoRegistro = (function () {
       var plan = await planDe(a, d, lista);
       if (plan && escribir) {
         if (plan.tipo === 'una') {
-          if (await RegistroSellado.asociar(a, d.nombre, plan.original, d.sello, { noMarcar: true })) { colocados++; continue; }
+          var firmas = window.DocumentosFirmados ? await DocumentosFirmados.contarEn(a.handle, d.nombre) : 0;   /* fila 972: un PDF firmado y registrado a la vez cuenta también sus firmas */
+          if (await RegistroSellado.asociar(a, d.nombre, plan.original, d.sello, { noMarcar: true })) {
+            if (firmas > 0) await DocumentosFirmados.anotarJuntoAlSello(a, plan.original, firmas);
+            colocados++; continue;
+          }
         } else if (await partir(a, d, plan.trozos, lista)) { partidos++; continue; }
       }
       var s = d.sello;
@@ -58635,9 +58642,108 @@ var GrupoRegistro = (function () {
 
   return { activo: activo, hayPendientes: hayPendientes, revisar: revisar, pasada: pasada, filtrarAviso: filtrarAviso,
            html: html, enganchar: enganchar, pendientesDe: pendientesDe,
-           _interno: { refsEn: refsEn, trozosPorReferencia: trozosPorReferencia, reiniciar: function () { ultimaPasada = 0; analisis = {}; } } };
+           referenciasDe: referenciasDe, _interno: { refsEn: refsEn, trozosPorReferencia: trozosPorReferencia, reiniciar: function () { ultimaPasada = 0; analisis = {}; } } };
 })();
 window.GrupoRegistro = GrupoRegistro;
+
+;
+/* ---- js/grupo-firmas.js ---- */
+/* ============================================================
+   grupo-firmas.js — los PDF firmados que vuelven de Séneca a un asunto de grupo (fila 972, docs/972-FIRMAS-DE-UN-GRUPO.md).
+
+   Cada PDF de un trabajo en bloque lleva escrita su referencia («Ref. D26-01234», js/grupo-generar.js). Un PDF con firma digital que llega
+   a la carpeta con otro nombre y SIN sello de registro (con sello lo coloca js/grupo-registro.js, que además anota sus firmas) se mira
+   así: si trae una sola referencia que cuadra con un documento generado de una persona del grupo, ocupa el nombre de ese documento (el original
+   se aparta a «Versiones previas», como al guardar un firmado encima) y sus firmas se apuntan en el documento
+   (`DocumentosFirmados.anotarFirmas`, que es lo que cuenta la tarea «Poner a la firma» del grupo, js/tarea-de-grupo-firma.js).
+   Sin referencia, o si no cuadra, no se toca: sigue el aviso de siempre de la ficha («Este papel lleva firma digital…»).
+   Una sola nota para todos los que llegan; nunca dos pasadas a la vez; no en solo consulta ni con un guardado en marcha.
+   ============================================================ */
+var GrupoFirmas = (function () {
+
+  var corriendo = {}, mirados = {};   /* mirados: asunto|nombre|tamaño → ya se miró */
+
+  function fichaDe(a) {
+    var viva = a && window.App && App.E && App.E.registro && App.E.registro.asuntos && App.E.registro.asuntos[a.nombre];
+    return viva || (a && a.ficha) || {};
+  }
+  function sinExtension(n) { var p = n.lastIndexOf('.'); return p === -1 ? n : n.slice(0, p); }
+  function extensionCon(n) { var p = n.lastIndexOf('.'); return p === -1 ? '' : n.slice(p); }
+
+  /* El documento de la aplicación de este asunto con esa referencia, de una persona del grupo, que sigue en la carpeta (mejor su PDF). '' si no cuadra. */
+  function originalDe(a, ref, lista) {
+    var f = fichaDe(a), doc = (f.documentos || {})[ref];
+    if (!doc || !doc.generadoDe || doc.generadoDe === 'informe-actividad') return '';
+    var partes = String(doc.generadoDe).split('|'), nombre = partes.slice(2).join('|');
+    if (!(f.relacionados || []).some(function (r) { return r.categoria === partes[1] && r.nombre === nombre; })) return '';
+    var cand = lista.map(function (x) { return x.nombre; }).filter(function (n) { return n.indexOf(ref) !== -1 && Documentos.pareceDeLaAplicacion(n); });
+    return cand.filter(function (n) { return /\.pdf$/i.test(n); })[0] || cand[0] || '';
+  }
+
+  /* El firmado ocupa el nombre del original; el original queda apartado («… SIN FIRMAR»). Devuelve el nombre final. */
+  async function ocupar(a, firmado, original, previas) {
+    var caso = previas > 0 ? 'masFirmas' : 'firmado';
+    var nombres = (await Carpetas.ficheros(a.handle)).map(function (x) { return x.nombre; }).filter(function (n) { return n !== firmado; });
+    var conservado = RegistroSellado.nombreLibreEntre(nombres, sinExtension(original) + DocumentosFirmados.sufijoDelAnterior(caso, previas) + extensionCon(original));
+    var final = sinExtension(original) + extensionCon(firmado);
+    await Carpetas.renombrarFichero(a.handle, original, conservado);
+    var enPrevias = false;
+    if (window.VersionesPrevias) { try { await VersionesPrevias.mover(a.handle, conservado); enPrevias = true; } catch (e) { enPrevias = false; } }
+    if (final !== firmado) await Carpetas.renombrarFichero(a.handle, firmado, final);
+    if (window.VersionesPrevias) await VersionesPrevias.ordenarTrasCambio(a.handle);
+    if (!(await Carpetas.existeFichero(a.handle, final))) {
+      if (enPrevias) { try { await VersionesPrevias.sacar(a.handle, conservado); } catch (e5) { /* queda donde está */ } }
+      throw new Error('el documento firmado no ha quedado en la carpeta; he dejado el original donde estaba');
+    }
+    return final;
+  }
+
+  /* Mira la carpeta y coloca los firmados sin sello que cuadran. Devuelve cuántos ha colocado. */
+  async function revisar(a) {
+    if (!a || !a.handle || corriendo[a.nombre] || !window.DocumentosFirmados || !window.GrupoRegistro || !window.RegistroSellado) return 0;
+    if (!(window.AsuntoDeGrupo && AsuntoDeGrupo.esGrupo(a))) return 0;
+    if (window.SoloConsulta && SoloConsulta.activo()) return 0;
+    if (window.ColaGuardado && ColaGuardado.hayGuardado()) return 0;
+    if (window.Presencia && Presencia.ocupantePor && Presencia.ocupantePor(a.nombre)) return 0;
+    var docs = fichaDe(a).documentos || {};
+    if (!Object.keys(docs).some(function (n) { return docs[n] && docs[n].generadoDe; })) return 0;
+    corriendo[a.nombre] = true;
+    var colocados = 0;
+    try {
+      var lista = await Carpetas.ficheros(a.handle);
+      var pdfs = lista.filter(function (f) { return /\.pdf$/i.test(f.nombre) && !(window.IndiceExpediente && IndiceExpediente.es(f.nombre)) && !Documentos.pareceDeLaAplicacion(f.nombre); });
+      for (var i = 0; i < pdfs.length; i++) {
+        var f = pdfs[i], fichero = await f.handle.getFile(), k = a.nombre + '|' + f.nombre + '|' + fichero.size;
+        if (mirados[k]) continue;
+        mirados[k] = true;
+        var sello = null;
+        try { sello = window.RegistroLector ? await RegistroLector.leerSello(fichero) : null; } catch (e1) { sello = null; }
+        if (sello) continue;   /* con sello entra por js/grupo-registro.js */
+        var firmas = await DocumentosFirmados.contar(fichero);
+        if (!(firmas > 0)) continue;
+        var info = await GrupoRegistro.referenciasDe(a, { nombre: f.nombre }, lista);
+        if (!info || !info.ref) continue;
+        var original = originalDe(a, info.ref, lista);
+        if (!original) { delete mirados[k]; continue; }
+        var previas = Math.max(await DocumentosFirmados.contarEn(a.handle, original), Number((docs[info.ref] || {}).firmas) || 0);
+        var final = await ocupar(a, f.nombre, original, previas);
+        await DocumentosFirmados.anotarFirmas(a, final, firmas, false);
+        colocados++;
+        lista = await Carpetas.ficheros(a.handle);
+      }
+      if (colocados) {
+        var texto = colocados === 1 ? 'Ha vuelto firmado 1 documento del grupo' : 'Han vuelto firmados ' + colocados + ' documentos del grupo';
+        if (window.RegistroAsunto) await RegistroAsunto.auto(a, texto);
+        U.aviso(texto + '.', 'bueno');
+      }
+    } catch (e) { U.accesorio('No he podido colocar los documentos firmados del grupo', e); }
+    finally { corriendo[a.nombre] = false; }
+    return colocados;
+  }
+
+  return { revisar: revisar, _interno: { originalDe: originalDe, reiniciar: function () { mirados = {}; } } };
+})();
+window.GrupoFirmas = GrupoFirmas;
 
 ;
 /* ---- js/otros-del-tercero.js ---- */
@@ -144262,7 +144368,7 @@ var AyudasTareaAsunto = (function () {
   async function alCambiarAMano(a, h, g, hecha) {
     if (!g.ayuda) return;
     var huella = hecha ? '' : AyudasTarea.huella(a, g);
-    if (!hecha && g.ayuda.tipo === 'avisar' && window.TareaGrupo && TareaGrupo.cuenta(a, g)) { var sit = TareaGrupo.situacion(a, g); huella = 'g|' + (sit ? sit.hechas : 0); }   /* fila 971: la cuenta de personas avisadas al desmarcar */
+    if (!hecha && (g.ayuda.tipo === 'avisar' || g.ayuda.tipo === 'firma') && window.TareaGrupo && TareaGrupo.cuenta(a, g)) { var sit = TareaGrupo.situacion(a, g); huella = 'g|' + (sit ? sit.hechas : 0); }   /* fila 971: la cuenta de personas avisadas al desmarcar */
     await editar(a, h, function (x) {
       x.guionHecho = x.guionHecho || {};
       var e = x.guionHecho[g.id] = x.guionHecho[g.id] || {};
@@ -144975,8 +145081,9 @@ window.AvisarPorSeneca = AvisarPorSeneca;
    tarea-de-grupo.js — las tareas de un asunto de grupo, persona a persona (fila 966, docs/966-TAREAS-DE-GRUPO-POR-PERSONA.md; tema 946).
 
    En un asunto de grupo (`AsuntoDeGrupo.esGrupo`), una tarea de la guía con una de estas acciones cuenta por persona:
-   generar, registrar, enviar, avisar por correo, entregar, recoger, cobrar y abrir otro asunto. Las demás (recibir, añadir documento,
-   poner a la firma, llamar, grabar, rellenar, comprobar, publicar, pagar, archivar, copiar) se hacen una sola vez para el grupo.
+   generar, registrar, enviar, avisar por correo, entregar, recoger, cobrar y abrir otro asunto. Poner a la firma (fila 972) cuenta los documentos que
+   han vuelto firmados («llegados N de M», js/tarea-de-grupo-firma.js). Las demás (recibir, añadir documento,
+   llamar, grabar, rellenar, comprobar, publicar, pagar, archivar, copiar) se hacen una sola vez para el grupo.
    Aquí, lo que no se ve:
      - quién ha hecho qué: generado, registrado y enviado se LEEN de la tarjeta «Personas del grupo» (`PersonasDelGrupo.estado`) y los avisos
        de `ficha.avisosEnBloque` (con `plantilla` y `tarea`); entregado, recogido, cobrado y abierto se APUNTAN en `ficha.marcasPorPersona`;
@@ -144988,7 +145095,7 @@ window.AvisarPorSeneca = AvisarPorSeneca;
    ============================================================ */
 var TareaGrupo = (function () {
 
-  var CUENTAN = { generar: 1, registrar: 1, enviar: 1, avisar: 1, entregar: 1, recoger: 1, cobrar: 1, abrirAsunto: 1 };
+  var CUENTAN = { generar: 1, registrar: 1, enviar: 1, avisar: 1, entregar: 1, recoger: 1, cobrar: 1, abrirAsunto: 1, firma: 1 };
   var memoria = {};   /* nombre del asunto → { est, correos: { persona: true|false }, firma } (lo leído de la carpeta y las fichas) */
 
   function norm(t) { return U.normalizar(String(t || '')); }
@@ -145032,7 +145139,7 @@ var TareaGrupo = (function () {
     var t = est.trabajos.filter(function (x) { return x.clave === trabajo; })[0];
     if (!t || !doc) return !!t;
     var a = norm(t.tipo), b = norm(doc);
-    return !!a && (a === b || a.indexOf(b) !== -1 || b.indexOf(a) !== -1);
+    return !!a && a === b;   /* fila 972: el documento exacto, no uno de nombre parecido («CERTIFICADO» no es «CERTIFICADO DE NOTAS») */
   }
 
   /* Los trabajos (plantillas generadas) de la tarjeta que son del documento de la tarea, del más viejo al último. */
@@ -145071,6 +145178,7 @@ var TareaGrupo = (function () {
   function situacion(a, g) {
     var m = memoria[a.nombre];
     if (!m || !cuenta(a, g)) return null;
+    if (g.ayuda.tipo === 'firma') return TareaGrupoFirma.situacion(a, g, m.est, ultimasMarcas(fichaDe(a), g.id));   /* fila 972 */
     var ficha = fichaDe(a), marcas = ultimasMarcas(ficha, g.id), esCorreo = g.ayuda.tipo === 'enviar' || g.ayuda.tipo === 'avisar';
     var personas = m.est.personas.map(function (p) {
       var k = clave(p), mk = marcas[k], estado, nota = '';
@@ -145093,13 +145201,14 @@ var TareaGrupo = (function () {
     leyendo[a.nombre] = true;
     try {
       var ficheros = [];
+      if (window.GrupoFirmas) { try { await GrupoFirmas.revisar(a); } catch (e0) { /* accesorio: sin colocar los firmados, la cuenta sigue */ } }   /* fila 972: los PDF firmados que vuelven de Séneca se colocan antes de contar */
       try { ficheros = (await Carpetas.ficheros(a.handle)).map(function (f) { return f.nombre; }); } catch (e) { ficheros = []; }
       var est = PersonasDelGrupo.estado(a, ficheros), correos = {};
       try {
         var fichas = await GrupoEnviar.cargarPersonas(est);
         est.personas.forEach(function (p) { var f = fichas[clave(p)]; correos[clave(p)] = !!(f && window.Destinatarios && Destinatarios.correosDe(f).length); });
       } catch (e2) { /* sin saber los correos no se dice «sin dirección» */ }
-      var firma = JSON.stringify([est.personas.map(function (p) { return [clave(p), Object.keys(p.hechos).map(function (t) { var h = p.hechos[t]; return [t, !!h.generado, h.registrado.length, !!h.enviado]; })]; }), correos]);
+      var firma = JSON.stringify([est.personas.map(function (p) { return [clave(p), Object.keys(p.hechos).map(function (t) { var h = p.hechos[t]; return [t, !!h.generado, h.registrado.length, !!h.enviado, h.firmas || 0]; })]; }), correos]);
       var antes = memoria[a.nombre];
       memoria[a.nombre] = { est: est, correos: correos, firma: firma };
       return !antes || antes.firma !== firma;
@@ -145122,6 +145231,7 @@ var TareaGrupo = (function () {
       var g = tareas[i], s = situacion(a, g);
       if (!s) continue;
       /* Fila 971: un aviso desmarcado a mano con «No» no se vuelve a marcar solo mientras la cuenta sea la misma (`sinMarcaSola` = «g|<hechas>»). */
+      if (g.ayuda && g.ayuda.tipo === 'firma') { if (await TareaGrupoFirma.sincronizar(a, h, g, s)) cambio = true; continue; }   /* fila 972 */
       if (!g.hecho && g.sinMarcaSola && String(g.sinMarcaSola).indexOf('g|') === 0) {
         if (g.sinMarcaSola === 'g|' + s.hechas) continue;
         await Hitos._guionInterno.editarHito(a.nombre, h.id, function (x) { var e = (x.guionHecho || {})[g.id]; if (e) delete e.sinMarcaSola; });
@@ -145166,7 +145276,7 @@ var TareaGrupo = (function () {
 
   return { alAnadirPersona: alAnadirPersona, CUENTAN: CUENTAN, clave: clave, esGrupo: esGrupo, cuenta: cuenta, fichaDe: fichaDe, ultimasMarcas: ultimasMarcas, marcar: marcar, hechoSolo: hechoSolo,
            trabajosDe: trabajosDe, situacion: situacion, refrescar: refrescar, leido: leido, olvidar: olvidar, estadoDe: estadoDe, sincronizar: sincronizar,
-           quien: quien, soloLectura: soloLectura };
+           quien: quien, soloLectura: soloLectura, fechaLarga: fechaLarga };
 })();
 window.TareaGrupo = TareaGrupo;
 
@@ -145190,6 +145300,7 @@ var TareaGrupoPintar = (function () {
   function lineaFalta(p, g, puede) {
     return '<li data-tg-persona="' + esc(p.clave) + '"><span class="tg-nombre">' + esc(nombreLimpio(p)) + '</span>' +
       (p.sinCorreo ? ' <span class="tg-sin suave">sin dirección</span>' + (puede ? ' <button type="button" class="enlace" data-tg-correo="' + esc(p.clave) + '">Escribir su correo</button>' : '') : '') +
+      (p.nota ? ' <span class="suave">· ' + esc(p.nota) + '</span>' : '') +   /* fila 972: «falta 1 de 2 firmas» */
       (puede ? ' <button type="button" class="boton boton-chico" data-tg-notoca="' + esc(p.clave) + '">No le toca</button>' : '') + '</li>';
   }
 
@@ -145204,7 +145315,7 @@ var TareaGrupoPintar = (function () {
     if (!s) return '';
     var puede = abierto && !TareaGrupo.soloLectura(), des = !!abiertas[g.id];
     var faltan = s.personas.filter(function (p) { return p.estado === 'falta'; }), fuera = s.personas.filter(function (p) { return p.estado === 'noToca'; });
-    var h = '<div class="tg" data-tg="' + esc(g.id) + '"><button type="button" class="tg-cuenta enlace" data-tg-cuenta="1" aria-expanded="' + des + '">' + s.hechas + ' de ' + s.total + ' ' + (des ? '▴' : '▾') + '</button>' +
+    var h = '<div class="tg" data-tg="' + esc(g.id) + '"><button type="button" class="tg-cuenta enlace" data-tg-cuenta="1" aria-expanded="' + des + '">' + (g.ayuda && g.ayuda.tipo === 'firma' ? 'llegados ' : '') + s.hechas + ' de ' + s.total + ' ' + (des ? '▴' : '▾') + '</button>' +
       (fuera.length ? ' <span class="suave">· ' + fuera.length + (fuera.length === 1 ? ' persona a la que no le toca' : ' personas a las que no les toca') + '</span>' : '');
     if (des) {
       h += '<div class="tg-detalle">';
@@ -145264,6 +145375,114 @@ var TareaGrupoPintar = (function () {
   return { debajoHTML: debajoHTML, enganchar: enganchar, pedirNota: pedirNota, nombreLimpio: nombreLimpio };
 })();
 window.TareaGrupoPintar = TareaGrupoPintar;
+
+;
+/* ---- js/tarea-de-grupo-firma.js ---- */
+/* ============================================================
+   tarea-de-grupo-firma.js — «Poner a la firma» en un asunto de grupo (fila 972, docs/972-FIRMAS-DE-UN-GRUPO.md; tema 969).
+
+   En un asunto de grupo la tarea de poner a la firma se hace UNA SOLA VEZ para todo el grupo y trata todos los documentos de su
+   plantilla (`delTipo`, js/tarea-de-grupo.js: el documento exacto): el botón no pregunta cuál. Aquí:
+     - `situacion`: la cuenta «llegados N de M» (la misma forma que las demás tareas de grupo, js/tarea-de-grupo.js). M son las personas
+       que tienen ese documento generado (el último de cada una; sin documento, o con «No le toca», no cuentan; un documento a la papelera
+       deja de estar en la carpeta y no cuenta). Un documento está «llegado» cuando trae las firmas que pide la tarea (una o dos);
+       si trae menos, la persona sigue en «Faltan» con «falta 1 de 2 firmas». Las firmas de cada documento son `ficha.documentos[n].firmas`
+       (las anota js/grupo-firmas.js, o js/grupo-registro.js junto al sello);
+     - `ponerAFirma`: el botón. Deja la tarea esperando a quien firma (una sola espera, un solo «Reclamar» para el grupo);
+     - `sincronizar`: la tarea queda hecha cuando han llegado todos (y deja de esperar) y vuelve a sin hacer, esperando otra vez, si aparece
+       un documento nuevo de la plantilla; desmarcada a mano no se vuelve a marcar sola hasta que cambie la cuenta (`sinMarcaSola` «g|N»).
+   ============================================================ */
+var TareaGrupoFirma = (function () {
+
+  function editar(a, h, hacer) { return Hitos._guionInterno.editarHito(a.nombre, h.id, hacer); }
+
+  /* Cuántas firmas pide la tarea: una o dos (visto bueno). Función pura salvo lo que lee de la ayuda. */
+  function pide(g) {
+    try { return Math.max(1, Number(TareaPapel.firmasNecesarias(AyudasTarea.recorridoDe(g), g.papelDoc || {})) || 1); } catch (e) { return 1; }
+  }
+
+  function faltan(n, total) { return (n === 1 ? 'falta 1' : 'faltan ' + n) + ' de ' + total + ' firmas'; }
+
+  /* La cuenta: { personas: [{ clave, categoria, nombre, estado: hecho|falta|noToca|sinDoc, nota }], hechas, total, pide }. `est` es lo leído de la carpeta. */
+  function situacion(a, g, est, marcas) {
+    var p = pide(g), tr = TareaGrupo.trabajosDe(est, g);
+    var personas = est.personas.map(function (per) {
+      var k = TareaGrupo.clave(per), mk = marcas[k], h = null, estado, nota = '';
+      tr.forEach(function (t) {
+        var x = per.hechos[t.clave];
+        if (x && x.generado && (!h || String(x.generado.numero) > String(h.generado.numero))) h = x;
+      });
+      if (mk && mk.tipo === 'noToca') { estado = 'noToca'; nota = mk.nota || ''; }
+      else if (!h) estado = 'sinDoc';
+      else if ((h.firmas || 0) >= p) estado = 'hecho';
+      else { estado = 'falta'; if ((h.firmas || 0) > 0) nota = faltan(p - h.firmas, p); }
+      return { clave: k, categoria: per.categoria, nombre: per.nombre, estado: estado, nota: nota, sinCorreo: false };
+    });
+    var cuentan = personas.filter(function (x) { return x.estado === 'hecho' || x.estado === 'falta'; });
+    return { personas: personas, total: cuentan.length, hechas: cuentan.filter(function (x) { return x.estado === 'hecho'; }).length, pide: p };
+  }
+
+  /* El botón «Poner a la firma»: una sola vez para el grupo, sin preguntar cuál de los documentos. */
+  async function ponerAFirma(a, h, g, boton, guardar, s) {
+    if (!s.total) { U.aviso('Primero hay que generar los documentos para el grupo.', 'ambar'); return; }
+    if (s.hechas === s.total) { U.aviso('Ya han llegado todos firmados.', 'bueno'); return; }
+    var ay = AyudasTarea.efectiva(g), gp = Object.assign({}, g, { papel: (ay && ay.doc) || '' });
+    var elegido = ay.quien && ay.quien !== AyudasTarea.CADA ? ay.quien : await TareaPapelFirmante.preguntar(gp);
+    if (elegido === null) return;
+    guardar(boton, 'poner los documentos a la firma', async function () {
+      var nombre = TareaPapel.nombreDeFirma(elegido), dia = TareaPapel.diaPropuesto();
+      await editar(a, h, function (hito) {
+        hito.guionHecho = hito.guionHecho || {};
+        var e = hito.guionHecho[g.id] = hito.guionHecho[g.id] || {};
+        e.papelDoc = e.papelDoc || {};
+        e.papelDoc.firmaElegida = String(elegido);
+        e.espera = { quien: 'firma', nombre: nombre, paso: 'firmado', desde: U.hoyIso(), volver: dia };
+      });
+      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Documentos puestos a la firma de ' + nombre + ' (' + (s.total - s.hechas) + ' de ' + s.total + '): ' + g.texto);
+      if (window.TareaEspera) await TareaEspera.avisar();
+    });
+  }
+
+  async function quitarEspera(a, h, g) {
+    await editar(a, h, function (x) { var e = (x.guionHecho || {})[g.id]; if (e) delete e.espera; });
+  }
+
+  /* Pone la tarea hecha cuando han llegado todos; la deja sin hacer, esperando otra vez, si aparece un documento nuevo. true si cambió algo. */
+  async function sincronizar(a, h, g, s) {
+    if (!g.hecho && g.sinMarcaSola && String(g.sinMarcaSola).indexOf('g|') === 0) {
+      if (g.sinMarcaSola === 'g|' + s.hechas) return false;   /* desmarcada a mano: no se vuelve a marcar con la misma cuenta */
+      await editar(a, h, function (x) { var e = (x.guionHecho || {})[g.id]; if (e) delete e.sinMarcaSola; });
+    }
+    if (!g.hecho && !g.noaplica && s.total > 0 && s.hechas === s.total) {
+      if (g.espera) await quitarEspera(a, h, g);
+      var hoy = U.hoyIso();
+      await Hitos.marcarConDatos(a.nombre, h.id, g.id, { fecha: hoy, grupo: true, personas: s.hechas,
+        texto: 'Han llegado los ' + s.hechas + ' firmados · ' + TareaGrupo.fechaLarga(hoy) + ' · ' + TareaGrupo.quien() });
+      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: han llegado firmados los ' + s.hechas + ' documentos del grupo');
+      if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(a, h, g, true);
+      return true;
+    }
+    if (g.hecho && g.hechoCon && g.hechoCon.grupo && s.hechas < s.total) {
+      var nuevo = s.personas.filter(function (x) { return x.estado === 'falta' && !x.nota; })[0] || s.personas.filter(function (x) { return x.estado === 'falta'; })[0];
+      await Hitos.deshacerGuion(a.nombre, h.id, g.id);
+      var nombre = ((g.espera && g.espera.nombre) || TareaPapel.nombreDeFirma((g.papelDoc || {}).firmaElegida || (g.ayuda && g.ayuda.quien) || 'Dirección')), dia = TareaPapel.diaPropuesto();
+      await editar(a, h, function (x) {
+        x.guionHecho = x.guionHecho || {};
+        var e = x.guionHecho[g.id] = x.guionHecho[g.id] || {};
+        e.espera = { quien: 'firma', nombre: nombre, paso: 'firmado', desde: U.hoyIso(), volver: dia };
+      });
+      var texto = 'Ha aparecido un documento nuevo' + (nuevo ? ' de ' + TareaGrupoPintar.nombreLimpio(nuevo) : '') + ': la firma vuelve a esperar';
+      if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Tarea «' + g.texto + '»: ' + texto + ' (' + s.hechas + ' de ' + s.total + ')');
+      U.aviso(texto + '.', 'bueno');
+      if (window.TareaEspera) await TareaEspera.avisar();
+      return true;
+    }
+    return false;
+  }
+
+  return { situacion: situacion, ponerAFirma: ponerAFirma, sincronizar: sincronizar, pide: pide };
+})();
+window.TareaGrupoFirma = TareaGrupoFirma;
 
 ;
 /* ---- js/tarea-de-grupo-acciones.js ---- */
@@ -145387,6 +145606,7 @@ var TareaGrupoAcciones = (function () {
     if (TareaGrupo.soloLectura()) return;
     if (!s) { aviso('Estoy leyendo el grupo: vuelve a pulsar en un momento.'); TareaGrupo.refrescar(a).then(function () { AsuntoSinHitos.repintar(); }); return; }
     var pend = faltan(s), claves = pend.map(function (p) { return p.clave; }), fuera = s.personas.filter(function (p) { return p.estado === 'noToca'; }).map(function (p) { return p.clave; });
+    if (tipo === 'firma') { await TareaGrupoFirma.ponerAFirma(a, h, g, boton, guardar, s); return; }   /* fila 972: una sola vez para el grupo */
     if (!pend.length && tipo !== 'registrar') { aviso('No falta nadie.', 'bueno'); return; }
     if (tipo === 'generar') {
       var lista = await ayuda.plantillasDe(a, g.ayuda), fija = lista.filter(function (p) { return p.nombre === g.ayuda.plantilla; })[0] || (lista.length === 1 ? lista[0] : null);
