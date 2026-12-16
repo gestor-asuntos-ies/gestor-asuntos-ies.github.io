@@ -20686,7 +20686,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 23:15';
+App.VERSION = '16-dic-2026 · 23:51';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20839,6 +20839,7 @@ App.VERSION = '16-dic-2026 · 23:15';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1004', fecha: '2026-12-16', texto: 'Si una persona del personal o un tutor legal pasa de NIE a DNI, Inicio avisa «Ha cambiado el documento de …» y, al decir que es la misma persona, sus carpetas toman el número nuevo y su historia la sigue. En su ficha, «Es la misma persona que…» lo hace a mano.' },
   { id: '1003', fecha: '2026-12-16', texto: 'Cuando Séneca trae a una tutora o un tutor legal con otro nombre, otros apellidos u otro sexo, su ficha lo apunta en «Cambios de sus datos»; si tiene carpetas, sale además el aviso de Inicio. Si un alumno pasa de NIE a DNI, también queda apuntado en su ficha.' },
   { id: '999', fecha: '2026-12-16', texto: 'En la ficha de una persona puedes apuntar un cambio de nombre, apellidos o sexo anterior, corregirlo o borrarlo, y colgar el documento que lo justifica. En Herramientas, «Buscar cambios de nombre anteriores» encuentra carpetas con el nombre antiguo y las junta.' },
   { id: '998', fecha: '2026-12-16', texto: 'Cuando Séneca trae a alguien con otro nombre, otros apellidos u otro sexo, sale un aviso en Inicio; al pulsarlo se ven las carpetas que cambian de nombre. Cada persona tiene en su ficha «Cambios de sus datos», y en Personas y empresas se la encuentra también por su nombre anterior.' },
@@ -151998,7 +151999,7 @@ var CambiosDeDatos = (function () {
     var d = null;
     if (g) { try { d = await Carpetas.leerJson(g, FICHERO); } catch (e) { d = null; } }
     d = d || {};
-    cache = { lineas: Array.isArray(d.lineas) ? d.lineas : [], pendientes: Array.isArray(d.pendientes) ? d.pendientes : [] };
+    cache = { lineas: Array.isArray(d.lineas) ? d.lineas : [], pendientes: Array.isArray(d.pendientes) ? d.pendientes : [], distintas: Array.isArray(d.distintas) ? d.distintas : [] };   /* fila 1004: `distintas` */
     return cache;
   }
 
@@ -152142,9 +152143,15 @@ var CambiosDeDatosDetectar = (function () {
     var nueva = await foto(previa.clase);
     var cambios = CambiosDeDatos.comparar(previa.lista, nueva, previa.clase);
     if (previa.clase === 'ALUMNADO') cambios = cambios.concat(await tutores(previa.lista, nueva));
-    if (!cambios.length) return 0;
-    await CambiosDeDatos.apuntarDeSeneca(cambios);
-    if (window.CambiosDeDatosAviso) await CambiosDeDatosAviso.recalcular(true);
+    if (cambios.length) {
+      await CambiosDeDatos.apuntarDeSeneca(cambios);
+      if (window.CambiosDeDatosAviso) await CambiosDeDatosAviso.recalcular(true);
+    }
+    /* Fila 1004: quien cambia de documento (NIE a DNI) es la misma persona. */
+    if (window.DocumentoNuevo) {
+      try { await DocumentoNuevo.detectar(previa.clase, previa.lista, nueva); }
+      catch (e) { U.accesorio('No he podido mirar si ha cambiado el documento de alguien', e); }
+    }
     return cambios.length;
   }
 
@@ -152172,6 +152179,7 @@ var CambiosDeDatosAviso = (function () {
   function usuario() { return (window.Gestor && Gestor.usuario && Gestor.usuario()) || (window.App && App.E && App.E.usuario) || ''; }
   function esc(t) { return U.escapar(String(t)); }
   function ocupadaPor(p) { return p.aplicando && Date.now() - Number(p.aplicando.desde || 0) < CADUCA_MS ? p.aplicando.quien || 'otro ordenador' : ''; }
+  function deNombre(p) { return p.tipo !== 'documento'; }   /* fila 1004: las de documento son de js/documento-nuevo-aviso.js */
   function sinPermiso() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
 
   function textoAviso(p) {
@@ -152199,7 +152207,7 @@ var CambiosDeDatosAviso = (function () {
     if (!forzar && Date.now() - ultima < CADA_MS) return;
     ultima = Date.now();
     var d = await CambiosDeDatos.leer();
-    registrarAvisos(d.pendientes);
+    registrarAvisos(d.pendientes.filter(deNombre));
   }
 
   /* ---------- la ventana de una persona ---------- */
@@ -152268,7 +152276,7 @@ var CambiosDeDatosAviso = (function () {
 
   async function abrirMuchas() {
     var d = await CambiosDeDatos.leer();
-    var lista = d.pendientes.slice();
+    var lista = d.pendientes.filter(deNombre);
     if (!lista.length) { await recalcular(true); return; }
     var sinBotones = sinPermiso();
     var filas = lista.map(function (p) {
@@ -152322,7 +152330,7 @@ var CambiosDeDatosFicha = (function () {
     if (l.origen === 'seneca') t = f + ' · ' + cambios + ' · lo trajo Séneca';
     else if (l.origen === 'huella') t = 'antes del ' + f + ' · ' + cambios + ' · encontrado en sus carpetas';
     else if (l.origen === 'anterior') t = f + ' · ' + cambios + (l.como ? ' · ' + l.como : '') + ' · apuntado a mano por ' + (l.quien || 'alguien') + ' el ' + fechaLarga(l.cuando);
-    else t = f + ' · ' + cambios + ' · cambiado a mano' + (l.quien ? ' por ' + l.quien : '');
+    else t = f + ' · ' + cambios + (l.como === 'unido' ? ' · unido a mano' : ' · cambiado a mano') + (l.quien ? ' por ' + l.quien : '');   /* fila 1004: «unido a mano» */
     var c = (l.correcciones || [])[(l.correcciones || []).length - 1];
     if (c) t += ' · corregido por ' + (c.quien || 'alguien') + ' el ' + fechaLarga(c.cuando);
     return t + (l.documento ? ' · con documento' : '');
@@ -152447,6 +152455,363 @@ var CambiosDeDatosFicha = (function () {
   return { pintar: pintar, anotarEn: anotarEn, lineaAntes: lineaAntes, _textoDeLinea: textoDeLinea };
 })();
 window.CambiosDeDatosFicha = CambiosDeDatosFicha;
+
+;
+/* ---- js/documento-nuevo.js ---- */
+/* ============================================================
+   documento-nuevo.js — fila 1004 (docs/1004-CAMBIO-DE-DOCUMENTO.md): reconocer a la misma persona cuando
+   cambia de documento (de NIE a DNI), en el personal y en los tutores legales.
+
+   Séneca la trae con otro documento y la app, que la identifica por él, la vería como una persona nueva:
+   su carpeta cambiaría de número. Aquí:
+     - `parejas(antes, despues, categoria)` (pura): quién parece la misma persona.
+         PERSONAL: desaparece una y aparece otra con exactamente el mismo nombre (solo si hay una sola así).
+         TUTORES LEGALES: en el listado de alumnado, el mismo alumno tiene en el mismo puesto (tutor 1 o 2) a
+         alguien con el mismo nombre y otro documento, que antes no estaba y cuyo documento viejo ya no está.
+     - `detectar(clase, listaAntes, listaDespues)`: lo llama `CambiosDeDatosDetectar.despues`. Un tutor sin
+       carpetas se une solo; el personal y un tutor con carpetas dejan una pendiente (tipo 'documento') en
+       `_GESTOR/cambios-de-datos.json` y su aviso (js/documento-nuevo-aviso.js).
+     - `unir(pareja, origen, plan)`: las carpetas toman el número nuevo (`TerceroRenombrar`), la historia y la
+       casilla Hombre/Mujer pasan a la clave nueva, el tutor guardado en tutores.csv cambia de documento y queda
+       la línea «documento: A → B».
+     - `distintas`: parejas que la persona dijo que no lo son; no se vuelven a proponer.
+   ============================================================ */
+var DocumentoNuevo = (function () {
+  var CAT_TUTORES = 'TUTORES LEGALES';
+
+  function limpio(x) { return String(x || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
+  function igual(a, b) { return U.normalizar(a).replace(/\s+/g, '') === U.normalizar(b).replace(/\s+/g, ''); }
+  function claveDe(categoria, documento) { return categoria + ':' + limpio(documento); }
+  function textoDe(categoria, nombre, documento) { return App.textoTercero({ categoria: categoria, nombre: nombre, documento: documento }); }
+
+  function pareja(categoria, nombreAntes, documentoAntes, nombre, documentoDespues) {
+    return {
+      categoria: categoria, nombre: nombre, nombreAntes: nombreAntes, documentoAntes: documentoAntes, documentoDespues: documentoDespues,
+      claveAntes: claveDe(categoria, documentoAntes), claveDespues: claveDe(categoria, documentoDespues),
+      textoAntes: textoDe(categoria, nombreAntes, documentoAntes), textoDespues: textoDe(categoria, nombre, documentoDespues)
+    };
+  }
+
+  /* ---------- emparejar (puro) ---------- */
+
+  function parejasDelPersonal(antes, despues) {
+    var hay = function (lista) { var m = {}; (lista || []).forEach(function (p) { if (limpio(p.documento)) m[limpio(p.documento)] = p; }); return m; };
+    var a = hay(antes), d = hay(despues), porNombre = {}, salida = [];
+    function grupo(p) { var k = U.normalizar(p.nombre || '').replace(/\s+/g, ''); return k ? (porNombre[k] = porNombre[k] || { fuera: [], dentro: [] }) : null; }
+    Object.keys(a).forEach(function (n) { if (!d[n]) { var g = grupo(a[n]); if (g) g.fuera.push(a[n]); } });
+    Object.keys(d).forEach(function (n) { if (!a[n]) { var g = grupo(d[n]); if (g) g.dentro.push(d[n]); } });
+    Object.keys(porNombre).forEach(function (k) {
+      var g = porNombre[k];
+      if (g.fuera.length === 1 && g.dentro.length === 1) salida.push(pareja('PERSONAL', g.fuera[0].nombre, g.fuera[0].documento, g.dentro[0].nombre, g.dentro[0].documento));
+    });
+    return salida;
+  }
+
+  function tutoresDeAlumnos(lista) {
+    var porAlumno = {}, docs = {};
+    (lista || []).forEach(function (al) {
+      if (!al.id || !Datos.tutoresDe) return;
+      porAlumno[al.id] = {};
+      Datos.tutoresDe(al).forEach(function (t) {
+        var n = limpio(t.documento);
+        if (!n) return;
+        porAlumno[al.id][t.numero] = { nombre: t.nombreApellidos || t.nombre, documento: t.documento, n: n };
+        docs[n] = true;
+      });
+    });
+    return { porAlumno: porAlumno, docs: docs };
+  }
+
+  function parejasDeTutores(antes, despues) {
+    var a = tutoresDeAlumnos(antes), d = tutoresDeAlumnos(despues), vistas = {}, salida = [];
+    Object.keys(d.porAlumno).forEach(function (id) {
+      var viejos = a.porAlumno[id];
+      if (!viejos) return;
+      Object.keys(d.porAlumno[id]).forEach(function (num) {
+        var nuevo = d.porAlumno[id][num], viejo = viejos[num];
+        if (!viejo || viejo.n === nuevo.n || !igual(viejo.nombre, nuevo.nombre)) return;
+        if (d.docs[viejo.n] || a.docs[nuevo.n]) return;
+        var k = viejo.n + '>' + nuevo.n;
+        if (vistas[k]) return;
+        vistas[k] = true;
+        salida.push(pareja(CAT_TUTORES, viejo.nombre, viejo.documento, nuevo.nombre, nuevo.documento));
+      });
+    });
+    return salida;
+  }
+
+  function parejas(antes, despues, categoria) {
+    if (categoria === 'PERSONAL') return parejasDelPersonal(antes, despues);
+    if (categoria === 'ALUMNADO') return parejasDeTutores(antes, despues);
+    return [];
+  }
+
+  /* ---------- unir ---------- */
+
+  /* tutores.csv: la fila del documento viejo pasa al nuevo (si ya hay una con el nuevo, se quita la vieja). */
+  async function cambiarEnTutoresCsv(docAntes, docDespues) {
+    var g = App.E.datos, FICHERO = 'tutores.csv';
+    await ColaGuardado.poner(FICHERO, async function () {
+      var texto = await Carpetas.leerTexto(g, FICHERO);
+      if (!texto) return;
+      var t = Datos.aTabla(texto).filas, cab = (t[0] || []).map(function (x) { return String(x).trim(); }), ic = cab.indexOf('Documento');
+      if (ic === -1) return;
+      var viejo = limpio(docAntes), nuevo = limpio(docDespues), hayNuevo = t.slice(1).some(function (f) { return limpio(f[ic]) === nuevo; }), tocado = false;
+      var filas = t.slice(1).filter(function (f) {
+        if (limpio(f[ic]) !== viejo) return true;
+        tocado = true;
+        if (hayNuevo) return false;
+        f[ic] = docDespues;
+        return true;
+      });
+      if (!tocado) return;
+      try {
+        var copias = await Carpetas.crear(App.E.gestor, 'copias'), nombre = 'tutores-antes-de-unir-' + U.hoyIso() + '.csv';
+        if (!(await Carpetas.existeFichero(copias, nombre))) await Carpetas.escribirTexto(copias, nombre, texto);
+      } catch (e) { /* la copia no para el guardado */ }
+      await Carpetas.escribirTexto(g, FICHERO, Datos.aCsv(cab, filas));
+      delete Datos._interno.CACHE[CAT_TUTORES];
+      delete Datos._interno.CACHE[CAT_TUTORES + '_MANUAL'];
+    });
+  }
+
+  function infoDe(p) { return { categoria: p.categoria, textoAntes: p.textoAntes, textoDespues: p.textoDespues }; }
+
+  async function planDe(p) {
+    if (p.textoAntes === p.textoDespues) return { afectados: [], archivo: null };
+    try { return await TerceroRenombrar.preparar(infoDe(p)); } catch (e) { return { afectados: [], archivo: null }; }
+  }
+
+  /* Une la pareja: carpetas, historia, casilla Hombre/Mujer, tutores.csv y la línea del documento.
+     Devuelve { renombrados, saltados, fallos } de las carpetas. `origen`: 'seneca' o 'a-mano'. */
+  async function unir(p, origen, plan) {
+    var res = { renombrados: 0, saltados: [], fallos: [] };
+    if (p.textoAntes !== p.textoDespues) {
+      try { res = await TerceroRenombrar.aplicar(infoDe(p), plan || await planDe(p)); }
+      catch (e) { res.fallos.push(U.mensajeDeError(e)); }
+    }
+    if (res.saltados.length || res.fallos.length) return res;   /* sin carpetas completas no se mueve nada más: la pendiente queda con «faltan» */
+    var antes = { documento: p.documentoAntes, nombre: p.nombreAntes }, despues = { documento: p.documentoDespues, nombre: p.nombre };
+    await CambiosDeDatos.cambiar(async function (d) {
+      d.lineas.forEach(function (l) { if (l.clave === p.claveAntes) l.clave = p.claveDespues; });
+      d.pendientes.forEach(function (x) { if (x.clave === p.claveAntes) x.clave = p.claveDespues; });
+    });
+    try { if (window.Genero && Genero.moverClave) await Genero.moverClave(antes, despues, p.categoria); } catch (e1) { U.accesorio('No he podido pasar su casilla Hombre/Mujer al documento nuevo', e1); }
+    if (p.categoria === CAT_TUTORES) {
+      try { await cambiarEnTutoresCsv(p.documentoAntes, p.documentoDespues); } catch (e2) { U.accesorio('No he podido cambiar su documento en los tutores guardados', e2); }
+    }
+    await CambiosDeDatos.apuntarLinea({ clave: p.claveDespues, categoria: p.categoria, cambios: [{ dato: 'documento', antes: p.documentoAntes, despues: p.documentoDespues }],
+      nombreAntes: p.nombreAntes, nombreDespues: p.nombre, como: origen === 'a-mano' ? 'unido' : '' }, origen);
+    try { Datos.olvidar(); } catch (e3) { /* se pondrá al día al recargar */ }
+    return res;
+  }
+
+  /* ---------- lo que se guarda ---------- */
+
+  function mismaPareja(a, b) { return a.claveAntes === b.claveAntes && a.claveDespues === b.claveDespues; }
+
+  async function marcarDistintas(p) {
+    await CambiosDeDatos.cambiar(async function (d) {
+      d.distintas = d.distintas || [];
+      if (!d.distintas.some(function (x) { return x.claveA === p.claveAntes && x.claveB === p.claveDespues; })) {
+        d.distintas.push({ claveA: p.claveAntes, claveB: p.claveDespues, quien: (window.App && App.E && App.E.usuario) || '', cuando: U.ahora() });
+      }
+      d.pendientes = d.pendientes.filter(function (x) { return x.tipo !== 'documento' || !mismaPareja(x, p); });
+    });
+  }
+
+  /* Una pendiente de documento nueva por pareja (sin repetir), salvo las que ya se dijo que son distintas. */
+  async function apuntarPendientes(nuevas) {
+    if (!nuevas.length) return;
+    await CambiosDeDatos.cambiar(async function (d) {
+      d.distintas = d.distintas || [];
+      nuevas.forEach(function (p) {
+        if (d.distintas.some(function (x) { return (x.claveA === p.claveAntes && x.claveB === p.claveDespues) || (x.claveA === p.claveDespues && x.claveB === p.claveAntes); })) return;
+        if (d.pendientes.some(function (x) { return x.tipo === 'documento' && mismaPareja(x, p); })) return;
+        d.pendientes.push(Object.assign({ id: U.nuevoId('d'), tipo: 'documento', faltan: 0, aplicando: null }, p));
+      });
+    });
+  }
+
+  async function yaDichasDistintas(lista) {
+    var d = await CambiosDeDatos.leer(), dist = d.distintas || [];
+    return lista.filter(function (p) { return !dist.some(function (x) { return x.claveA === p.claveAntes && x.claveB === p.claveDespues; }); });
+  }
+
+  /* Lo llama `CambiosDeDatosDetectar.despues` con las dos fotos de la clase. */
+  async function detectar(clase, antes, despues) {
+    var lista = await yaDichasDistintas(parejas(antes, despues, clase)), avisar = [];
+    for (var i = 0; i < lista.length; i++) {
+      var p = lista[i];
+      if (p.categoria === CAT_TUTORES) {
+        var plan = await planDe(p);
+        if (!plan.afectados.length && !plan.archivo) { await unir(p, 'seneca', plan); continue; }   /* sin carpetas: se une sola, sin aviso */
+      }
+      avisar.push(p);
+    }
+    await apuntarPendientes(avisar);
+    if (window.DocumentoNuevoAviso) await DocumentoNuevoAviso.recalcular(true);
+    return lista.length;
+  }
+
+  return {
+    parejas: parejas, detectar: detectar, unir: unir, planDe: planDe, infoDe: infoDe, pareja: pareja, marcarDistintas: marcarDistintas,
+    claveDe: claveDe, _cambiarEnTutoresCsv: cambiarEnTutoresCsv
+  };
+})();
+window.DocumentoNuevo = DocumentoNuevo;
+
+;
+/* ---- js/documento-nuevo-aviso.js ---- */
+/* ============================================================
+   documento-nuevo-aviso.js — fila 1004 (docs/1004-CAMBIO-DE-DOCUMENTO.md): el aviso de Inicio «Ha cambiado el
+   documento de …», la ventana «¿Es la misma persona?» y el botón «Es la misma persona que…» de la ficha del
+   personal y de los tutores legales. La unión la hace `DocumentoNuevo.unir` (js/documento-nuevo.js).
+   Las pendientes viven en `_GESTOR/cambios-de-datos.json` (tipo 'documento'): el aviso sale en todos los
+   ordenadores y, mientras uno aplica, el otro lo ve («Lo está aplicando …»). Nada se une sin pulsar.
+   ============================================================ */
+var DocumentoNuevoAviso = (function () {
+  var CADUCA_MS = 15 * 60 * 1000;
+  var CADA_MS = 20 * 1000;
+  var puestos = [];
+  var ultima = 0;
+
+  function usuario() { return (window.Gestor && Gestor.usuario && Gestor.usuario()) || (window.App && App.E && App.E.usuario) || ''; }
+  function esc(t) { return U.escapar(String(t)); }
+  function sinPermiso() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function ocupadaPor(p) { return p.aplicando && Date.now() - Number(p.aplicando.desde || 0) < CADUCA_MS ? p.aplicando.quien || 'otro ordenador' : ''; }
+  function etiqueta(doc) {
+    var t = String(doc || '').replace(/[\s.\-]/g, '').toUpperCase();
+    return /^[XYZ]\d{7}[A-Z]$/.test(t) ? 'NIE' : (/^\d{8}[A-Z]$/.test(t) ? 'DNI' : 'Documento');
+  }
+
+  function textoAviso(p) {
+    return 'Ha cambiado el documento de ' + p.nombre + (p.faltan ? '. Faltan ' + p.faltan + (p.faltan === 1 ? ' carpeta' : ' carpetas') + '.' : '');
+  }
+
+  async function recalcular(forzar) {
+    if (!window.AvisosLinea || !window.App || !App.E || !App.E.gestor) return;
+    if (!forzar && Date.now() - ultima < CADA_MS) return;
+    ultima = Date.now();
+    var d = await CambiosDeDatos.leer();
+    var ahora = {};
+    d.pendientes.filter(function (p) { return p.tipo === 'documento'; }).forEach(function (p) {
+      ahora['cambio-datos-documento-' + p.id] = { texto: textoAviso(p), abrir: function () { return abrir(p.id); } };
+    });
+    puestos.forEach(function (id) { if (!ahora[id]) AvisosLinea.registrar(id, ''); });
+    puestos = Object.keys(ahora);
+    puestos.forEach(function (id) { AvisosLinea.registrar(id, ahora[id].texto, false, ahora[id].abrir); });
+  }
+
+  /* ---------- la ventana ---------- */
+
+  function cuerpoDe(p, plan, ocupada, aMano, sinBotones) {
+    var carpetas = plan.afectados.map(function (n) { return '<li>' + esc(n) + '</li>'; });
+    if (plan.archivo) carpetas.push('<li>ARCHIVO › ' + esc(p.categoria) + ' › ' + esc(plan.archivo.viejo) + '</li>');
+    return '<label class="etiqueta">Antes</label><p class="explica" style="margin:2px 0 8px">' + esc(p.nombreAntes) + ' · ' + etiqueta(p.documentoAntes) + ' ' + esc(p.documentoAntes) + '</p>' +
+      '<label class="etiqueta">Ahora</label><p class="explica" style="margin:2px 0 8px">' + esc(p.nombre) + ' · ' + etiqueta(p.documentoDespues) + ' ' + esc(p.documentoDespues) + '</p>' +
+      '<label class="etiqueta">Carpetas que toman el número nuevo</label>' +
+      (carpetas.length ? '<ul class="lista-carpetas" style="margin:4px 0 10px;padding-left:20px">' + carpetas.join('') + '</ul>' : '<p class="explica">No tiene carpetas que cambien.</p>') +
+      (ocupada ? '<p class="explica"><b>Lo está aplicando ' + esc(ocupada) + '.</b></p>' : '') +
+      (!aMano && !ocupada && !sinBotones ? '<button type="button" class="boton" id="dn-distintas">Son personas distintas</button>' : '');
+  }
+
+  /* Pregunta si es la misma persona. Devuelve 'si', 'distintas' o 'no' (ahora no / cancelar). */
+  async function preguntar(p, plan, ocupada, aMano) {
+    var sinBotones = sinPermiso() || !!ocupada, eligio = '';
+    var promesa = U.preguntar('¿Es la misma persona?', cuerpoDe(p, plan, ocupada, aMano, sinBotones),
+      sinBotones ? 'Cerrar' : 'Es la misma persona', sinBotones, aMano ? 'Cancelar' : 'Ahora no');
+    var d = document.getElementById('dn-distintas');
+    if (d) d.onclick = function () { eligio = 'distintas'; document.getElementById('cuadro-cancelar').click(); };
+    var ok = await promesa;
+    if (eligio) return eligio;
+    return ok && !sinBotones ? 'si' : 'no';
+  }
+
+  /* Une y deja la pendiente como corresponda (quitada, o con las carpetas que faltan). */
+  async function aplicar(p, plan, origen) {
+    if (p.id) await CambiosDeDatos.cambiar(async function (d) { var x = d.pendientes.filter(function (q) { return q.id === p.id; })[0]; if (x) x.aplicando = { quien: usuario(), desde: Date.now() }; });
+    var res = await DocumentoNuevo.unir(p, origen, plan);
+    var faltan = res.saltados.length + res.fallos.length;
+    if (p.id) {
+      await CambiosDeDatos.cambiar(async function (d) {
+        var x = d.pendientes.filter(function (q) { return q.id === p.id; })[0];
+        if (!x) return;
+        if (faltan) { x.aplicando = null; x.faltan = faltan; } else d.pendientes = d.pendientes.filter(function (q) { return q.id !== p.id; });
+      });
+    }
+    try { Datos.olvidar(); if (App.verAbiertos) await App.verAbiertos(); } catch (e) { /* se pondrá al día al recargar */ }
+    await recalcular(true);
+    if (!faltan) U.aviso('Documento cambiado. ' + res.renombrados + ' carpeta' + (res.renombrados === 1 ? '' : 's') + ' con el número nuevo.', 'bueno');
+    return res;
+  }
+
+  async function abrir(id) {
+    var d = await CambiosDeDatos.leer();
+    var p = d.pendientes.filter(function (q) { return q.id === id && q.tipo === 'documento'; })[0];
+    if (!p) { await recalcular(true); return; }
+    var plan = await DocumentoNuevo.planDe(p), otro = ocupadaPor(p);
+    var r = await preguntar(p, plan, otro, false);
+    try {
+      if (r === 'si') await aplicar(p, plan, 'seneca');
+      else if (r === 'distintas') { await DocumentoNuevo.marcarDistintas(p); await recalcular(true); }
+    } catch (e) { U.fallo('No he podido cambiar las carpetas', e); }
+  }
+
+  /* ---------- a mano: «Es la misma persona que…» ---------- */
+
+  async function elegir(persona) {
+    var lista = ((await Datos.cargar(App.E.datos, persona.categoria)).lista || []).filter(function (q) { return q !== persona && q.documento && q.documento !== persona.documento; });
+    var promesa = U.preguntar('¿Es la misma persona que…?',
+      '<p class="explica">Escribe el nombre de la persona que tenía el documento de antes.</p>' +
+      '<input type="text" class="campo" id="dn-buscar" autocomplete="off" placeholder="Escribe para buscar"><ul id="dn-resultados" style="margin:8px 0;padding-left:0;list-style:none;max-height:16em;overflow-y:auto"></ul>',
+      'Cancelar', true);
+    var elegida = null, caja = document.getElementById('dn-resultados'), campo = document.getElementById('dn-buscar');
+    function pintar() {
+      var q = U.normalizar(campo.value).trim(), palabras = q.split(/\s+/).filter(Boolean);
+      caja.innerHTML = '';
+      if (q.length < 2) return;
+      lista.filter(function (x) { var n = U.normalizar(x.nombre + ' ' + x.documento); return palabras.every(function (w) { return n.indexOf(w) !== -1; }); }).slice(0, 30).forEach(function (x) {
+        var li = document.createElement('li'), b = document.createElement('button');
+        b.type = 'button'; b.className = 'enlace'; b.textContent = x.nombre + ' · ' + etiqueta(x.documento) + ' ' + x.documento;
+        b.onclick = function () { elegida = x; document.getElementById('cuadro-aceptar').click(); };
+        li.appendChild(b); caja.appendChild(li);
+      });
+    }
+    campo.oninput = pintar;
+    campo.focus();
+    await promesa;
+    return elegida;
+  }
+
+  async function aMano(persona) {
+    var otra = await elegir(persona);
+    if (!otra) return;
+    var p = DocumentoNuevo.pareja(persona.categoria, otra.nombre, otra.documento, persona.nombre, persona.documento);
+    var plan = await DocumentoNuevo.planDe(p);
+    if (await preguntar(p, plan, '', true) !== 'si') return;
+    try { await aplicar(p, plan, 'a-mano'); }
+    catch (e) { U.fallo('No he podido unir a las dos personas', e); }
+    if (window.App && App.verFicha) { try { var l = (await Datos.cargar(App.E.datos, persona.categoria)).lista.filter(function (x) { return x.documento === persona.documento; })[0]; if (l) App.verFicha(l); } catch (e2) { /* la ficha se repinta al volver */ } }
+  }
+
+  function botonDeFicha(p) {
+    if ((p.categoria !== 'PERSONAL' && p.categoria !== 'TUTORES LEGALES') || sinPermiso() || !p.documento) return;
+    var acciones = document.getElementById('ficha-persona-acciones');
+    if (!acciones || acciones.querySelector('#es-la-misma-persona')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'es-la-misma-persona'; b.className = 'boton'; b.style.marginLeft = '8px';
+    b.textContent = 'Es la misma persona que…';
+    b.onclick = function () { aMano(p).catch(function (e) { U.fallo('No he podido mirar a las personas', e); }); };
+    acciones.appendChild(b);
+  }
+
+  if (window.App && App.trasPintarFicha) App.trasPintarFicha.push(function (p) { try { botonDeFicha(p); } catch (e) { /* sin botón, la ficha sigue */ } });
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(function () { recalcular(false).catch(function () { /* un aviso roto no tumba la pantalla */ }); });
+
+  return { recalcular: recalcular, abrir: abrir, aMano: aMano, aplicar: aplicar, textoAviso: textoAviso };
+})();
+window.DocumentoNuevoAviso = DocumentoNuevoAviso;
 
 ;
 /* ---- js/cambios-documento.js ---- */
