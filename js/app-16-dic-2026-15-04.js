@@ -20644,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 13:45';
+App.VERSION = '16-dic-2026 · 15:04';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20797,6 +20797,7 @@ App.VERSION = '16-dic-2026 · 13:45';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '995', fecha: '2026-12-16', texto: 'En «Plaza para el curso» los botones dicen solo el año académico («este curso», «curso siguiente»), sin el procedimiento de admisión.' },
   { id: '994', fecha: '2026-12-16', texto: 'Al dar de alta un solicitante ya se puede elegir una plaza de un curso anterior («Un curso anterior»), para registrar solicitudes de años pasados.' },
   { id: '992', fecha: '2026-12-16', texto: 'Etiquetas: el buscador encuentra ya a todo el alumnado (matriculado, solicitante de plaza y antiguo) sin marcar nada, y dice en gris la situación de cada uno. Nuevo criterio «Solicitantes de plaza para el curso» en el filtro, para imprimir de una vez las etiquetas de quienes no llegaron a matricularse y archivar su solicitud.' },
   { id: '991', fecha: '2026-12-16', texto: 'Inicio: nuevo botón del bocadillo, junto al teléfono, para apuntar una petición de palabra aunque no haya asunto; espera en «Por clasificar» (aparece en «Ha llegado») y después se lleva a su asunto o se deja suelta.' },
@@ -27984,7 +27985,7 @@ window.AltaSolicitante = (function () {
   }
   function textoDeCurso(c) { var a = anoDeCurso(c); return a ? a + '-' + (a + 1) : String(c || ''); }
 
-  /* Las dos plazas posibles: el curso de hoy (extraordinario) y el siguiente (ordinario); y `anteriores`, los diez cursos anteriores (fila 994).
+  /* Las dos plazas posibles: el curso de hoy y el siguiente (el texto dice solo el año académico, nunca el procedimiento de admisión, fila 995); y `anteriores`, los diez cursos anteriores (fila 994).
      `marcada`: de septiembre a febrero el de hoy; de marzo a agosto, ninguna. */
   function plazas(hoyIso) {
     var iso = hoyIso || U.hoyIso();
@@ -27994,8 +27995,8 @@ window.AltaSolicitante = (function () {
     for (var k = 1; k <= 10; k++) { var cv = cursoDeAno(anoDeCurso(actual) - k); anteriores.push({ valor: cv, texto: textoDeCurso(cv) }); }
     return {
       anteriores: anteriores,
-      opciones: [{ valor: actual, texto: textoDeCurso(actual) + ' (extraordinario)' },
-                 { valor: siguiente, texto: textoDeCurso(siguiente) + ' (ordinario)' }],
+      opciones: [{ valor: actual, texto: textoDeCurso(actual) + ' (este curso)' },
+                 { valor: siguiente, texto: textoDeCurso(siguiente) + ' (curso siguiente)' }],
       marcada: (mes >= 9 || mes <= 2) ? actual : ''
     };
   }
