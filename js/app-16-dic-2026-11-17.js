@@ -20644,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '15-dic-2026 · 18:50';
+App.VERSION = '16-dic-2026 · 11:17';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20797,6 +20797,7 @@ App.VERSION = '15-dic-2026 · 18:50';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '990', fecha: '2026-12-16', texto: 'Cabecera del asunto: nuevo botón del bocadillo, a la derecha del teléfono, para apuntar una petición de palabra de cualquier asunto: quién vino, cuándo y qué pidió, con la tarea si es de una; queda en el Registro.' },
   { id: '988', fecha: '2026-12-15', texto: 'Guía del asunto: nueva acción «Recibir una petición de palabra» para apuntar quién vino, cuándo y qué pidió en persona; la tarea queda hecha y la petición se ve en su línea verde y en el Registro.' },
   { id: '986', fecha: '2026-12-15', texto: 'Asuntos de grupo: un PDF que vuelve de Séneca firmado y sellado se coloca solo en su persona, aunque no esté marcada «Estos documentos se registran en Séneca»; sube «llegados N de M» y no sale el aviso ámbar.' },
   { id: '985', fecha: '2026-12-15', texto: 'Guía del asunto: «+ Acción» abre y cierra la lista de acciones, «Cerrar» está arriba, y una acción elegida se cambia con «Cambiar de acción».' },
@@ -50280,6 +50281,7 @@ window.RepartirFicheros = RepartirFicheros;
     if (window.GenerarEnviarCabecera) GenerarEnviarCabecera.pintar($('ficha-generar-enviar'), a);   /* fila 695: sin tarea, siempre a la vista */
     var sitioLlamada = $('ficha-llamada');
     if (sitioLlamada && window.Llamadas && Llamadas.botonCabecera) sitioLlamada.appendChild(Llamadas.botonCabecera());   /* fila 639: «Apuntar llamada», antes de «Ruta» */
+    if (sitioLlamada && window.PeticionCabecera) sitioLlamada.appendChild(PeticionCabecera.boton());   /* fila 990: «Apuntar petición de palabra», a la derecha del teléfono */
     var sitioRuta = $('ficha-ruta');
     if (sitioRuta && window.RutaCarpetas) sitioRuta.appendChild(RutaCarpetas.boton(a, N.modoActual));   /* fila 637: a la vista, junto a «Archivar» */
     if (sitioRuta && window.RutaChromebook && RutaChromebook.activo()) sitioRuta.appendChild(RutaChromebook.botonDrive(a));   /* fila 770 */
@@ -144823,6 +144825,11 @@ window.AccionesSinDocumento = AccionesSinDocumento;
    - «Día y hora»: el momento actual; se puede cambiar. «Qué pidió»: texto de varias líneas.
    Ningún dato es obligatorio. Devuelve una promesa de { fecha, hora, aQuien (el texto de quien vino), nota } o null si se cancela.
    Lo guarda y lo deja en el Registro js/tarea-hecha.js (aplicar), como las demás acciones sin documento.
+
+   Fila 990 (docs/990-PETICION-DESDE-LA-CABECERA.md): `abrir(a, h, g, o)` con `o.cabecera` es la ventana del botón de la cabecera del asunto:
+   título «Petición de palabra», arriba «¿Es de una tarea?» (js/peticion-tarea.js, solo si el asunto tiene tareas) y el botón «Apuntar».
+   Devuelve además `tarea` ({ h, g } o null). Con `o.guardar(r)` (función que escribe), la ventana lo espera: si el asunto se ha cerrado
+   (AsuntoCerrado) sale el aviso rojo y la ventana sigue abierta con lo escrito. Sin `o`, idéntica a la de la fila 988.
    ============================================================ */
 var PeticionVentana = (function () {
 
@@ -144873,24 +144880,28 @@ var PeticionVentana = (function () {
     return lista;
   }
 
-  async function abrir(a, h, g) {
-    var personas = await personasDe(a);
+  async function abrir(a, h, g, o) {
+    o = o || {};
+    var personas = o.personas || await personasDe(a);
+    var grupos = o.cabecera && window.PeticionTarea ? await PeticionTarea.gruposDe(a) : [];
     return new Promise(function (resolver) {
       var previo = document.activeElement;
       var capa = document.createElement('div');
       capa.className = 'capa th-capa';
       capa.innerHTML = '<div class="cuadro th-cuadro" role="dialog" aria-modal="true" aria-labelledby="th-titulo">' +
-        '<h3 id="th-titulo">' + esc('Petición de palabra · ' + g.texto) + '</h3><div class="th-cuerpo">' +
+        '<h3 id="th-titulo">' + esc(o.cabecera ? 'Petición de palabra' : 'Petición de palabra · ' + g.texto) + '</h3><div class="th-cuerpo">' +
+        (o.cabecera ? '<div id="th-tarea"' + (grupos.length ? '' : ' hidden') + '></div>' : '') +
         '<label class="th-rotulo" for="th-persona">Quién vino</label><select class="campo" id="th-persona"><option value="">Sin decir</option>' +
         personas.map(function (t, i) { return '<option value="' + i + '">' + esc(t) + '</option>'; }).join('') + '<option value="otra">Otra persona</option></select>' +
         '<input type="text" class="campo oculto" id="th-otra" placeholder="Nombre de la persona" autocomplete="off" aria-label="Nombre de la otra persona">' +
         '<label class="th-rotulo" for="th-fecha">Día y hora</label><input type="datetime-local" class="campo" id="th-fecha">' +
         '<label class="th-rotulo" for="th-nota">Qué pidió</label><textarea class="campo" id="th-nota" rows="4" placeholder="Opcional"></textarea>' +
-        '</div><div class="cuadro-botones"><button type="button" class="boton" id="th-no">Cancelar</button>' +
-        '<button type="button" class="boton boton-principal" id="th-ok">Guardar y marcar hecha</button></div></div>';
+        '<p class="ll-falta" id="th-falta" role="alert" hidden></p></div><div class="cuadro-botones"><button type="button" class="boton" id="th-no">Cancelar</button>' +
+        '<button type="button" class="boton boton-principal" id="th-ok">' + (o.cabecera ? 'Apuntar' : 'Guardar y marcar hecha') + '</button></div></div>';
       document.body.appendChild(capa);
       function $(id) { return capa.querySelector('#' + id); }
       $('th-fecha').value = ahoraLocal();
+      var tarea = o.cabecera && window.PeticionTarea ? PeticionTarea.montar($('th-tarea'), grupos) : null;
       $('th-persona').onchange = function () {
         var otra = this.value === 'otra';
         $('th-otra').classList.toggle('oculto', !otra);
@@ -144911,10 +144922,20 @@ var PeticionVentana = (function () {
         cerrar(null);
       }
       document.addEventListener('keydown', alTeclear, true);
-      function aceptar() {
+      var guardando = false;
+      async function aceptar() {
+        if (guardando) return;
         var v = $('th-persona').value, quien = v === 'otra' ? $('th-otra').value.trim() : (v !== '' ? personas[+v] : '');
         var momento = $('th-fecha').value || '';
-        cerrar({ fecha: momento.slice(0, 10), hora: momento.slice(11, 16), aQuien: quien, nota: $('th-nota').value.trim() });
+        var r = { fecha: momento.slice(0, 10), hora: momento.slice(11, 16), aQuien: quien, nota: $('th-nota').value.trim() };
+        if (tarea) r.tarea = tarea.elegida();
+        if (!o.guardar) { cerrar(r); return; }
+        guardando = true; $('th-ok').disabled = true; $('th-falta').hidden = true;
+        try { await o.guardar(r); cerrar(r); }
+        catch (e) {
+          if (e && e.name === 'AsuntoCerrado') U.aviso('Este asunto ya está cerrado. No he apuntado la petición.', 'malo');
+          else U.fallo('No he podido apuntar la petición de palabra', e);
+        } finally { guardando = false; if (!cerrado) $('th-ok').disabled = false; }
       }
       capa.addEventListener('click', function (ev) {
         var b = ev.target.closest('button');
@@ -144929,6 +144950,188 @@ var PeticionVentana = (function () {
   return { abrir: abrir, personasDe: personasDe };
 })();
 window.PeticionVentana = PeticionVentana;
+
+;
+/* ---- js/peticion-tarea.js ---- */
+/* ============================================================
+   peticion-tarea.js — «¿Es de una tarea?» de la ventana «Petición de palabra» (fila 990, docs/990-PETICION-DESDE-LA-CABECERA.md; tema 989).
+
+   Un botón que despliega la lista: «Ninguna» y los hitos del asunto en negrita sin sus tareas; al pulsar un hito salen sus tareas
+   (como en la ventana de la llamada desde la cabecera, js/llamadas-ventana.js). En un asunto de lista de tareas (hito oculto) salen
+   las tareas directamente. Vale cualquier tarea, hecha o no. Usa las clases `ll-*` de css/llamadas.css.
+
+   `PeticionTarea.gruposDe(a)` → Promise de [{ h, actual, tareas }] (vacío si el asunto no tiene tareas; nunca falla).
+   `PeticionTarea.montar(caja, grupos)` → { poner(grupos), elegida() → { h, g, delActual } | null }.
+   ============================================================ */
+var PeticionTarea = (function () {
+
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+
+  /* Los hitos con tareas, el actual el primero. Sin tareas en ninguno, la pregunta no sale. */
+  async function gruposDe(a) {
+    try { return window.Llamadas && Llamadas.hitosParaElegir && a ? await Llamadas.hitosParaElegir(a) : []; }
+    catch (e) { return []; }
+  }
+
+  function montar(caja, grupos0) {
+    var grupos = [], S = { abierta: false, hAb: '', sel: '' };
+
+    function esLista() { return grupos.length === 1 && !!grupos[0].h.listaDeTareas; }   /* asunto de lista de tareas: sin nivel de hitos */
+    function buscar(sel) {
+      var v = String(sel || '').split('|'), x = grupos.filter(function (k) { return k.h.id === v[0]; })[0];
+      var g = x && x.tareas.filter(function (t) { return t.id === v[1]; })[0];
+      return g ? { h: x.h, g: g, delActual: x.actual } : null;
+    }
+    function textoBoton() {
+      var e = buscar(S.sel);
+      if (!e) return 'Ninguna';
+      return esLista() ? e.g.texto : (e.h.titulo || 'Hito') + ' › ' + e.g.texto;
+    }
+    function tareaHTML(x, g) {
+      var sel = x.h.id + '|' + g.id;
+      return '<button type="button" class="ll-ta' + (S.sel === sel ? ' el' : '') + '" data-sel="' + esc(sel) + '"' + (esLista() ? ' style="padding-left:10px"' : '') + '>' +
+        esc(g.texto) + (g.hecho ? ' (hecha)' : '') + '</button>';
+    }
+    function pintar() {
+      caja.hidden = !grupos.length;
+      if (!grupos.length) return;
+      var op = '<button type="button" data-sel=""' + (S.sel === '' ? ' class="el"' : '') + '>Ninguna</button>';
+      grupos.forEach(function (x) {
+        if (esLista()) { op += x.tareas.map(function (g) { return tareaHTML(x, g); }).join(''); return; }
+        op += '<button type="button" class="ll-hito" data-hab="' + esc(x.h.id) + '">' + (S.hAb === x.h.id ? '▾ ' : '▸ ') + esc(x.h.titulo || 'Hito') + (x.actual ? ' (el actual)' : '') + '</button>';
+        if (S.hAb === x.h.id && !x.tareas.length) op += '<span class="ll-sin-tareas">Este hito no tiene tareas.</span>';
+        if (S.hAb === x.h.id) op += x.tareas.map(function (g) { return tareaHTML(x, g); }).join('');
+      });
+      caja.innerHTML = '<div class="ll-rotulo">¿Es de una tarea?</div>' +
+        '<button type="button" class="boton ll-tarea" id="pt-tarea" aria-label="¿Es de una tarea?" aria-expanded="' + (S.abierta ? 'true' : 'false') + '">' +
+        '<span>' + esc(textoBoton()) + '</span><span>' + (S.abierta ? '▴' : '▾') + '</span></button>' +
+        '<div class="ll-tarea-lista" id="pt-lista"' + (S.abierta ? '' : ' hidden') + '>' + op + '</div>';
+    }
+    caja.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button');
+      if (!b || !caja.contains(b)) return;
+      ev.stopPropagation();
+      if (b.id === 'pt-tarea') { S.abierta = !S.abierta; pintar(); return; }
+      if (b.dataset.hab !== undefined) { S.hAb = S.hAb === b.dataset.hab ? '' : b.dataset.hab; pintar(); return; }
+      if (b.dataset.sel !== undefined) {
+        S.sel = b.dataset.sel; S.abierta = false; pintar();
+        var t = caja.querySelector('#pt-tarea'); if (t) t.focus();
+      }
+    });
+
+    function poner(g) {
+      grupos = g || [];
+      if (S.sel && !buscar(S.sel)) S.sel = '';
+      if (esLista()) S.hAb = grupos[0].h.id;
+      pintar();
+    }
+    poner(grupos0);
+    return { poner: poner, elegida: function () { return buscar(S.sel); } };
+  }
+
+  return { gruposDe: gruposDe, montar: montar };
+})();
+window.PeticionTarea = PeticionTarea;
+
+;
+/* ---- js/peticion-cabecera.js ---- */
+/* ============================================================
+   peticion-cabecera.js — «Apuntar petición de palabra» desde la cabecera del asunto (fila 990, docs/990-PETICION-DESDE-LA-CABECERA.md;
+   tema 989; ventana de la fila 988 en js/peticion-ventana.js, «¿Es de una tarea?» en js/peticion-tarea.js).
+
+   - El botón: un bocadillo 💬 de un solo color, sin texto («Apuntar petición de palabra» al pasar el ratón), a la derecha del teléfono
+     y antes de «Ruta», en los dos moldes de asunto. En «solo consulta» se ve y no apunta nada. Un solo oyente en el documento.
+   - `PeticionCabecera.apuntar(a, r, o)`: lo que se hace al pulsar «Apuntar». `r`: { fecha, hora, aQuien, nota, tarea: { h, g } | null }.
+     · Con una tarea de la acción «Recibir una petición de palabra» sin hacer: la tarea queda hecha con su línea verde y su línea en el
+       Registro, exactamente como desde su botón «Apuntar la petición» (js/acciones-sin-documento.js › TareaHecha.aplicar).
+     · En cualquier otro caso (sin tarea, otra tarea, o esa misma ya hecha): una sola línea en el Registro del asunto,
+       «Petición de <persona> · <día hora> · <quién la apunta> · <lo que pidió> [· tarea: <frase>]», con el día y la hora escritos en la
+       ventana (`cuando` de la nota), sin marcar nada.
+     `o` ({ cuando (ISO), quien }) pone el momento y la persona que la apuntó cuando se lleva a un asunto una petición de Inicio (fila 991).
+     Si el asunto se ha cerrado, lanza AsuntoCerrado antes de escribir nada.
+   Una petición apuntada no se corrige ni se borra desde aquí.
+   ============================================================ */
+var PeticionCabecera = (function () {
+
+  var ICONO = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:block">' +
+    '<path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-4.3 3.6A.8.8 0 0 1 3.4 21V18H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg>';
+  var TEXTO = 'Apuntar petición de palabra';
+
+  function consulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+
+  /* El botón de la cabecera del asunto (se ve siempre). */
+  function boton() {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'boton ll-boton pc-boton-cabecera';   /* sin «ll-boton-cabecera»: ese lo atiende el oyente de las llamadas */
+    b.title = TEXTO;
+    b.setAttribute('aria-label', TEXTO);
+    b.innerHTML = ICONO;
+    if (consulta()) { b.disabled = true; b.setAttribute('data-motivo-clave', 'consulta'); }
+    return b;
+  }
+
+  function momento(r) { return window.TareaHecha ? TareaHecha.fechaLarga(r.fecha) + (r.hora ? ' ' + r.hora : '') : ''; }
+
+  /* La línea del Registro: «Petición de María López (madre) · 15-dic-2026 10:40 · Francisco · cambiar el teléfono · tarea: Recibir la petición». */
+  function textoDe(r, quien, tareaTexto) {
+    var cuando = r.fecha ? momento(r) : '';
+    return [r.aQuien ? 'Petición de ' + r.aQuien : 'Petición de palabra', cuando, quien, r.nota, tareaTexto ? 'tarea: ' + tareaTexto : ''].filter(Boolean).join(' · ');
+  }
+
+  /* ¿La tarea es de la acción «Recibir una petición de palabra»? */
+  function esDePeticion(a, g) {
+    try { return !!(g && window.AccionesSinDocumento && AccionesSinDocumento.esDeVentana(g) && AccionesSinDocumento.comoTarea(a, g).accion === 'peticion'); }
+    catch (e) { return false; }
+  }
+
+  /* Escribe la petición. Devuelve { marcada: bool }. */
+  async function apuntar(a, r, o) {
+    o = o || {};
+    r = r || {};
+    await App.comprobarNoCerrado(a.nombre);   /* AsuntoCerrado: nada se escribe */
+    var tarea = r.tarea || null;
+    var quien = o.quien || (window.Llamadas ? Llamadas.quien() : '');
+    if (tarea && !tarea.g.hecho && esDePeticion(a, tarea.g)) {
+      var t = AccionesSinDocumento.comoTarea(a, tarea.g);
+      await TareaHecha.aplicar(a, tarea.h, t, 'peticion', { fecha: r.fecha, hora: r.hora, aQuien: r.aQuien, nota: r.nota }, { enLaLibreta: true, quien: o.quien });
+      if (window.PorLiquidar) await PorLiquidar.alMarcarTarea(a, tarea.h, tarea.g, true);   /* como el botón: la última tarea pasa el asunto a Por liquidar */
+      return { marcada: true };
+    }
+    var cuando = o.cuando || (window.Llamadas && Llamadas.isoDe(r.fecha, r.hora)) || new Date().toISOString();
+    var nota = { texto: textoDe(r, quien, tarea ? tarea.g.texto : ''), quien: quien, cuando: cuando, auto: true,
+      peticion: { persona: r.aQuien || '', nota: r.nota || '', tarea: tarea ? tarea.g.id : '' } };
+    await window.Gestor.anotarLista(a.nombre, 'notas', { anadir: [nota], extra: { notaEl: U.ahora(), notaPor: quien } });
+    return { marcada: false };
+  }
+
+  function repintar(a) {
+    if (window.Llamadas && Llamadas.repintar) Llamadas.repintar(a);
+    if (window.AsuntoSinHitos && AsuntoSinHitos.repintar) { try { AsuntoSinHitos.repintar(); } catch (e) { /* solo pintar */ } }
+  }
+
+  /* El aviso verde de después de apuntar. */
+  function avisoDe(marcada) { return marcada ? 'Petición de palabra apuntada y tarea marcada.' : 'Petición de palabra apuntada.'; }
+
+  /* Pulsar el botón: la ventana, y al «Apuntar» la escritura. El aviso verde y el repintado, cuando se cierra. */
+  async function abrirDeCabecera(a) {
+    if (consulta() || !window.PeticionVentana) return;
+    var res = { marcada: false };
+    var r = await PeticionVentana.abrir(a, null, null, { cabecera: true, guardar: async function (x) { res = await apuntar(a, x); } });
+    if (!r) return;
+    U.aviso(avisoDe(res.marcada), 'bueno');
+    repintar(a);
+  }
+
+  document.addEventListener('click', function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest('.pc-boton-cabecera:not([disabled])') : null;
+    var a = window.FichaNucleo && FichaNucleo.actual;
+    if (b && a) { ev.preventDefault(); abrirDeCabecera(a); }
+  });
+
+  return { ICONO: ICONO, TEXTO: TEXTO, boton: boton, apuntar: apuntar, textoDe: textoDe, esDePeticion: esDePeticion, avisoDe: avisoDe, repintar: repintar, abrirDeCabecera: abrirDeCabecera };
+})();
+window.PeticionCabecera = PeticionCabecera;
 
 ;
 /* ---- js/avisar-por-correo.js ---- */
@@ -148640,7 +148843,7 @@ var TareaHecha = (function () {
       if (r.donde) d.donde = r.donde;
       if (r.detalle) d.detalle = String(r.detalle).trim();
     }
-    var hechoCon = Object.assign({}, d, { texto: textoDe(g.accion, d, quien()) });
+    var hechoCon = Object.assign({}, d, { texto: textoDe(g.accion, d, (opciones && opciones.quien) || quien()) });   /* fila 990: `opciones.quien`, quien la apuntó entonces (petición llevada desde Inicio) */
     var h2 = await Hitos.marcarConDatos(a.nombre, h.id, g.id, hechoCon);
     await apuntarRegistro(a, hReg, registroDe(g, d));
     if (window.AvisosExposicion) AvisosExposicion.pintar();   /* fila 672: el aviso de «Expuesto hasta» se pone al día */
