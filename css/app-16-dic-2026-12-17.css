@@ -606,7 +606,7 @@ body.solo-consulta.demo-activo { padding-top: calc(var(--franja-demo-alto, 0px) 
 #franja-perfil { background: #e8eef5; border-bottom-color: #9db3cc; }
 body.perfil-directivo .pestana[data-pantalla="nuevo"], body.perfil-directivo .pestana[data-pantalla="personas"], body.perfil-directivo .pestana[data-pantalla="formularios"],
 body.perfil-directivo .pestana[data-pantalla="cuentas"], body.perfil-directivo .pestana[data-pantalla="material"], body.perfil-directivo .pestana[data-pantalla="herramientas"], body.perfil-directivo .pestana[data-pantalla="ajustes"],
-body.perfil-directivo #btn-nuevo-asunto, body.perfil-directivo #inicio-llamada-hueco, body.perfil-directivo #zona-llamadas, body.perfil-directivo #inicio-tablon-hueco, body.perfil-directivo #tablon, body.perfil-directivo #inicio-fila-superior,
+body.perfil-directivo #btn-nuevo-asunto, body.perfil-directivo #inicio-llamada-hueco, body.perfil-directivo #zona-llamadas, body.perfil-directivo #zona-peticiones, body.perfil-directivo #inicio-tablon-hueco, body.perfil-directivo #tablon, body.perfil-directivo #inicio-fila-superior,
 body.perfil-directivo .accion-de-administracion, body.perfil-directivo .guion-soltar, body.perfil-directivo .guion-coger, body.perfil-directivo #comprobacion-marca, body.perfil-directivo .inicio-pestana:not([data-pestana="todos"]), body.perfil-directivo label.filtro:has(#filtro-organo) { display: none !important; }
 body.solo-consulta .lateral { top: var(--franja-consulta-alto); height: calc(100vh - var(--franja-consulta-alto)); }
 body.solo-consulta.demo-activo .lateral {
@@ -5476,8 +5476,12 @@ summary.ll-cuenta { cursor: pointer; }
 .ll-asunto-caja { display: flex; gap: 6px; align-items: center; }
 .ll-asunto-caja .campo { flex: 1 1 auto; }
 .ll-asunto-op { display: block; width: 100%; text-align: left; padding: 6px 8px; }
-#zona-llamadas { margin: 0 0 14px; }
+#zona-llamadas, #zona-peticiones { margin: 0 0 14px; }   /* fila 991: #zona-peticiones */
 .ll-pc-titulo { margin: 0 0 8px; font-size: 1em; }
+.pc-titulo { margin: 0 0 8px; font-size: 1em; }   /* fila 991: las peticiones de palabra, con sus propias clases */
+.pc-linea { border: 1px solid var(--linea); border-radius: 6px; padding: 8px 10px; margin: 0 0 6px; background: var(--fondo-tarjeta, #fff); }
+.pc-acciones { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pc-acciones .registro-menu { margin-left: auto; position: relative; }
 .ll-pc-linea { border: 1px solid var(--linea); border-radius: 6px; padding: 8px 10px; margin: 0 0 6px; background: var(--fondo-tarjeta, #fff); }
 .ll-pc-acciones { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ll-pc-acciones .registro-menu { margin-left: auto; position: relative; }
@@ -6324,7 +6328,7 @@ a.formularios-chip:hover { text-decoration: underline; }
 }
 
 .inicio-ha-llegado-linea {
-  flex: 1 1 auto;
+  flex: 1 1 22em;   /* fila 991: con cuatro clases de cosas por clasificar el texto no cabe en una línea: se parte dentro de su caja y «N avisos» no baja de renglón */
   min-width: 0;
   font-size: 13.5px;
 }
@@ -6422,6 +6426,20 @@ a.formularios-chip:hover { text-decoration: underline; }
 #zona-clasificar.solo-correos #zona-llamadas,
 #zona-clasificar.solo-documentos #zona-llamadas,
 #zona-clasificar.solo-encargos #zona-llamadas {
+  display: none;
+}
+
+/* Fila 991: la quinta clase, las peticiones de palabra apuntadas sin asunto (js/peticiones-sin-asunto-pantalla.js). */
+#zona-clasificar.solo-peticiones #correos-sin-clasificar,
+#zona-clasificar.solo-peticiones #lista-sueltos,
+#zona-clasificar.solo-peticiones #nuevos-sueltos,
+#zona-clasificar.solo-peticiones #btn-sueltos-visto,
+#zona-clasificar.solo-peticiones #zona-encargos,
+#zona-clasificar.solo-peticiones #zona-llamadas,
+#zona-clasificar.solo-llamadas #zona-peticiones,
+#zona-clasificar.solo-correos #zona-peticiones,
+#zona-clasificar.solo-documentos #zona-peticiones,
+#zona-clasificar.solo-encargos #zona-peticiones {
   display: none;
 }
 

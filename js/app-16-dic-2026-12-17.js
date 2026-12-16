@@ -4247,7 +4247,7 @@ var Copias = (function () {
                    'tipos-documento.json', 'tablon.json', 'recurrentes.json', 'frescura.json',
                    'campos.json', 'papelera.json', 'no-duplicados.json', 'hitos.json', 'grupos.json',
                    'usuarios.json', 'borrados-listas.json', 'hitos-biblioteca.json', 'cargos.json',
-                   'formularios-campos.json', 'papelera-borrados.json', 'perfiles.json', 'encargos.json', 'correos-a-mano.json', 'actividades.json', 'centro-de-datos.json', 'datos-origen.json', 'tareas-comunes.json', 'hitos-comunes.json', 'sitios.json', 'datos-de-lista.json', 'material-catalogo.json', 'material-falta.json', 'material-precios.json', 'cambios-asuntos.json', 'llamadas.json'];   /* cambios-asuntos.json: fila 824 */   /* llamadas.json: fila 843 */   /* material-*.json: fila 750 */   /* datos-de-lista.json: fila 722 */   /* fila 531: las listas comunes de tareas y de hitos */   /* perfiles.json: fila 287; encargos.json: fila 289; correos-a-mano.json: fila 299; centro-de-datos.json: fila 312; actividades.json: fila 306 */
+                   'formularios-campos.json', 'papelera-borrados.json', 'perfiles.json', 'encargos.json', 'correos-a-mano.json', 'actividades.json', 'centro-de-datos.json', 'datos-origen.json', 'tareas-comunes.json', 'hitos-comunes.json', 'sitios.json', 'datos-de-lista.json', 'material-catalogo.json', 'material-falta.json', 'material-precios.json', 'cambios-asuntos.json', 'llamadas.json', 'peticiones.json'];   /* cambios-asuntos.json: fila 824 */   /* llamadas.json: fila 843 */   /* material-*.json: fila 750 */   /* datos-de-lista.json: fila 722 */   /* fila 531: las listas comunes de tareas y de hitos */   /* perfiles.json: fila 287; encargos.json: fila 289; correos-a-mano.json: fila 299; centro-de-datos.json: fila 312; actividades.json: fila 306 */
 
   /* Fila 178: el número de esquema de hoy. Cada migración futura que
      cambie el formato de alguno de estos ficheros lo sube. */
@@ -20644,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 11:23';
+App.VERSION = '16-dic-2026 · 12:17';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20797,6 +20797,7 @@ App.VERSION = '16-dic-2026 · 11:23';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '991', fecha: '2026-12-16', texto: 'Inicio: nuevo botón del bocadillo, junto al teléfono, para apuntar una petición de palabra aunque no haya asunto; espera en «Por clasificar» (aparece en «Ha llegado») y después se lleva a su asunto o se deja suelta.' },
   { id: '990', fecha: '2026-12-16', texto: 'Cabecera del asunto: nuevo botón del bocadillo, a la derecha del teléfono, para apuntar una petición de palabra de cualquier asunto: quién vino, cuándo y qué pidió, con la tarea si es de una; queda en el Registro.' },
   { id: '988', fecha: '2026-12-15', texto: 'Guía del asunto: nueva acción «Recibir una petición de palabra» para apuntar quién vino, cuándo y qué pidió en persona; la tarea queda hecha y la petición se ve en su línea verde y en el Registro.' },
   { id: '986', fecha: '2026-12-15', texto: 'Asuntos de grupo: un PDF que vuelve de Séneca firmado y sellado se coloca solo en su persona, aunque no esté marcada «Estos documentos se registran en Séneca»; sube «llegados N de M» y no sale el aviso ámbar.' },
@@ -21971,7 +21972,7 @@ App.irVista = function (cual, soloQue) {
   }
 
   if (esClasificar) {
-    App.E.soloQueClasificar = (soloQue === 'correos' || soloQue === 'documentos' || soloQue === 'encargos' || soloQue === 'llamadas') ? soloQue : '';
+    App.E.soloQueClasificar = (soloQue === 'correos' || soloQue === 'documentos' || soloQue === 'encargos' || soloQue === 'llamadas' || soloQue === 'peticiones') ? soloQue : '';
     App.pintarSoloQueClasificar();
     /* La bandeja de correos arranca siempre plegada al entrar aquí, se
        dejara como se dejara la última vez (fila 27, 17-sep-2026): sin
@@ -21997,13 +21998,15 @@ App.pintarSoloQueClasificar = function () {
   var cual = App.E.soloQueClasificar || '';
   if (window.EncargosLlegada) EncargosLlegada.pintar();   /* fila 289 */
   if (window.LlamadasSinAsuntoPantalla) LlamadasSinAsuntoPantalla.pintar();   /* fila 843 */
+  if (window.PeticionesSinAsuntoPantalla) PeticionesSinAsuntoPantalla.pintar();   /* fila 991 */
   zona.classList.toggle('solo-encargos', cual === 'encargos');
   zona.classList.toggle('solo-llamadas', cual === 'llamadas');
+  zona.classList.toggle('solo-peticiones', cual === 'peticiones');   /* fila 991 */
   zona.classList.toggle('solo-correos', cual === 'correos');
   zona.classList.toggle('solo-documentos', cual === 'documentos');
   enlace.classList.toggle('oculto', !cual);
   if (!cual) return;
-  enlace.textContent = cual === 'correos' ? 'Ver también los documentos' : (cual === 'encargos' || cual === 'llamadas' ? 'Ver también los correos y los documentos' : 'Ver también los correos');
+  enlace.textContent = cual === 'correos' ? 'Ver también los documentos' : (cual === 'encargos' || cual === 'llamadas' || cual === 'peticiones' ? 'Ver también los correos y los documentos' : 'Ver también los correos');
   enlace.onclick = function () { App.irVista('clasificar'); };
 };
 
@@ -34553,7 +34556,7 @@ window.AdministracionesFicha = AdministracionesFicha;
     'plantillas.json': 'las plantillas', 'rutas.json': 'las rutas de las carpetas', 'margenes-pdf.json': 'los márgenes de los PDF',
     'no-duplicados.json': 'los duplicados descartados', 'papelera.json': 'la papelera', 'envios.json': 'los envíos de correo',
     'asuntos.json': 'la lista de asuntos', 'tablon.json': 'el tablón', 'hitos.json': 'los hitos',
-    'perfiles.json': 'los perfiles', 'encargos.json': 'los encargos', 'llamadas.json': 'las llamadas por clasificar', 'correos-a-mano.json': 'los correos escritos a mano', 'actividades.json': 'las actividades extraescolares', 'datos-origen.json': 'de dónde llegó el alumnado y el personal'
+    'perfiles.json': 'los perfiles', 'encargos.json': 'los encargos', 'llamadas.json': 'las llamadas por clasificar', 'peticiones.json': 'las peticiones de palabra por clasificar', 'correos-a-mano.json': 'los correos escritos a mano', 'actividades.json': 'las actividades extraescolares', 'datos-origen.json': 'de dónde llegó el alumnado y el personal'
   };
 
   function comoSeLlama(real) { return COMO_SE_LLAMA[real] || 'una lista de la aplicación'; }
@@ -34637,6 +34640,10 @@ window.AdministracionesFicha = AdministracionesFicha;
       }
       if (real === 'llamadas.json' && window.LlamadasSinAsunto) {   /* fila 843: por id */
         if (await LlamadasSinAsunto.fusionarConflicto(g, nombre)) U.aviso('Se han unido los cambios de los dos ordenadores en ' + real + '.', '');
+        continue;
+      }
+      if (real === 'peticiones.json' && window.PeticionesSinAsunto) {   /* fila 991: por id */
+        if (await PeticionesSinAsunto.fusionarConflicto(g, nombre)) U.aviso('Se han unido los cambios de los dos ordenadores en ' + real + '.', '');
         continue;
       }
       if (real === 'correos-a-mano.json' && window.CorreosAMano) {   /* fila 299: por clave */
@@ -139362,7 +139369,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -139461,6 +139468,12 @@ window.PlantillaVaARevision = PlantillaVaARevision;
     return LlamadasSinAsunto.porClasificar().filter(function (l) { return coincideTexto(texto, [l.llamada.con, l.llamada.comentario]); }).length;
   }
 
+  /* Fila 991: las peticiones de palabra apuntadas desde Inicio que aún no están en ningún asunto. */
+  function contarPeticiones(texto) {
+    if (!window.PeticionesSinAsunto || PeticionesSinAsunto.directivo()) return 0;
+    return PeticionesSinAsunto.porClasificar().filter(function (p) { return coincideTexto(texto, [p.peticion.persona, p.peticion.nota]); }).length;
+  }
+
   function trozoHaLlegado(n, singular, plural, soloQue, resaltar) {
     if (!n) return null;
     var b = document.createElement('button');
@@ -139479,10 +139492,11 @@ window.PlantillaVaARevision = PlantillaVaARevision;
     var nSueltos = contarSueltos(texto);
     var nEncargos = contarEncargos(texto);
     var nLlamadas = contarLlamadas(texto);
+    var nPeticiones = contarPeticiones(texto);   /* fila 991 */
     var hayNuevos = Object.keys(App.E.reciales || {}).length > 0;
 
     caja.innerHTML = '';
-    if (!nCorreos && !nSueltos && !nEncargos && !nLlamadas) {
+    if (!nCorreos && !nSueltos && !nEncargos && !nLlamadas && !nPeticiones) {
       caja.innerHTML = '<span class="inicio-ha-llegado-vacio">No ha llegado nada.</span>';
       /* Si #zona-clasificar está a la vista con un filtro puesto (se ha
          llegado desde uno de los dos enlaces y, mientras tanto, ha
@@ -139500,7 +139514,8 @@ window.PlantillaVaARevision = PlantillaVaARevision;
       trozoHaLlegado(nCorreos, 'correo', 'correos', 'correos', false),
       trozoHaLlegado(nSueltos, 'documento por clasificar', 'documentos por clasificar', 'documentos', hayNuevos),
       trozoHaLlegado(nEncargos, 'encargo', 'encargos', 'encargos', true),   /* fila 289: resaltado, solo cuenta los sin atender */
-      trozoHaLlegado(nLlamadas, 'llamada por clasificar', 'llamadas por clasificar', 'llamadas', false)   /* fila 843 */
+      trozoHaLlegado(nLlamadas, 'llamada por clasificar', 'llamadas por clasificar', 'llamadas', false),   /* fila 843 */
+      trozoHaLlegado(nPeticiones, 'petición de palabra por clasificar', 'peticiones de palabra por clasificar', 'peticiones', false)   /* fila 991 */
     ].filter(Boolean);
 
     trozos.forEach(function (trozo, i) {
@@ -145034,6 +145049,490 @@ var PeticionTarea = (function () {
 window.PeticionTarea = PeticionTarea;
 
 ;
+/* ---- js/peticiones-sin-asunto.js ---- */
+/* ============================================================
+   peticiones-sin-asunto.js — las peticiones de palabra apuntadas desde Inicio, sin asunto (fila 991, docs/991-PETICION-SIN-ASUNTO.md;
+   tema 989). El dato y su guardado; la ventana, js/peticiones-sin-asunto-ventana.js; las personas, js/peticiones-sin-asunto-personas.js;
+   la lista de «Por clasificar», js/peticiones-sin-asunto-pantalla.js; el botón de Inicio, js/peticiones-inicio.js.
+
+   `_GESTOR/peticiones.json`: { peticiones: [ { id, estado: 'clasificar' | 'suelta', cuando (ISO del DÍA Y HORA escritos), quien (quien la
+   apuntó), peticion: { persona (texto: «Ruiz Pérez, Ana (madre de Gómez Ruiz, Lucía)»), categoria, lista (su nombre en la lista de la app),
+   fecha, hora, nota }, correcciones: [ { cuando, quien, antes } ] } ] }.
+   Una petición no se borra nunca: solo sale de aquí cuando se lleva a un asunto (y antes se ha escrito allí). Escrito siempre por
+   `ColaGuardado` (`App.enFila`), releyendo dentro de la cola, con copia del día; dos ordenadores se funden por `id`. Fichero propio: las
+   llamadas (`llamadas.json`) no se tocan.
+   ============================================================ */
+var PeticionesSinAsunto = (function () {
+
+  var FICHERO = 'peticiones.json';
+  var datos = { peticiones: [] };
+  var huella = '';
+  var alCambiar = [];
+  var ultimaLectura = 0;
+
+  function gestor() { return window.Gestor && Gestor.carpetaGestor(); }
+  function directivo() { return !!(window.Perfil && Perfil.esDirectivo()); }
+  function t(x) { return String(x == null ? '' : x); }
+
+  /* ---------- lo que hay en el fichero ---------- */
+
+  function limpiaPeticion(p) {
+    p = p || {};
+    return { persona: t(p.persona), categoria: t(p.categoria), lista: t(p.lista), fecha: t(p.fecha), hora: t(p.hora), nota: t(p.nota) };
+  }
+
+  function limpia(x) {
+    x = x || {};
+    return { id: t(x.id), estado: x.estado === 'suelta' ? 'suelta' : 'clasificar', cuando: t(x.cuando), quien: t(x.quien), peticion: limpiaPeticion(x.peticion),
+      correcciones: (Array.isArray(x.correcciones) ? x.correcciones : []).map(function (c) { return { cuando: t(c && c.cuando), quien: t(c && c.quien), antes: t(c && c.antes) }; }) };
+  }
+
+  /* PURA. */
+  function normalizar(leido) {
+    var salida = { peticiones: [] }, vistos = {};
+    ((leido && Array.isArray(leido.peticiones)) ? leido.peticiones : []).forEach(function (x) {
+      var p = limpia(x);
+      if (!p.id || vistos[p.id]) return;
+      vistos[p.id] = true;
+      salida.peticiones.push(p);
+    });
+    if (leido && Number(leido._esquema) > 0) salida._esquema = Number(leido._esquema);
+    return salida;
+  }
+
+  /* PURA: dos listas fundidas por `id`. Gana la que lleva más correcciones; a igualdad, la que está en un estado «suelta». Dos peticiones
+     apuntadas a la vez en dos ordenadores tienen `id` distinto: quedan las dos. */
+  function fundir(a, b) {
+    var porId = {}, orden = [];
+    (a.peticiones || []).concat(b.peticiones || []).forEach(function (p) {
+      var antes = porId[p.id];
+      if (!antes) { porId[p.id] = p; orden.push(p.id); return; }
+      if (p.correcciones.length > antes.correcciones.length || (p.correcciones.length === antes.correcciones.length && p.estado === 'suelta' && antes.estado !== 'suelta')) porId[p.id] = p;
+    });
+    return { peticiones: orden.map(function (id) { return porId[id]; }) };
+  }
+
+  /* ---------- leer ---------- */
+
+  function enMemoria(nuevo) {
+    var h = JSON.stringify(nuevo.peticiones);
+    var cambio = h !== huella;
+    huella = h;
+    datos = nuevo;
+    return cambio;
+  }
+
+  async function releer() {
+    var g = gestor();
+    if (!g || directivo()) return false;
+    var leido = null;
+    try { leido = await Carpetas.leerJson(g, FICHERO); } catch (e) { return false; }
+    ultimaLectura = Date.now();
+    return enMemoria(normalizar(leido));
+  }
+
+  function porMasReciente(x, y) { return String(y.cuando).localeCompare(String(x.cuando)); }
+  function lista() { return datos.peticiones.slice(); }
+  function porId(id) { return datos.peticiones.filter(function (p) { return p.id === id; })[0] || null; }
+  function deEstado(e) { return datos.peticiones.filter(function (p) { return p.estado === e; }).sort(porMasReciente); }
+  function porClasificar() { return deEstado('clasificar'); }
+  function sueltas() { return deEstado('suelta'); }
+  function avisarCambio() { alCambiar.forEach(function (f) { try { f(); } catch (e) { /* una pantalla rota no tumba lo demás */ } }); }
+
+  /* «Petición de Ana · 14-dic-2026 09:15 · cambiar la dirección»: cómo estaba, para la línea «Antes: …». */
+  function textoDe(p) {
+    var cuando = p.fecha && window.TareaHecha ? TareaHecha.fechaLarga(p.fecha) + (p.hora ? ' ' + p.hora : '') : '';
+    return [p.persona ? 'Petición de ' + p.persona : 'Petición de palabra', cuando, p.nota].filter(Boolean).join(' · ');
+  }
+
+  /* ---------- escribir ---------- */
+
+  /* Leer, cambiar y guardar, en la fila de este fichero. `hacer(actual)` muta `actual.peticiones`. */
+  function cambiar(hacer) {
+    var g = gestor();
+    return App.enFila(FICHERO, async function () {
+      var leido = null;
+      try { leido = await Carpetas.leerJson(g, FICHERO); } catch (e) { leido = null; }
+      var actual = normalizar(leido);
+      var r = await hacer(actual);
+      await Copias.guardar(g, FICHERO, actual);
+      enMemoria(actual);
+      return r;
+    }).then(function (r) { avisarCambio(); return r; });
+  }
+
+  /* El momento de la petición: el día y la hora escritos, o ahora. */
+  function cuandoDe(p) { return (window.Llamadas && Llamadas.isoDe(p.fecha, p.hora)) || new Date().toISOString(); }
+
+  /* La petición nueva, sin asunto: queda «por clasificar». `p`: { persona, categoria, lista, fecha, hora, nota }. */
+  async function apuntar(p) {
+    var entrada = limpia({ id: U.nuevoId('pet'), estado: 'clasificar', cuando: cuandoDe(p), quien: Llamadas.quien(), peticion: p, correcciones: [] });
+    await cambiar(function (d) { d.peticiones.push(entrada); });
+    return entrada;
+  }
+
+  async function dejarSuelta(id) {
+    var hecho = false;
+    await cambiar(function (d) { d.peticiones.forEach(function (p) { if (p.id === id && p.estado === 'clasificar') { p.estado = 'suelta'; hecho = true; } }); });
+    return hecho;
+  }
+
+  /* Corregir una por clasificar o suelta: cambia la propia petición, la marca «corregida» y guarda lo de antes. Devuelve true si cambió algo. */
+  async function corregir(id, nueva) {
+    var cambio = false;
+    await cambiar(function (d) {
+      var e = d.peticiones.filter(function (x) { return x.id === id; })[0];
+      if (!e) return;
+      var p = limpiaPeticion(nueva), cuando = cuandoDe(p);
+      if (textoDe(p) === textoDe(e.peticion) && cuando === e.cuando) return;
+      e.correcciones.push({ cuando: U.ahora(), quien: Llamadas.quien(), antes: textoDe(e.peticion) });
+      e.peticion = p; e.cuando = cuando;
+      cambio = true;
+    });
+    return cambio;
+  }
+
+  /* ---------- llevarla a un asunto ---------- */
+
+  /* ¿Ya está en el asunto? (una vez llevada, si falló quitarla de aquí, no se duplica): se mira su `id` en las notas del asunto. */
+  async function yaEnElAsunto(a, id, tarea) {
+    var hitos = [], notas = [];
+    try { hitos = await Hitos.hitosDe(a.nombre); } catch (e) { hitos = []; }
+    (window.RegistroAsunto ? RegistroAsunto.aplanar(hitos) : hitos).forEach(function (h) { notas = notas.concat(h.notas || []); });
+    try { notas = notas.concat(window.Notas && Notas.frescas ? await Notas.frescas(a) : ((a.ficha && a.ficha.notas) || [])); } catch (e1) { /* sin las notas del asunto */ }
+    return notas.some(function (n) { return n && n.peticion && n.peticion.id === id; });
+  }
+
+  /* Primero se escribe en el asunto (como desde su cabecera, fila 990, con su día, su hora y su autor de entonces, y las líneas de
+     corrección); solo cuando eso ha salido bien se quita de la lista. `a`: { nombre, ficha }; `tarea`: { h, g } o null. Devuelve { marcada }. */
+  async function llevar(a, id, tarea) {
+    var e = porId(id);
+    if (!e) throw new Error('Esa petición de palabra ya no está en la lista.');
+    var marcada = false;
+    if (!(await yaEnElAsunto(a, id, tarea))) {
+      var p = e.peticion;
+      var r = await PeticionCabecera.apuntar(a, { fecha: p.fecha, hora: p.hora, aQuien: p.persona, nota: p.nota, tarea: tarea }, { cuando: e.cuando, quien: e.quien, id: id });
+      marcada = r.marcada;
+      for (var i = 0; i < e.correcciones.length; i++) {
+        var c = e.correcciones[i];
+        await Gestor.anotarLista(a.nombre, 'notas', { anadir: [{ texto: 'Petición de palabra del ' + Llamadas.legible(e.cuando) + ' corregida. Antes: ' + c.antes, quien: c.quien, cuando: c.cuando, auto: true }],
+          extra: { notaEl: U.ahora(), notaPor: c.quien } });
+      }
+    }
+    try { await cambiar(function (d) { d.peticiones = d.peticiones.filter(function (x) { return x.id !== id; }); }); }
+    catch (e2) { U.accesorio('La petición de palabra está en el asunto, pero no he podido quitarla de «Por clasificar»', e2); }
+    return { marcada: marcada };
+  }
+
+  /* ---------- un conflicto de Dropbox en peticiones.json: se funde por id ---------- */
+
+  async function fusionarConflicto(g, nombreConflicto) {
+    var real, conflicto;
+    try {
+      real = await Carpetas.leerJson(g, FICHERO);
+      conflicto = JSON.parse(await Carpetas.leerTexto(g, nombreConflicto));
+    } catch (e) { return false; }
+    if (!conflicto || !Array.isArray(conflicto.peticiones)) return false;
+    var fusion = fundir(normalizar(real), normalizar(conflicto));
+    var I = window.Conflictos && Conflictos._interno;
+    if (I && I.conservarEsquemaMayor) I.conservarEsquemaMayor(fusion, real, conflicto);
+    await App.enFila(FICHERO, function () { return Copias.guardar(g, FICHERO, fusion); });
+    if (I && I.archivarConflicto) await I.archivarConflicto(g, nombreConflicto);
+    await releer();
+    return true;
+  }
+
+  /* El vistazo de siempre: se relee como mucho cada 15 s y, si ha cambiado, se repintan las pantallas. */
+  function alRefrescar() {
+    if (!gestor() || directivo() || Date.now() - ultimaLectura < 15000) return;
+    ultimaLectura = Date.now();
+    releer().then(function (cambio) { if (cambio) avisarCambio(); });
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alRefrescar);
+
+  return {
+    FICHERO: FICHERO, releer: releer, lista: lista, porId: porId, porClasificar: porClasificar, sueltas: sueltas, textoDe: textoDe,
+    apuntar: apuntar, dejarSuelta: dejarSuelta, corregir: corregir, llevar: llevar, cambiar: cambiar,
+    fusionarConflicto: fusionarConflicto, alCambiar: alCambiar, avisarCambio: avisarCambio, directivo: directivo,
+    _normalizar: normalizar, _fundir: fundir
+  };
+})();
+window.PeticionesSinAsunto = PeticionesSinAsunto;
+
+;
+/* ---- js/peticiones-sin-asunto-personas.js ---- */
+/* ============================================================
+   peticiones-sin-asunto-personas.js — «Quién vino» de la ventana de Inicio (fila 991, docs/991-PETICION-SIN-ASUNTO.md): todas las personas
+   y empresas que la app conoce (alumnado, tutores legales, personal, empresas, administraciones y otros), TENGAN TELÉFONO O NO, con una
+   sola línea por persona: «Ruiz Pérez, Ana · madre de Gómez Ruiz, Lucía», «García López, Pedro · Personal». Sin teléfonos. Solo lee.
+   (El de las llamadas, js/llamadas-sin-asunto-personas.js, monta una línea por teléfono y descarta a quien no tiene: no sirve aquí.)
+
+   `cargar()` lee las listas una sola vez, al abrir la ventana, y junta las dos entradas de un mismo tutor (RegAlum y datos guardados).
+   `buscar(texto)` filtra (al menos dos letras). `registroDe(tercero)` da la línea de una persona ya guardada.
+   Cada línea: { nombre, papel, categoria, nombreLista, hijos, texto («nombre · papel»), persona («nombre (papel)»), busca }.
+   Los asuntos de cada persona (`asuntosDe`, `buscarAsuntos`) son los de js/llamadas-sin-asunto-personas.js, que solo piden `nombreLista`,
+   `nombre`, `categoria` e `hijos`.
+   ============================================================ */
+var PeticionesSinAsuntoPersonas = (function () {
+
+  var CLASES = [['ALUMNADO', 'Alumnado'], ['TUTORES LEGALES', ''], ['PERSONAL', 'Personal'], ['EMPRESAS', 'Empresa'], ['ADMINISTRACIONES', 'Administración'], ['OTROS', 'Otros']];
+  var TOPE = 30;
+  var cache = null;
+
+  function norm(t) { return U.normalizar(String(t || '')); }
+  function soloElNombre(t) { return String(t || '').replace(/\s+\S*\d\S*\s*$/, '').trim(); }
+
+  function hijosDe(p) {
+    if (Array.isArray(p.hijos) && p.hijos.length) return p.hijos.map(function (h) { return soloElNombre(h.nombre); }).filter(Boolean);
+    if (window.TutoresLegales && TutoresLegales.hijosDeTexto) return TutoresLegales.hijosDeTexto(p.campos && p.campos.Hijos).map(function (h) { return soloElNombre(h.nombre); }).filter(Boolean);
+    return [];
+  }
+
+  /* «madre de Ruiz Pérez, Lucía»: qué es un tutor legal (`relaciones`: lo que dice el alumnado de cada tutor, por nombre). */
+  function papelDeTutor(p, relaciones) {
+    var s = norm(p.campos && p.campos.Sexo);
+    var que = relaciones[norm(soloElNombre(p.nombre))] || relaciones[norm(p.nombre)] ||
+      (/^(m|mujer|f)/.test(s) ? 'madre' : (/^(h|hombre|v|varon)/.test(s) ? 'padre' : 'tutor/a legal'));
+    var hijos = hijosDe(p);
+    if (!hijos.length) return que;
+    return que + ' de ' + hijos[0] + (hijos.length > 1 ? ' y ' + (hijos.length - 1) + ' más' : '');
+  }
+
+  async function cargar() {
+    if (cache) return cache;
+    var lista = [], fuentes = {}, relaciones = {}, vistos = {};
+    for (var i = 0; i < CLASES.length; i++) {
+      try { fuentes[CLASES[i][0]] = (await Datos.cargar(App.E.datos, CLASES[i][0])).lista || []; } catch (e) { fuentes[CLASES[i][0]] = []; }
+    }
+    /* Un mismo tutor puede venir dos veces: se junta en una sola persona, con todos sus hijos. */
+    var juntos = {}, orden = [];
+    fuentes['TUTORES LEGALES'].forEach(function (t) {
+      var k = norm(t.nombre), g = juntos[k];
+      if (!g) { g = juntos[k] = { nombre: t.nombre, campos: {}, hijos: [] }; orden.push(k); }
+      Object.keys(t.campos || {}).forEach(function (c) { if (c !== 'Hijos') g.campos[c] = t.campos[c]; });
+      hijosDe(t).forEach(function (h) { if (!g.hijos.some(function (x) { return x.nombre === h; })) g.hijos.push({ nombre: h }); });
+    });
+    fuentes['TUTORES LEGALES'] = orden.map(function (k) { return juntos[k]; });
+    fuentes.ALUMNADO.forEach(function (al) {
+      try { (Datos.tutoresDe(al) || []).forEach(function (t) { if (t.nombre && t.relacion) relaciones[norm(soloElNombre(t.nombre))] = String(t.relacion).toLowerCase(); }); } catch (e1) { /* sin relación */ }
+    });
+    CLASES.forEach(function (c) {
+      var cat = c[0];
+      fuentes[cat].forEach(function (p) {
+        var nombre = soloElNombre(p.nombre), papel = cat === 'TUTORES LEGALES' ? papelDeTutor(p, relaciones) : c[1], k = cat + '|' + norm(p.nombre);
+        if (!nombre || vistos[k]) return;
+        vistos[k] = true;
+        lista.push({ nombre: nombre, papel: papel, categoria: cat, nombreLista: p.nombre, hijos: hijosDe(p),
+          texto: nombre + (papel ? ' · ' + papel : ''), persona: nombre + (papel ? ' (' + papel + ')' : ''), busca: norm(nombre + ' ' + papel) });
+      });
+    });
+    cache = lista;
+    return cache;
+  }
+
+  function olvidar() { cache = null; }
+
+  function registroDe(tercero) {
+    if (!tercero || !cache) return null;
+    return cache.filter(function (r) { return r.categoria === tercero.categoria && r.nombreLista === tercero.nombre; })[0] || null;
+  }
+
+  function buscar(texto) {
+    var q = norm(texto);
+    if (q.length < 2 || !cache) return [];
+    var trozos = q.split(' ').filter(Boolean), salida = [];
+    for (var i = 0; i < cache.length && salida.length < TOPE; i++) {
+      if (trozos.every(function (t) { return cache[i].busca.indexOf(t) !== -1; })) salida.push(cache[i]);
+    }
+    return salida;
+  }
+
+  function asuntosDe(persona) { return window.LlamadasSinAsuntoPersonas ? LlamadasSinAsuntoPersonas.asuntosDe(persona) : []; }
+  function buscarAsuntos(texto, persona) { return window.LlamadasSinAsuntoPersonas ? LlamadasSinAsuntoPersonas.buscarAsuntos(texto, persona) : []; }
+
+  return { cargar: cargar, registroDe: registroDe, buscar: buscar, olvidar: olvidar, asuntosDe: asuntosDe, buscarAsuntos: buscarAsuntos, TOPE: TOPE };
+})();
+window.PeticionesSinAsuntoPersonas = PeticionesSinAsuntoPersonas;
+
+;
+/* ---- js/peticiones-sin-asunto-ventana.js ---- */
+/* ============================================================
+   peticiones-sin-asunto-ventana.js — la ventana «Petición de palabra» vista desde Inicio, sin asunto (fila 991,
+   docs/991-PETICION-SIN-ASUNTO.md; la de la cabecera es js/peticion-ventana.js, fila 990).
+
+   De arriba abajo: «¿De qué asunto es?» (casilla que se busca escribiendo entre los asuntos abiertos; con una persona elegida, primero
+   sus asuntos abiertos sin escribir nada; vacía, «Ninguno todavía»), «¿Es de una tarea?» (solo con un asunto con tareas, js/peticion-tarea.js),
+   «Quién vino» (casilla que se busca escribiendo entre todas las personas y empresas, una línea por persona, y «Otra persona» con su
+   casilla; escribir en ella suelta a la persona elegida), «Día y hora» (el momento actual) y «Qué pidió». Ningún dato es obligatorio.
+   `abrir(modo, o)`: modo 'apuntar' | 'corregir' (relleno y sin «¿De qué asunto es?») | 'llevar' (solo asunto y tarea, más «Nuevo asunto»).
+   `o`: { corregir: { peticion, cuando }, persona (línea para ordenar los asuntos al llevar), guardar(res) (lo que escribe; si lanza AsuntoCerrado
+   sale el aviso rojo y la ventana sigue abierta) }.
+   Devuelve una promesa de { r: { persona, categoria, lista, fecha, hora, nota }, asunto: { nombre, ficha } | null, tarea: { h, g, delActual } | null,
+   persona (la línea elegida) | null, nuevo? } o null si se cancela.
+   ============================================================ */
+var PeticionesSinAsuntoVentana = (function () {
+
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  function ahoraLocal() {
+    var d = new Date();
+    return (window.U && U.hoyIso ? U.hoyIso() : d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate())) + 'T' + dos(d.getHours()) + ':' + dos(d.getMinutes());
+  }
+
+  async function abrir(modo, o) {
+    o = o || {};
+    try { await PeticionesSinAsuntoPersonas.cargar(); } catch (e) { /* sin lista, queda «Otra persona» */ }
+    var llevar = modo === 'llevar', corregir = modo === 'corregir', corr = corregir && o.corregir ? o.corregir.peticion : null;
+    var E = { persona: llevar ? (o.persona || null) : null, asunto: null, resultados: [] };
+    var otraInicial = '';
+    if (corr) {
+      E.persona = corr.categoria && corr.lista ? PeticionesSinAsuntoPersonas.registroDe({ nombre: corr.lista, categoria: corr.categoria }) : null;
+      if (!E.persona) otraInicial = corr.persona || '';
+    }
+
+    return new Promise(function (resolver) {
+      var previo = document.activeElement;
+      var capa = document.createElement('div');
+      capa.className = 'capa th-capa';
+      capa.innerHTML = '<div class="cuadro th-cuadro" role="dialog" aria-modal="true" aria-labelledby="th-titulo">' +
+        '<h3 id="th-titulo">' + (llevar ? 'Llevar a un asunto' : corregir ? 'Corregir petición de palabra' : 'Petición de palabra') + '</h3><div class="th-cuerpo">' +
+        (corregir ? '' : '<div id="pa-asunto"><div class="ll-rotulo">¿De qué asunto es?</div>' +
+          '<div class="ll-asunto-caja"><input type="text" class="campo" id="pa-asunto-q" autocomplete="off" placeholder="Ninguno todavía" aria-label="¿De qué asunto es?">' +
+          '<button type="button" class="boton ll-asunto-x" id="pa-asunto-x" aria-label="Quitar el asunto" hidden>✕</button></div>' +
+          '<div id="pa-asunto-lista" class="ll-tarea-lista" hidden></div></div>') +
+        '<div id="th-tarea" hidden></div>' +
+        (llevar ? '' : '<label class="th-rotulo" for="pa-buscar">Quién vino</label>' +
+          '<input type="text" class="campo" id="pa-buscar" autocomplete="off" placeholder="Escribe un nombre" aria-label="Quién vino">' +
+          '<div id="pa-personas"></div>' +
+          '<input type="text" class="campo" id="th-otra" placeholder="Otra persona" autocomplete="off" aria-label="Otra persona">' +
+          '<label class="th-rotulo" for="th-fecha">Día y hora</label><input type="datetime-local" class="campo" id="th-fecha">' +
+          '<label class="th-rotulo" for="th-nota">Qué pidió</label><textarea class="campo" id="th-nota" rows="4" placeholder="Opcional"></textarea>') +
+        '<p class="ll-falta" id="th-falta" role="alert" hidden></p></div><div class="cuadro-botones"><button type="button" class="boton" id="th-no">Cancelar</button>' +
+        (llevar ? '<button type="button" class="boton" id="pa-nuevo">Nuevo asunto</button>' : '') +
+        '<button type="button" class="boton boton-principal" id="th-ok">' + (llevar ? 'Llevar' : corregir ? 'Guardar' : 'Apuntar') + '</button></div></div>';
+      document.body.appendChild(capa);
+      function $(id) { return capa.querySelector('#' + id); }
+      var tarea = window.PeticionTarea ? PeticionTarea.montar($('th-tarea'), []) : null;
+      if (!llevar) {
+        $('th-fecha').value = corr && corr.fecha ? corr.fecha + 'T' + (corr.hora || '00:00') : ahoraLocal();
+        $('th-nota').value = corr ? corr.nota || '' : '';
+        $('th-otra').value = otraInicial;
+      }
+      var cerrado = false;
+      function cerrar(valor) {
+        if (cerrado) return;
+        cerrado = true;
+        document.removeEventListener('keydown', alTeclear, true);
+        if (capa.parentNode) capa.parentNode.removeChild(capa);
+        try { if (previo && previo.focus && document.contains(previo)) previo.focus(); } catch (e) { /* sin foco que devolver */ }
+        resolver(valor);
+      }
+      function alTeclear(ev) {
+        if (ev.key !== 'Escape') return;
+        ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+        cerrar(null);
+      }
+      document.addEventListener('keydown', alTeclear, true);
+
+      /* ---- «Quién vino» ---- */
+      function pintarPersonas() {
+        var caja = $('pa-personas');
+        if (!caja) return;
+        caja.innerHTML = E.resultados.map(function (p, i) {
+          return '<div class="ll-per' + (E.persona === p ? ' el' : '') + '" data-per="' + i + '" role="button" tabindex="0" aria-pressed="' + (E.persona === p) + '"><span class="ll-q">' + esc(p.texto) + '</span></div>';
+        }).join('') + (E.persona && E.resultados.indexOf(E.persona) === -1 ? '<div class="ll-per el" aria-pressed="true"><span class="ll-q">' + esc(E.persona.texto) + '</span></div>' : '');
+      }
+      if (!llevar) {
+        $('pa-buscar').addEventListener('input', function () {
+          E.resultados = PeticionesSinAsuntoPersonas.buscar(this.value);
+          E.persona = null; pintarPersonas(); alCambiarPersona();
+        });
+        $('th-otra').addEventListener('input', function () { if (this.value && E.persona) { E.persona = null; pintarPersonas(); alCambiarPersona(); } });
+        $('pa-personas').addEventListener('click', function (ev) {
+          var f = ev.target.closest('[data-per]');
+          if (!f) return;
+          var p = E.resultados[+f.dataset.per];
+          E.persona = E.persona === p ? null : p;
+          if (E.persona) $('th-otra').value = '';
+          pintarPersonas(); alCambiarPersona();
+        });
+        $('pa-personas').addEventListener('keydown', function (ev) {
+          if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && ev.target.dataset.per !== undefined) { ev.preventDefault(); ev.target.click(); }
+        });
+        if (E.persona) { E.resultados = [E.persona]; $('pa-buscar').value = E.persona.nombre; pintarPersonas(); }
+      }
+
+      /* ---- «¿De qué asunto es?» ---- */
+      var alCambiarPersona = function () { /* sin casilla de asunto (corregir) */ };
+      if (!corregir) {
+        var q = $('pa-asunto-q'), lista = $('pa-asunto-lista');
+        var pintarLista = function () {
+          var salen = PeticionesSinAsuntoPersonas.buscarAsuntos(E.asunto ? '' : q.value, E.persona);
+          lista.innerHTML = salen.length ? salen.map(function (x) {
+            return '<button type="button" class="ll-asunto-op" data-nombre="' + esc(x.nombre) + '">' + esc(x.nombre) + '</button>';
+          }).join('') : '<span class="ll-sin-tareas">No hay ningún asunto abierto así.</span>';
+          lista.hidden = false;
+        };
+        var quitar = function () {
+          E.asunto = null; q.value = ''; $('pa-asunto-x').hidden = true;
+          if (tarea) tarea.poner([]);
+        };
+        var elegir = async function (nombre) {
+          var ficha = ((App.E.registro && App.E.registro.asuntos) || {})[nombre] || {};
+          E.asunto = { nombre: nombre, ficha: ficha };
+          q.value = nombre; lista.hidden = true; $('pa-asunto-x').hidden = false;
+          var grupos = window.PeticionTarea ? await PeticionTarea.gruposDe(E.asunto) : [];
+          if (!E.asunto || E.asunto.nombre !== nombre) return;   /* mientras tanto se ha cambiado */
+          if (tarea) tarea.poner(grupos);
+        };
+        q.addEventListener('focus', pintarLista);
+        q.addEventListener('click', pintarLista);
+        q.addEventListener('input', function () { if (E.asunto) { var v = q.value; quitar(); q.value = v; } pintarLista(); });
+        $('pa-asunto-x').addEventListener('click', function () { quitar(); q.focus(); });
+        lista.addEventListener('click', function (ev) { var b = ev.target.closest('.ll-asunto-op'); if (b) elegir(b.dataset.nombre); });
+        var fuera = function (ev) { return !ev.target.closest('.ll-asunto-caja') && !ev.target.closest('#pa-asunto-lista'); };
+        /* Se cierra al soltar el clic (no al pulsar): si se cerrase al pulsar, la lista de arriba se encoge, la persona se mueve y el primer clic se pierde. */
+        capa.addEventListener('click', function (ev) { if (fuera(ev)) lista.hidden = true; });
+        alCambiarPersona = function () { if (!lista.hidden) pintarLista(); };
+        if (llevar) q.focus();
+      }
+
+      /* ---- aceptar ---- */
+      var guardando = false;
+      function resultado() {
+        var p = E.persona, otra = llevar ? '' : $('th-otra').value.trim(), momento = llevar ? '' : $('th-fecha').value || '';
+        return { r: llevar ? null : { persona: p ? p.persona : otra, categoria: p ? p.categoria : '', lista: p ? p.nombreLista : '', fecha: momento.slice(0, 10), hora: momento.slice(11, 16), nota: $('th-nota').value.trim() },
+          asunto: E.asunto, tarea: tarea ? tarea.elegida() : null, persona: p };
+      }
+      async function aceptar() {
+        if (guardando) return;
+        if (llevar && !E.asunto) { $('th-falta').textContent = 'Elige el asunto al que va la petición de palabra.'; $('th-falta').hidden = false; return; }
+        var res = resultado();
+        if (!o.guardar) { cerrar(res); return; }
+        guardando = true; $('th-ok').disabled = true; $('th-falta').hidden = true;
+        try { await o.guardar(res); cerrar(res); }
+        catch (e) {
+          if (e && e.name === 'AsuntoCerrado') U.aviso('Este asunto ya está cerrado. No he apuntado la petición.', 'malo');
+          else U.fallo('No he podido apuntar la petición de palabra', e);
+        } finally { guardando = false; if (!cerrado) $('th-ok').disabled = false; }
+      }
+      capa.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button');
+        if (!b || ev.target === capa) return;
+        if (b.id === 'th-no') cerrar(null);
+        else if (b.id === 'th-ok') aceptar();
+        else if (b.id === 'pa-nuevo') cerrar({ nuevo: true, r: null, tarea: null, asunto: null, persona: E.persona });
+      });
+      var primero = $('pa-asunto-q') || $('pa-buscar') || $('th-no');
+      primero.focus();
+    });
+  }
+
+  return { abrir: abrir };
+})();
+window.PeticionesSinAsuntoVentana = PeticionesSinAsuntoVentana;
+
+;
 /* ---- js/peticion-cabecera.js ---- */
 /* ============================================================
    peticion-cabecera.js — «Apuntar petición de palabra» desde la cabecera del asunto (fila 990, docs/990-PETICION-DESDE-LA-CABECERA.md;
@@ -145047,7 +145546,7 @@ window.PeticionTarea = PeticionTarea;
      · En cualquier otro caso (sin tarea, otra tarea, o esa misma ya hecha): una sola línea en el Registro del asunto,
        «Petición de <persona> · <día hora> · <quién la apunta> · <lo que pidió> [· tarea: <frase>]», con el día y la hora escritos en la
        ventana (`cuando` de la nota), sin marcar nada.
-     `o` ({ cuando (ISO), quien }) pone el momento y la persona que la apuntó cuando se lleva a un asunto una petición de Inicio (fila 991).
+     `o` ({ cuando (ISO), quien, id }) pone el momento y la persona que la apuntó cuando se lleva a un asunto una petición de Inicio (fila 991).
      Si el asunto se ha cerrado, lanza AsuntoCerrado antes de escribir nada.
    Una petición apuntada no se corrige ni se borra desde aquí.
    ============================================================ */
@@ -145100,7 +145599,7 @@ var PeticionCabecera = (function () {
     }
     var cuando = o.cuando || (window.Llamadas && Llamadas.isoDe(r.fecha, r.hora)) || new Date().toISOString();
     var nota = { texto: textoDe(r, quien, tarea ? tarea.g.texto : ''), quien: quien, cuando: cuando, auto: true,
-      peticion: { persona: r.aQuien || '', nota: r.nota || '', tarea: tarea ? tarea.g.id : '' } };
+      peticion: { persona: r.aQuien || '', nota: r.nota || '', tarea: tarea ? tarea.g.id : '', id: o.id || '' } };
     await window.Gestor.anotarLista(a.nombre, 'notas', { anadir: [nota], extra: { notaEl: U.ahora(), notaPor: quien } });
     return { marcada: false };
   }
@@ -145132,6 +145631,241 @@ var PeticionCabecera = (function () {
   return { ICONO: ICONO, TEXTO: TEXTO, boton: boton, apuntar: apuntar, textoDe: textoDe, esDePeticion: esDePeticion, avisoDe: avisoDe, repintar: repintar, abrirDeCabecera: abrirDeCabecera };
 })();
 window.PeticionCabecera = PeticionCabecera;
+
+;
+/* ---- js/peticiones-sin-asunto-pantalla.js ---- */
+/* ============================================================
+   peticiones-sin-asunto-pantalla.js — «Peticiones de palabra por clasificar» dentro de «Por clasificar» y la ventana «Peticiones de palabra
+   sueltas» (fila 991, docs/991-PETICION-SIN-ASUNTO.md; como js/llamadas-sin-asunto-pantalla.js, con su propio bloque debajo del de las llamadas).
+
+   «Ha llegado: … · N peticiones de palabra por clasificar» (js/inicio.js) abre «Por clasificar» solo con ellas; con «Ver todo» salen también.
+   El bloque es plegable; cada petición es una línea (la más reciente arriba: día y hora, quién vino, lo pedido y quién la apuntó) con «Llevar a un
+   asunto», «Dejarla suelta» y «⋮» › «Corregir». Al final, «Peticiones de palabra sueltas (N)» abre una ventana ancha con todas las sueltas y un buscador
+   (quién vino y lo que pidió). Una petición no se borra nunca. Los directivos no ven nada de esto.
+   ============================================================ */
+var PeticionesSinAsuntoPantalla = (function () {
+
+  var P = window.PeticionesSinAsunto;
+  var plegado = false;        /* el bloque «Peticiones de palabra por clasificar» está plegado */
+  var ventanaSueltas = null;  /* { capa, repintar } mientras «Peticiones de palabra sueltas» está abierta */
+
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+  function consulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function busca(e) { return U.normalizar(e.peticion.persona + ' ' + e.peticion.nota); }
+
+  /* ---------- una línea ---------- */
+
+  function lineaHTML(e, conSuelta) {
+    var p = e.peticion, dis = consulta() ? ' disabled data-motivo-clave="consulta"' : '';
+    return '<div class="pc-linea" data-id="' + esc(e.id) + '">' +
+      '<div class="pc-texto"><small>' + esc(Llamadas.legible(e.cuando)) + '</small> · Petición de <strong>' + esc(p.persona || 'palabra') + '</strong>' +
+        (p.nota ? ' · <span class="ll-comentario">' + esc(p.nota) + '</span>' : '') + ' · <small>' + esc(e.quien) + '</small>' +
+        (e.correcciones.length ? ' <span class="ll-corregida" title="Corregida el ' + esc(Llamadas.legible(e.correcciones[e.correcciones.length - 1].cuando)) + ' por ' + esc(e.correcciones[e.correcciones.length - 1].quien) + '">corregida</span>' : '') + '</div>' +
+      '<div class="acciones pc-acciones">' +
+        '<button type="button" class="boton boton-principal pc-llevar"' + dis + '>Llevar a un asunto</button>' +
+        (conSuelta ? '<button type="button" class="boton pc-suelta"' + dis + '>Dejarla suelta</button>' : '') +
+        '<span class="registro-menu"><button type="button" class="registro-mas" aria-label="Más acciones de la petición de palabra"' + dis + '>⋮</button>' +
+        '<span class="registro-acciones oculto"><button type="button" class="boton pc-corregir">Corregir</button></span></span>' +
+      '</div></div>';
+  }
+
+  /* ---------- el bloque de «Por clasificar» ---------- */
+
+  function pintar() {
+    var zona = $('zona-peticiones');
+    if (!zona) return;
+    var lista = P.directivo() ? [] : P.porClasificar(), sueltas = P.directivo() ? [] : P.sueltas();
+    var q = U.normalizar(($('buscar-abiertos') || {}).value || '');
+    if (q) lista = lista.filter(function (e) { return busca(e).indexOf(q) !== -1; });
+    zona.classList.toggle('oculto', !lista.length && !sueltas.length);
+    U.conservandoLoEscrito(zona, function () {
+      zona.innerHTML = '';
+      if (!lista.length && !sueltas.length) return;
+      var cab = document.createElement('h3');
+      cab.className = 'pc-titulo';
+      cab.innerHTML = '<button type="button" class="boton" id="pc-plegar" aria-expanded="' + (!plegado) + '">Peticiones de palabra por clasificar (' + lista.length + ')</button>';
+      zona.appendChild(cab);
+      var cuerpo = document.createElement('div');
+      cuerpo.id = 'pc-cuerpo'; cuerpo.className = 'pc-cuerpo';
+      cuerpo.hidden = plegado;
+      cuerpo.innerHTML = (lista.length ? lista.map(function (e) { return lineaHTML(e, true); }).join('') : '<p class="suave">No hay peticiones de palabra por clasificar.</p>') +
+        '<button type="button" class="enlace" id="pc-sueltas">Peticiones de palabra sueltas (' + sueltas.length + ')</button>';
+      zona.appendChild(cuerpo);
+    });
+    if (ventanaSueltas) ventanaSueltas.repintar();
+  }
+
+  /* ---------- «Peticiones de palabra sueltas» ---------- */
+
+  function abrirSueltas() {
+    if (ventanaSueltas) return;
+    var capa = document.createElement('div');
+    capa.className = 'capa ll-capa';
+    capa.innerHTML = '<div class="cuadro ll-cuadro ll-ancha" role="dialog" aria-modal="true" aria-labelledby="pc-sueltas-titulo">' +
+      '<h3 id="pc-sueltas-titulo">Peticiones de palabra sueltas</h3>' +
+      '<input type="text" class="campo" id="pc-sueltas-buscar" placeholder="Buscar por quién vino o por lo que pidió" aria-label="Buscar en las peticiones de palabra sueltas" autocomplete="off">' +
+      '<div class="ll-cuerpo" id="pc-sueltas-lista"></div>' +
+      '<div class="cuadro-botones"><button type="button" class="boton" id="pc-sueltas-cerrar">Cerrar</button></div></div>';
+    document.body.appendChild(capa);
+    var previo = document.activeElement;
+    var caja = capa.querySelector('#pc-sueltas-lista'), buscar = capa.querySelector('#pc-sueltas-buscar');
+    function repintar() {
+      var q = U.normalizar(buscar.value), lista = P.sueltas().filter(function (e) { return !q || busca(e).indexOf(q) !== -1; });
+      caja.innerHTML = lista.length ? lista.map(function (e) { return lineaHTML(e, false); }).join('') : '<p class="suave">' + (buscar.value ? 'No hay ninguna petición de palabra suelta así.' : 'No hay peticiones de palabra sueltas.') + '</p>';
+    }
+    function cerrar() {
+      document.removeEventListener('keydown', alTeclear, true);
+      if (capa.parentNode) capa.parentNode.removeChild(capa);
+      ventanaSueltas = null;
+      try { if (previo && previo.focus && document.contains(previo)) previo.focus(); } catch (e) { /* sin foco que devolver */ }
+    }
+    function alTeclear(ev) {
+      if (ev.key !== 'Escape' || document.querySelector('.th-capa, .ll-capa ~ .ll-capa')) return;
+      ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+      cerrar();
+    }
+    document.addEventListener('keydown', alTeclear, true);
+    buscar.addEventListener('input', repintar);
+    capa.addEventListener('click', function (ev) { if (ev.target === capa || ev.target.id === 'pc-sueltas-cerrar') cerrar(); });
+    ventanaSueltas = { capa: capa, repintar: repintar };
+    repintar();
+    buscar.focus();
+  }
+
+  /* ---------- lo que se hace con una petición ---------- */
+
+  async function llevar(id) {
+    var e = P.porId(id);
+    if (!e) { U.aviso('Esa petición de palabra ya no está.', 'ambar'); return; }
+    try { await LlamadasSinAsuntoPersonas.cargar(); } catch (e0) { /* sin la lista, sin asuntos por delante */ }
+    var tercero = e.peticion.categoria && e.peticion.lista ? { nombre: e.peticion.lista, categoria: e.peticion.categoria } : null;
+    var hecho = null;
+    var res = await PeticionesSinAsuntoVentana.abrir('llevar', { persona: await personaDe(tercero), guardar: async function (x) { hecho = await P.llevar(x.asunto, id, x.tarea); } });
+    if (!res) return;
+    if (res.nuevo) { await nuevoAsunto(e, tercero); return; }
+    var f = res.asunto.ficha || {};
+    U.aviso('Petición de palabra llevada al asunto ' + (f.numero || res.asunto.nombre) + (hecho && hecho.marcada ? '. La tarea «' + res.tarea.g.texto + '» queda hecha.' : '.'), 'bueno');
+    PeticionCabecera.repintar(res.asunto);
+  }
+
+  async function personaDe(tercero) {
+    try { await PeticionesSinAsuntoPersonas.cargar(); } catch (e) { return null; }
+    return PeticionesSinAsuntoPersonas.registroDe(tercero);
+  }
+
+  /* «Nuevo asunto» con esa persona ya puesta como tercero (si la app la conoce); al crearlo, la petición entra sola. */
+  async function nuevoAsunto(e, t) {
+    var tercero = null;
+    if (t) {
+      try { tercero = (await Datos.cargar(App.E.datos, t.categoria)).lista.filter(function (p) { return p.nombre === t.nombre; })[0] || null; } catch (err) { tercero = null; }
+    }
+    App.nuevoAsuntoCon(tercero ? { tercero: tercero } : {});
+    App.E.nuevo.peticionSinAsunto = e.id;
+  }
+
+  if (window.Gestor && Gestor.alCrearAsunto) {
+    Gestor.alCrearAsunto.push(async function (nombre) {
+      var id = App.E.nuevo && App.E.nuevo.peticionSinAsunto;
+      if (!id || !P.porId(id)) return;
+      try { await P.llevar({ nombre: nombre, ficha: ((App.E.registro && App.E.registro.asuntos) || {})[nombre] || {} }, id, null); }
+      catch (err) { U.accesorio('Asunto creado, pero no he podido llevar la petición de palabra', err); }
+    });
+  }
+
+  async function dejarSuelta(id) {
+    try { if (await P.dejarSuelta(id)) U.aviso('Petición de palabra dejada suelta. Está en «Peticiones de palabra sueltas».', 'bueno'); }
+    catch (err) { U.fallo('No he podido dejar la petición de palabra suelta', err); }
+  }
+
+  async function corregir(id) {
+    var e = P.porId(id);
+    if (!e) { U.aviso('Esa petición de palabra ya no está.', 'ambar'); return; }
+    var res = await PeticionesSinAsuntoVentana.abrir('corregir', { corregir: { peticion: e.peticion, cuando: e.cuando } });
+    if (!res) return;
+    try {
+      if (await P.corregir(id, res.r)) U.aviso('Petición de palabra corregida: lo que había antes queda guardado.', 'bueno');
+      else U.aviso('No has cambiado nada.', 'ambar');
+    } catch (err) { U.fallo('No he podido corregir la petición de palabra', err); }
+  }
+
+  /* Un solo oyente atiende los botones de las dos listas (se repintan con innerHTML). */
+  document.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target : null;
+    if (!t) return;
+    if (t.closest('#pc-plegar')) { plegado = !plegado; pintar(); return; }
+    if (t.closest('#pc-sueltas')) { abrirSueltas(); return; }
+    var linea = t.closest('.pc-linea');
+    if (!linea || t.closest('[disabled]')) return;
+    var id = linea.dataset.id;
+    if (t.closest('.pc-llevar')) { ev.preventDefault(); llevar(id); }
+    else if (t.closest('.pc-suelta')) { ev.preventDefault(); dejarSuelta(id); }
+    else if (t.closest('.pc-corregir')) { ev.preventDefault(); corregir(id); }
+  });
+
+  P.alCambiar.push(function () {
+    pintar();
+    if (window.Inicio && Inicio.repintar) Inicio.repintar();
+  });
+
+  return { pintar: pintar };
+})();
+window.PeticionesSinAsuntoPantalla = PeticionesSinAsuntoPantalla;
+
+;
+/* ---- js/peticiones-inicio.js ---- */
+/* ============================================================
+   peticiones-inicio.js — el botón «Apuntar petición de palabra» de la cabecera de Inicio (fila 991, docs/991-PETICION-SIN-ASUNTO.md).
+
+   A la derecha del teléfono de Inicio (junto al tablón), con el bocadillo de la fila 990, sin texto («Apuntar petición de palabra» al pasar el
+   ratón). Abre la ventana de js/peticiones-sin-asunto-ventana.js. Con asunto, la petición queda como si se hubiera apuntado desde su cabecera
+   (js/peticion-cabecera.js); sin asunto, queda «por clasificar». Los directivos no lo ven (su hueco, css/estilos.css) y en «solo consulta» no
+   apunta nada.
+   ============================================================ */
+(function () {
+  if (typeof window.PeticionCabecera === 'undefined' || typeof window.PeticionesSinAsunto === 'undefined') return;
+
+  function consulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+
+  async function apuntar() {
+    if (consulta() || PeticionesSinAsunto.directivo()) return;
+    var hecho = { marcada: false };
+    var res = await PeticionesSinAsuntoVentana.abrir('apuntar', {
+      guardar: async function (x) {
+        if (x.asunto) hecho = await PeticionCabecera.apuntar(x.asunto, { fecha: x.r.fecha, hora: x.r.hora, aQuien: x.r.persona, nota: x.r.nota, tarea: x.tarea });
+        else await PeticionesSinAsunto.apuntar(x.r);
+      }
+    });
+    if (!res) return;
+    if (res.asunto) { U.aviso(PeticionCabecera.avisoDe(hecho.marcada), 'bueno'); PeticionCabecera.repintar(res.asunto); }
+    else U.aviso('Petición de palabra apuntada. Está en Por clasificar.', 'bueno');
+  }
+
+  function poner() {
+    var hueco = document.getElementById('inicio-llamada-hueco');
+    if (!hueco || hueco.querySelector('#btn-peticion-inicio')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'btn-peticion-inicio'; b.className = 'boton ll-boton ll-boton-inicio';
+    b.title = PeticionCabecera.TEXTO; b.setAttribute('aria-label', PeticionCabecera.TEXTO);
+    b.innerHTML = PeticionCabecera.ICONO;
+    b.addEventListener('click', function () { apuntar(); });
+    hueco.appendChild(b);
+  }
+
+  /* En «solo consulta» el botón se ve y no apunta nada (como el de la cabecera del asunto). */
+  function alRefrescar() {
+    var b = document.getElementById('btn-peticion-inicio');
+    if (!b) { poner(); b = document.getElementById('btn-peticion-inicio'); }
+    if (!b) return;
+    var c = consulta();
+    b.disabled = c;
+    if (c) b.setAttribute('data-motivo-clave', 'consulta'); else b.removeAttribute('data-motivo-clave');
+  }
+
+  poner();
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alRefrescar);
+  window.PeticionesInicio = { apuntar: apuntar };
+})();
 
 ;
 /* ---- js/avisar-por-correo.js ---- */
