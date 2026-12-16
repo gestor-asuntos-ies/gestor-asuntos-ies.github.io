@@ -20644,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 12:48';
+App.VERSION = '16-dic-2026 · 13:45';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20797,6 +20797,7 @@ App.VERSION = '16-dic-2026 · 12:48';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '994', fecha: '2026-12-16', texto: 'Al dar de alta un solicitante ya se puede elegir una plaza de un curso anterior («Un curso anterior»), para registrar solicitudes de años pasados.' },
   { id: '992', fecha: '2026-12-16', texto: 'Etiquetas: el buscador encuentra ya a todo el alumnado (matriculado, solicitante de plaza y antiguo) sin marcar nada, y dice en gris la situación de cada uno. Nuevo criterio «Solicitantes de plaza para el curso» en el filtro, para imprimir de una vez las etiquetas de quienes no llegaron a matricularse y archivar su solicitud.' },
   { id: '991', fecha: '2026-12-16', texto: 'Inicio: nuevo botón del bocadillo, junto al teléfono, para apuntar una petición de palabra aunque no haya asunto; espera en «Por clasificar» (aparece en «Ha llegado») y después se lleva a su asunto o se deja suelta.' },
   { id: '990', fecha: '2026-12-16', texto: 'Cabecera del asunto: nuevo botón del bocadillo, a la derecha del teléfono, para apuntar una petición de palabra de cualquier asunto: quién vino, cuándo y qué pidió, con la tarea si es de una; queda en el Registro.' },
@@ -27983,13 +27984,16 @@ window.AltaSolicitante = (function () {
   }
   function textoDeCurso(c) { var a = anoDeCurso(c); return a ? a + '-' + (a + 1) : String(c || ''); }
 
-  /* Las dos plazas posibles: el curso de hoy (extraordinario) y el siguiente (ordinario).
+  /* Las dos plazas posibles: el curso de hoy (extraordinario) y el siguiente (ordinario); y `anteriores`, los diez cursos anteriores (fila 994).
      `marcada`: de septiembre a febrero el de hoy; de marzo a agosto, ninguna. */
   function plazas(hoyIso) {
     var iso = hoyIso || U.hoyIso();
     var actual = U.cursoDeFecha(iso), siguiente = cursoDeAno(anoDeCurso(actual) + 1);
     var mes = parseInt(String(iso).split('-')[1], 10);
+    var anteriores = [];
+    for (var k = 1; k <= 10; k++) { var cv = cursoDeAno(anoDeCurso(actual) - k); anteriores.push({ valor: cv, texto: textoDeCurso(cv) }); }
     return {
+      anteriores: anteriores,
       opciones: [{ valor: actual, texto: textoDeCurso(actual) + ' (extraordinario)' },
                  { valor: siguiente, texto: textoDeCurso(siguiente) + ' (ordinario)' }],
       marcada: (mes >= 9 || mes <= 2) ? actual : ''
@@ -28103,10 +28107,19 @@ window.AltaSolicitante = (function () {
       if (c === CAMPO.nac) return entrada(c, valores, 'date') + '<div id="alta-aviso-edad"></div>';
       if (c === CAMPO.plaza) {
         var marcada = valores[c] || prep.plazas.marcada;
+        var propios = prep.plazas.opciones.map(function (o) { return o.valor; });
+        var ant = prep.plazas.anteriores.slice(), elegido = '';
+        if (/^\d{2}-\d{2}$/.test(marcada) && propios.indexOf(marcada) === -1) {
+          elegido = marcada;
+          if (!ant.some(function (o) { return o.valor === elegido; })) ant.push({ valor: elegido, texto: R.textoDeCurso(elegido) });
+        }
         return '<label class="etiqueta">Plaza para el curso</label><div id="alta-plaza">' + prep.plazas.opciones.map(function (o, i) {
           return '<label style="margin-right:16px"><input type="radio" name="alta-plaza" id="alta-plaza-' + i + '" value="' + U.escapar(o.valor) + '"' +
             (o.valor === marcada ? ' checked' : '') + '> ' + U.escapar(o.texto) + '</label>';
-        }).join('') + '</div>';
+        }).join('') + '<span style="white-space:nowrap"><label><input type="radio" name="alta-plaza" id="alta-plaza-anterior" value="anterior"' + (elegido ? ' checked' : '') + '> Un curso anterior</label> ' +
+          '<select class="campo" id="alta-plaza-anterior-curso" style="width:auto" aria-label="Curso anterior"><option value="">(elegir curso)</option>' +
+          ant.map(function (o) { return '<option value="' + U.escapar(o.valor) + '"' + (o.valor === elegido ? ' selected' : '') + '>' + U.escapar(o.texto) + '</option>'; }).join('') +
+          '</select></span></div>';
       }
       if (c === CAMPO.curso) {
         var actual = String(valores[c] || '').trim();
@@ -28129,7 +28142,10 @@ window.AltaSolicitante = (function () {
       var plazaE = document.getElementById('alta-plaza');
       var bloqueos = [];
 
-      function plazaElegida() { var r = plazaE.querySelector('input:checked'); return r ? r.value : ''; }
+      var anteriorE = document.getElementById('alta-plaza-anterior-curso');
+      /* Con «Un curso anterior» marcado vale el curso de su lista ('' si no ha elegido ninguno). */
+      function plazaElegida() { var r = plazaE.querySelector('input:checked'); return r ? (r.value === 'anterior' ? anteriorE.value : r.value) : ''; }
+      function anteriorSinCurso() { var r = plazaE.querySelector('input:checked'); return !!r && r.value === 'anterior' && !anteriorE.value; }
 
       function aviso(id, clase, texto) {
         var e = document.getElementById(id);
@@ -28178,7 +28194,8 @@ window.AltaSolicitante = (function () {
           aviso('alta-aviso-edad', 'ambar', porEdad.texto + ' No es el que le toca por edad: puede ser que repita o que adelante.');
         } else aviso('alta-aviso-edad', 'gris', porEdad.texto);
 
-        if (!plaza) bloqueos.push('Elige para qué curso pide plaza');
+        if (anteriorSinCurso()) bloqueos.push('Elige el curso anterior en la lista');
+        else if (!plaza) bloqueos.push('Elige para qué curso pide plaza');
       }
 
       function frenar(ev) {
@@ -28192,6 +28209,7 @@ window.AltaSolicitante = (function () {
       /* Solo «input»: un «change» al salir de la casilla (al pulsar el botón del aviso) repintaría el aviso y se llevaría el botón antes del clic. */
       [docE, idE, nacE].forEach(function (e) { e.addEventListener('input', revisar); });
       cursoE.addEventListener('change', revisar);
+      anteriorE.addEventListener('change', function () { document.getElementById('alta-plaza-anterior').checked = true; });
       plazaE.addEventListener('change', revisar);
       aceptar.addEventListener('click', frenar, true);
       revisar();
