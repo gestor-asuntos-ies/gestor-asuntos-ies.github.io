@@ -20644,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 11:17';
+App.VERSION = '16-dic-2026 · 11:23';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
