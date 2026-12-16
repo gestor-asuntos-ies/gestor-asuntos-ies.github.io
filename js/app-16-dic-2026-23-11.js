@@ -20686,7 +20686,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 22:06';
+App.VERSION = '16-dic-2026 · 23:11';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20839,6 +20839,7 @@ App.VERSION = '16-dic-2026 · 22:06';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1003', fecha: '2026-12-16', texto: 'Cuando Séneca trae a una tutora o un tutor legal con otro nombre, otros apellidos u otro sexo, su ficha lo apunta en «Cambios de sus datos»; si tiene carpetas, sale además el aviso de Inicio. Si un alumno pasa de NIE a DNI, también queda apuntado en su ficha.' },
   { id: '999', fecha: '2026-12-16', texto: 'En la ficha de una persona puedes apuntar un cambio de nombre, apellidos o sexo anterior, corregirlo o borrarlo, y colgar el documento que lo justifica. En Herramientas, «Buscar cambios de nombre anteriores» encuentra carpetas con el nombre antiguo y las junta.' },
   { id: '998', fecha: '2026-12-16', texto: 'Cuando Séneca trae a alguien con otro nombre, otros apellidos u otro sexo, sale un aviso en Inicio; al pulsarlo se ven las carpetas que cambian de nombre. Cada persona tiene en su ficha «Cambios de sus datos», y en Personas y empresas se la encuentra también por su nombre anterior.' },
   { id: '995', fecha: '2026-12-16', texto: 'En «Plaza para el curso» los botones dicen solo el año académico («este curso», «curso siguiente»), sin el procedimiento de admisión.' },
@@ -151936,8 +151937,14 @@ var CambiosDeDatos = (function () {
       if (!igual(a.nombre, d.nombre)) salida.push({ dato: 'nombre', antes: a.nombre, despues: d.nombre });
     }
     if (antes.sexo && despues.sexo && antes.sexo !== despues.sexo) salida.push({ dato: 'sexo', antes: antes.sexo, despues: despues.sexo });
+    /* Fila 1003: el documento del alumno (de NIE a DNI). Solo si había uno y hay otro distinto: no tener y pasar a tener no es un cambio. */
+    if (antes.documento && despues.documento && limpio(antes.documento) !== limpio(despues.documento)) salida.push({ dato: 'documento', antes: antes.documento, despues: despues.documento });
     return salida;
   }
+
+  /* Fila 1003: un cambio que solo toca el documento deja su línea y no avisa (la carpeta del alumno va por su Nº escolar). */
+  function soloDocumento(cambios) { return cambios.every(function (c) { return c.dato === 'documento'; }); }
+  function sinDocumento(cambios) { return cambios.filter(function (c) { return c.dato !== 'documento'; }); }
 
   function sexoDe(p) { return window.Genero && Genero.sexoDelFichero ? Genero.sexoDelFichero(p) : ''; }
 
@@ -151950,12 +151957,35 @@ var CambiosDeDatos = (function () {
     (listaDespues || []).forEach(function (p) {
       var n = numeroDe(p, categoria), v = n && porNumero[n];
       if (!v) return;
-      var cambios = diferencias(categoria, { nombre: v.nombre, sexo: sexoDe(v) }, { nombre: p.nombre, sexo: sexoDe(p) });
+      var doc = categoria === 'ALUMNADO' && window.Dni ? { a: Dni.de(v), d: Dni.de(p) } : { a: '', d: '' };
+      var cambios = diferencias(categoria, { nombre: v.nombre, sexo: sexoDe(v), documento: doc.a }, { nombre: p.nombre, sexo: sexoDe(p), documento: doc.d });
       if (!cambios.length) return;
       salida.push({
-        clave: claveDe(p, categoria), categoria: categoria, numero: n, cambios: cambios,
-        nombreAntes: v.nombre, nombreDespues: p.nombre,
+        clave: claveDe(p, categoria), categoria: categoria, numero: n, cambios: cambios, sinAviso: soloDocumento(cambios),
+        nombreAntes: v.nombre, nombreDespues: p.nombre, sexo: sexoDe(p),
         textoAntes: App.textoTercero(Object.assign({ categoria: categoria }, v)), textoDespues: App.textoTercero(Object.assign({ categoria: categoria }, p))
+      });
+    });
+    return salida;
+  }
+
+  /* Fila 1003. Pura. Los tutores legales de dos listados de alumnado (`familias` de `PersonasFamilias.indice(lista, true)`:
+     cada tutor, una sola vez aunque sea de dos hermanos), emparejados por su documento. Los que no tienen documento no se
+     comparan; si falta el nombre en una de las dos, no se compara el nombre. Las altas y las bajas no son cambios. */
+  function compararTutores(familiasAntes, familiasDespues) {
+    var CAT = 'TUTORES LEGALES', porNumero = {}, salida = [];
+    var nombreDe = function (f) { return f.nombreApellidos || f.nombre || ''; };
+    (familiasAntes || []).forEach(function (f) { var n = limpio(f.documento); if (n) porNumero[n] = f; });
+    (familiasDespues || []).forEach(function (f) {
+      var n = limpio(f.documento), v = n && porNumero[n];
+      if (!v) return;
+      var a = nombreDe(v), d = nombreDe(f), hayNombres = !!(a && d);
+      var cambios = diferencias(CAT, { nombre: hayNombres ? a : '', sexo: v.sexo }, { nombre: hayNombres ? d : '', sexo: f.sexo });
+      if (!cambios.length) return;
+      salida.push({
+        clave: claveDe({ categoria: CAT, documento: f.documento }, CAT), categoria: CAT, numero: n, cambios: cambios, sexo: f.sexo || '',
+        nombreAntes: a, nombreDespues: d,
+        textoAntes: App.textoTercero({ categoria: CAT, nombre: a, documento: v.documento }), textoDespues: App.textoTercero({ categoria: CAT, nombre: d, documento: f.documento })
       });
     });
     return salida;
@@ -151991,8 +152021,9 @@ var CambiosDeDatos = (function () {
     };
   }
 
-  /* Lo que trae Séneca: una línea y una pendiente (el aviso de Inicio) por persona. Una persona que ya tenía
-     una pendiente sin aplicar sigue con ella: se suma lo nuevo y no se duplica. */
+  /* Lo que trae Séneca: una línea y, si toca avisar (`sinAviso` falso), una pendiente (el aviso de Inicio) por persona.
+     Una persona que ya tenía una pendiente sin aplicar sigue con ella: se suma lo nuevo y no se duplica.
+     El documento del alumno (fila 1003) queda en la línea y no en la pendiente. */
   async function apuntarDeSeneca(cambios) {
     if (!cambios || !cambios.length) return null;
     return cambiar(async function (d) {
@@ -152001,9 +152032,11 @@ var CambiosDeDatos = (function () {
         var previa = d.pendientes.filter(function (p) { return p.clave === c.clave; })[0];
         if (previa && previa.textoDespues === c.textoDespues) return;
         d.lineas.push(linea);
-        if (previa) { previa.textoDespues = c.textoDespues; previa.cambios = previa.cambios.concat(c.cambios); return; }
+        if (c.sinAviso) return;
+        var paraAviso = sinDocumento(c.cambios);
+        if (previa) { previa.textoDespues = c.textoDespues; previa.cambios = previa.cambios.concat(paraAviso); if (c.sexo) previa.sexo = c.sexo; return; }
         d.pendientes.push({ id: linea.id, clave: c.clave, categoria: c.categoria, numero: c.numero, textoAntes: c.textoAntes,
-          textoDespues: c.textoDespues, nombreDespues: c.nombreDespues, cambios: c.cambios, faltan: 0, aplicando: null });
+          textoDespues: c.textoDespues, nombreDespues: c.nombreDespues, sexo: c.sexo || '', cambios: paraAviso, faltan: 0, aplicando: null });
       });
     });
   }
@@ -152046,7 +152079,7 @@ var CambiosDeDatos = (function () {
 
   /* «nombre: Lucía → Leo · sexo: mujer → hombre» */
   function textoDeCambios(cambios) {
-    var etiqueta = { nombre: 'nombre', apellidos: 'apellidos', razon: 'razón social', sexo: 'sexo' };
+    var etiqueta = { nombre: 'nombre', apellidos: 'apellidos', razon: 'razón social', sexo: 'sexo', documento: 'documento' };
     return (cambios || []).map(function (c) {
       var a = c.dato === 'sexo' ? textoDelSexo(c.antes) : c.antes, d = c.dato === 'sexo' ? textoDelSexo(c.despues) : c.despues;
       return etiqueta[c.dato] + ': ' + a + ' → ' + d;
@@ -152054,7 +152087,7 @@ var CambiosDeDatos = (function () {
   }
 
   return {
-    leer: leer, cambiar: cambiar, comparar: comparar, apuntarDeSeneca: apuntarDeSeneca, apuntarAMano: apuntarAMano, apuntarLinea: apuntarLinea, editarLinea: editarLinea, borrarLinea: borrarLinea,
+    leer: leer, cambiar: cambiar, comparar: comparar, compararTutores: compararTutores, apuntarDeSeneca: apuntarDeSeneca, apuntarAMano: apuntarAMano, apuntarLinea: apuntarLinea, editarLinea: editarLinea, borrarLinea: borrarLinea,
     claveDe: claveDe, numeroDe: numeroDe, lineasDe: lineasDe, textoDeCambios: textoDeCambios, textoDelSexo: textoDelSexo,
     enMemoria: function () { return cache; }, FICHERO: FICHERO, _diferencias: diferencias, _partes: partes
   };
@@ -152070,6 +152103,8 @@ window.CambiosDeDatos = CambiosDeDatos;
    `antes(clase)` guarda cómo eran las personas ANTES de sustituir el fichero; `despues(foto)` las vuelve a
    leer, las compara por número y apunta lo que cambió (js/cambios-de-datos.js). Sin lista anterior no se
    compara nada.
+   Fila 1003: del listado del alumnado salen también los cambios de los tutores legales (reconocidos por su documento,
+   una sola vez aunque sean de dos hermanos) y del documento del alumno. Un tutor sin carpetas deja su línea y no avisa.
    ============================================================ */
 var CambiosDeDatosDetectar = (function () {
   var CLASES = ['ALUMNADO', 'PERSONAL'];
@@ -152089,10 +152124,24 @@ var CambiosDeDatosDetectar = (function () {
     return lista.length ? { clase: clase, lista: lista } : null;
   }
 
+  /* Los cambios de los tutores legales entre las dos fotos; sin carpetas (ni asunto abierto ni ARCHIVO), sin aviso. */
+  async function tutores(antes, nueva) {
+    if (!window.PersonasFamilias || !Datos.tutoresDe) return [];
+    var cambios = CambiosDeDatos.compararTutores(PersonasFamilias.indice(antes, true).familias, PersonasFamilias.indice(nueva, true).familias);
+    for (var i = 0; i < cambios.length; i++) {
+      try {
+        var plan = await TerceroRenombrar.preparar({ categoria: cambios[i].categoria, textoAntes: cambios[i].textoAntes, textoDespues: cambios[i].textoDespues });
+        cambios[i].sinAviso = !plan.afectados.length && !plan.archivo;
+      } catch (e) { cambios[i].sinAviso = false; /* sin poder mirar las carpetas, mejor avisar */ }
+    }
+    return cambios;
+  }
+
   async function despues(previa) {
     if (!previa) return 0;
     var nueva = await foto(previa.clase);
     var cambios = CambiosDeDatos.comparar(previa.lista, nueva, previa.clase);
+    if (previa.clase === 'ALUMNADO') cambios = cambios.concat(await tutores(previa.lista, nueva));
     if (!cambios.length) return 0;
     await CambiosDeDatos.apuntarDeSeneca(cambios);
     if (window.CambiosDeDatosAviso) await CambiosDeDatosAviso.recalcular(true);
@@ -152126,8 +152175,8 @@ var CambiosDeDatosAviso = (function () {
   function sinPermiso() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
 
   function textoAviso(p) {
-    var quien = p.categoria === 'ALUMNADO' ? 'un alumno' : (p.categoria === 'PERSONAL' ? 'una persona del personal' : 'una persona');
-    var num = p.categoria === 'ALUMNADO' && p.numero ? ' (Nº ' + p.numero + ')' : '';
+    var quien = p.categoria === 'ALUMNADO' ? 'un alumno' : (p.categoria === 'PERSONAL' ? 'una persona del personal' : (p.categoria === 'TUTORES LEGALES' ? (p.sexo === 'M' ? 'una tutora legal' : 'un tutor legal') : 'una persona'));   /* fila 1003: tutores */
+    var num = p.categoria === 'ALUMNADO' && p.numero ? ' (Nº ' + p.numero + ')' : (p.categoria === 'TUTORES LEGALES' && p.numero ? ' (DNI ' + p.numero + ')' : '');
     var antes = (p.cambios || []).map(function (c) { return c.dato === 'sexo' ? CambiosDeDatos.textoDelSexo(c.antes) : c.antes; }).join(', ');
     return 'Han cambiado los datos de ' + quien + ': ' + (p.nombreDespues || p.textoDespues) + num + '. Antes: ' + antes + '.' +
       (p.faltan ? ' Faltan ' + p.faltan + (p.faltan === 1 ? ' carpeta' : ' carpetas') + '.' : '');
