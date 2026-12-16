@@ -20644,7 +20644,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 12:17';
+App.VERSION = '16-dic-2026 · 12:48';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20797,6 +20797,7 @@ App.VERSION = '16-dic-2026 · 12:17';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '992', fecha: '2026-12-16', texto: 'Etiquetas: el buscador encuentra ya a todo el alumnado (matriculado, solicitante de plaza y antiguo) sin marcar nada, y dice en gris la situación de cada uno. Nuevo criterio «Solicitantes de plaza para el curso» en el filtro, para imprimir de una vez las etiquetas de quienes no llegaron a matricularse y archivar su solicitud.' },
   { id: '991', fecha: '2026-12-16', texto: 'Inicio: nuevo botón del bocadillo, junto al teléfono, para apuntar una petición de palabra aunque no haya asunto; espera en «Por clasificar» (aparece en «Ha llegado») y después se lleva a su asunto o se deja suelta.' },
   { id: '990', fecha: '2026-12-16', texto: 'Cabecera del asunto: nuevo botón del bocadillo, a la derecha del teléfono, para apuntar una petición de palabra de cualquier asunto: quién vino, cuándo y qué pidió, con la tarea si es de una; queda en el Registro.' },
   { id: '988', fecha: '2026-12-15', texto: 'Guía del asunto: nueva acción «Recibir una petición de palabra» para apuntar quién vino, cuándo y qué pidió en persona; la tarea queda hecha y la petición se ve en su línea verde y en el Registro.' },
@@ -48368,6 +48369,7 @@ var FiltroExportar = (function () {
     if (c.tipo === 'unidad') return 'Unidad: ' + c.valor;
     if (c.tipo === 'nivel') return 'Nivel: ' + c.valor;
     if (c.tipo === 'ensenanza') return 'Enseñanza: ' + c.valor;
+    if (c.tipo === 'plaza') return 'Solicitantes de plaza para el curso: ' + c.valor;   /* fila 992 */
     var campos = f.datos ? AlumnadoBD.porClave(f.datos) : {};
     return AlumnadoBDVer.etiqueta(campos[c.clave] || { clave: c.clave }) + ': ' + c.valor;
   }
@@ -48379,7 +48381,7 @@ var FiltroExportar = (function () {
     /* Una columna por cada criterio usado (el mismo no sale dos veces): nivel, enseñanza o un dato del alumnado. */
     var vistos = {}, usados = f.conds.filter(function (c) {
       var k = c.tipo === 'dato' ? 'dato:' + c.clave : c.tipo;
-      if (c.tipo === 'unidad' || vistos[k]) return false;   /* la unidad ya tiene su columna fija */
+      if (c.tipo === 'unidad' || c.tipo === 'plaza' || vistos[k]) return false;   /* la unidad ya tiene su columna fija */
       vistos[k] = true; return true;
     });
     function valorDe(c, p, al) {
@@ -48710,6 +48712,8 @@ window.ListaConCasillas = ListaConCasillas;
      todas marcadas (js/lista-con-casillas.js). f.todas() son las que cumplen los criterios; f.personas()
      (y f.nombres(), f.entra) solo las marcadas: son las que cuentan en repartos, «Señalar los N» y exportar.
      `opciones.sinLista`: sin esa lista (Etiquetas pinta la suya, con las personas que suma el buscador).
+   - Fila 992: `opciones.solicitantes` (solo Etiquetas) añade el criterio «Solicitantes de plaza para el curso» (tipo `plaza`),
+     que es el único que mete a los solicitantes en el filtro; sin la opción, el reparto no cambia.
    - html(f) y enganchar(f, raiz, alCambiar): la zona.
    - nombresParaElegir, avisoDeLectura: las listas y lo que lee la app.
    - cuentasHTML y enganchar de cuentas: la línea de abajo.
@@ -48722,7 +48726,8 @@ var RepartirFiltro = (function () {
     opciones = opciones || {};
     var lista = (fuente && fuente.lista) || [];
     var antiguos = opciones.antiguos || [];   /* fila 950: solo Etiquetas los pasa; el reparto no */
-    if (!lista.length && !antiguos.length) return null;
+    var solicitantes = opciones.solicitantes || [];   /* fila 992: lo mismo, solo Etiquetas */
+    if (!lista.length && !antiguos.length && !solicitantes.length) return null;
     var datos = null;
     try { datos = window.AlumnadoBD ? await AlumnadoBD.leer() : null; } catch (e) { datos = null; }
     var unidades = Datos.unidadesDistintas(lista);
@@ -48733,7 +48738,7 @@ var RepartirFiltro = (function () {
     /* Los relacionados que no están en el alumnado también se pueden leer. */
     (relacionados || []).forEach(function (p) { if (!vistos[p.tercero]) { vistos[p.tercero] = true; todos.push(p); } });
     var f = {
-      lista: lista, listaAntiguos: antiguos, cursos: [], datos: datos, unidades: unidades, niveles: ne.niveles, ensenanzas: ne.ensenanzas, candidatos: todos,
+      lista: lista, listaAntiguos: antiguos, cursos: [], listaSolicitantes: solicitantes, cursosPlaza: [], datos: datos, unidades: unidades, niveles: ne.niveles, ensenanzas: ne.ensenanzas, candidatos: todos,
       conds: [], antiguos: false, abierto: !!opciones.abierto, usado: false, cache: null, cacheMarcadas: null, memo: {},
       desmarcadas: {}, sinLista: !!opciones.sinLista,
       alSenalar: opciones.alSenalar || null   /* fila 345: con función, sale «Señalar los N» */
@@ -48769,12 +48774,16 @@ var RepartirFiltro = (function () {
     var cursos = {};
     f.listaAntiguos.forEach(function (p) { if (p.cursoUltimo) cursos[p.cursoUltimo] = true; });
     f.cursos = Object.keys(cursos).sort().reverse();
+    f.cursosPlaza = f.listaSolicitantes.length ? EtiquetasSolicitantes.cursos(f.listaSolicitantes) : [];   /* fila 992 */
   }
 
   /* Las personas del RegAlum que cumplen todos los criterios. */
   function calcular(f) {
     var lista = f.universo();
+    /* Fila 992: los solicitantes solo entran con el criterio «Solicitantes de plaza para el curso»; los demás criterios los dejan fuera. */
+    if (f.listaSolicitantes.length && f.conds.some(function (c) { return c.tipo === 'plaza'; })) lista = lista.concat(f.listaSolicitantes);
     f.conds.forEach(function (c) {
+      if (c.tipo === 'plaza') lista = lista.filter(function (p) { return p.solicitante && EtiquetasSolicitantes.cursoPlaza(p) === c.valor; });
       if (c.tipo === 'curso') lista = lista.filter(function (p) { return p.antiguo && p.cursoUltimo === c.valor; });
       if (c.tipo === 'unidad') lista = Relacionados.filtrarPorUnidad(lista, c.valor);
       else if (c.tipo === 'nivel') lista = Relacionados.filtrarPorNivel(lista, c.valor);
@@ -48811,6 +48820,7 @@ var RepartirFiltro = (function () {
     if (c.tipo === 'nivel') return 'Nivel = ' + c.valor;
     if (c.tipo === 'ensenanza') return 'Enseñanza = ' + c.valor;
     if (c.tipo === 'curso') return 'Curso de su última matrícula = ' + c.valor;
+    if (c.tipo === 'plaza') return 'Solicitantes de plaza para el curso = ' + c.valor;
     var campos = f.datos ? AlumnadoBD.porClave(f.datos) : {};
     return AlumnadoBDVer.etiqueta(campos[c.clave] || { clave: c.clave }) + ' = ' + c.valor;
   }
@@ -48830,6 +48840,7 @@ var RepartirFiltro = (function () {
           '<div class="atajo-fila"><span>Todo un nivel</span>' + CajaConSugerencias.html('rf-nivel', { placeholder: 'Escribe el nivel…' }) + '</div>' +
           '<div class="atajo-fila"><span>Toda una enseñanza</span>' + CajaConSugerencias.html('rf-ensenanza', { placeholder: 'Escribe la enseñanza…' }) + '</div>' : '') +
       (f.antiguos && f.cursos.length ? '<div class="atajo-fila"><span>Curso de su última matrícula</span>' + CajaConSugerencias.html('rf-curso', { placeholder: 'Escribe el curso…' }) + '</div>' : '') +
+      (f.cursosPlaza.length ? '<div class="atajo-fila"><span>Solicitantes de plaza para el curso</span>' + CajaConSugerencias.html('rf-plaza', { placeholder: 'Escribe el curso…' }) + '</div>' : '') +
       (sueltos.length || f.listaAntiguos.length ? '<div class="atajo-fila"><label><input type="checkbox" id="rf-antiguos"' + (f.antiguos ? ' checked' : '') + '> Incluir antiguos</label></div>' : '') +
       '<div class="bd-grupo-conds repartir-pastillas">' + f.conds.map(function (c, i) {
         return '<span class="bd-grupo-cond">' + esc(textoCond(f, c)) +
@@ -48879,7 +48890,8 @@ var RepartirFiltro = (function () {
     [['rf-unidad', 'unidad', function () { return f.unidades.map(function (u) { return { valor: u.unidad, texto: u.unidad + ' (' + u.cuantos + ')' }; }); }],
      ['rf-nivel', 'nivel', function () { return f.niveles.map(function (v) { return { valor: v, texto: v }; }); }],
      ['rf-ensenanza', 'ensenanza', function () { return f.ensenanzas.map(function (v) { return { valor: v, texto: v }; }); }],
-     ['rf-curso', 'curso', function () { return f.cursos.map(function (v) { return { valor: v, texto: v }; }); }]].forEach(function (par) {
+     ['rf-curso', 'curso', function () { return f.cursos.map(function (v) { return { valor: v, texto: v }; }); }],
+     ['rf-plaza', 'plaza', function () { return f.cursosPlaza.map(function (v) { return { valor: v, texto: v }; }); }]].forEach(function (par) {
       if (!q(par[0])) return;
       CajaConSugerencias.enganchar(det, par[0], {
         fuente: CajaConSugerencias.deLista(par[2]()),
@@ -134481,6 +134493,50 @@ var EtiquetasTutores = (function () {
 window.EtiquetasTutores = EtiquetasTutores;
 
 ;
+/* ---- js/etiquetas-solicitantes.js ---- */
+/* ============================================================
+   etiquetas-solicitantes.js — los solicitantes de plaza en Etiquetas (fila 992,
+   docs/992-ETIQUETAS-DE-SOLICITANTES.md). Solo cuentas: no toca ninguna pantalla.
+
+   Un solicitante es la persona dada de alta a mano con «Alta de solicitante» (`p.solicitante`, js/datos-alumnado.js);
+   al matricularse y llegar en el listado de Séneca deja de serlo. Aquí se dice en qué curso tiene la plaza, qué nota
+   gris lleva en el buscador y en qué puesto sale (los matriculados, luego los solicitantes y al final los antiguos).
+
+   - cursoPlaza(p): «2026-2027» (el de «Plaza para el curso»; si falta, el de «Curso de alta»), o '' si no hay.
+   - cursoSolicitado(p): el curso que pide («1º ESO»), o ''.
+   - nota(p): «solicitante · plaza para 2026-2027 · pide 1º ESO» (sin las partes que no tiene).
+   - cursos(lista): los cursos de plaza que tienen solicitantes, el más reciente primero.
+   - puesto(p): 0 matriculado, 1 solicitante, 2 antiguo (el orden del buscador).
+   ============================================================ */
+var EtiquetasSolicitantes = (function () {
+
+  function campo(p, nombre) { return String(((p && p.campos) || {})[nombre] || '').trim(); }
+
+  function cursoPlaza(p) {
+    var c = campo(p, 'Plaza para el curso') || campo(p, 'Curso de alta');
+    return c ? AltaSolicitante.textoDeCurso(c) : '';
+  }
+
+  function cursoSolicitado(p) { return campo(p, 'Curso solicitado'); }
+
+  function nota(p) {
+    var plaza = cursoPlaza(p), pide = cursoSolicitado(p);
+    return ['solicitante', plaza ? 'plaza para ' + plaza : '', pide ? 'pide ' + pide : ''].filter(Boolean).join(' · ');
+  }
+
+  function cursos(lista) {
+    var vistos = {};
+    (lista || []).forEach(function (p) { var c = cursoPlaza(p); if (c) vistos[c] = true; });
+    return Object.keys(vistos).sort().reverse();
+  }
+
+  function puesto(p) { return p && p.antiguo ? 2 : (p && p.solicitante ? 1 : 0); }
+
+  return { cursoPlaza: cursoPlaza, cursoSolicitado: cursoSolicitado, nota: nota, cursos: cursos, puesto: puesto };
+})();
+window.EtiquetasSolicitantes = EtiquetasSolicitantes;
+
+;
 /* ---- js/etiquetas-hoja.js ---- */
 /* ============================================================
    etiquetas-hoja.js — de las personas a las hojas (fila 344, docs/ETIQUETAS.md).
@@ -135168,9 +135224,12 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   function notaAntiguo(p) {
     return p.antiguo ? 'antiguo · última matrícula ' + (p.cursoUltimo || '—') + (p.estadoUltimo ? ' (' + p.estadoUltimo + ')' : '') + (p.unidad ? ' · ' + p.unidad : '') : '';
   }
+  /* Fila 992: la nota gris de cada resultado y de cada línea de la lista: la del antiguo, la del solicitante o nada. */
+  function notaDe(p) { return p.antiguo ? notaAntiguo(p) : (p.solicitante ? EtiquetasSolicitantes.nota(p) : ''); }
   function conAntiguos() { return !!(E.filtro && E.filtro.antiguos); }
-  /* Quien está en la lista de partida de esta pestaña: los matriculados y, con la casilla marcada, los antiguos. */
-  function alumnadoElegible() { return conAntiguos() ? (E.matriculados || []).concat(E.antiguos || []) : (E.matriculados || []); }
+  /* Quien está en la lista de partida de esta pestaña: los matriculados, los solicitantes (fila 992: el filtro solo los deja
+     pasar con su criterio) y, con la casilla marcada, los antiguos. */
+  function alumnadoElegible() { return (E.matriculados || []).concat(E.solicitantes || [], conAntiguos() ? (E.antiguos || []) : []); }
   function visible(p) { return !p.antiguo || conAntiguos(); }
 
   function sinSalir(lista) { return lista.filter(function (p) { return !E.quitadas[clave(p)]; }); }
@@ -135222,7 +135281,8 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
     var salida = porPegado(lista);
     var vistos = {};
     salida.forEach(function (p) { vistos[clave(p)] = true; });
-    extra.forEach(function (p) { if (visible(p) && !vistos[clave(p)]) { vistos[clave(p)] = true; salida.push(p); } });
+    /* Fila 992: quien se elige con el buscador se ve siempre, aunque sea antiguo y «Incluir antiguos» esté sin marcar. */
+    extra.forEach(function (p) { if (!vistos[clave(p)]) { vistos[clave(p)] = true; salida.push(p); } });
     return salida;
   }
 
@@ -135298,7 +135358,8 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   function buscarPersonas(texto) {
     var palabras = nor(texto).split(/\s+/).filter(Boolean);
     var alumnado = E.clase === 'alumnado';
-    var pool = alumnado ? alumnadoElegible() : (E.personal.lista || []);
+    /* Fila 992: el buscador encuentra siempre a todo el alumnado (matriculado, solicitante y antiguo), sin casillas. */
+    var pool = alumnado ? (E.matriculados || []).concat(E.solicitantes || [], E.antiguos || []) : (E.personal.lista || []);
     var salida = [];
     if (E.tutores) EtiquetasTutores.buscar(E.tutoresIdx, palabras).forEach(function (t) {
       salida.push({ valor: t.clave, texto: t.nombre, detalle: EtiquetasTutores.deQuien(t), tutor: t });
@@ -135308,10 +135369,13 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
       var documento = v ? String(v.dni || '') : '';
       var pajar = nor(p.nombre) + ' ' + (alumnado ? nor(p.id) : nor(documento.slice(-4)));
       if (palabras.every(function (w) { return pajar.indexOf(w) !== -1; })) {
-        salida.push({ valor: clave(p), texto: p.nombre, detalle: alumnado ? (p.antiguo ? notaAntiguo(p) : (p.unidad || '')) : (v.departamento || ''), persona: p });
+        salida.push({ valor: clave(p), texto: p.nombre, detalle: alumnado ? (notaDe(p) || p.unidad || '') : (v.departamento || ''), persona: p, puesto: alumnado ? EtiquetasSolicitantes.puesto(p) : 0 });
       }
     });
-    salida.sort(function (a, b) { return nor(a.texto) < nor(b.texto) ? -1 : (nor(a.texto) > nor(b.texto) ? 1 : 0); });
+    /* Fila 992: primero los matriculados, luego los solicitantes y al final los antiguos; dentro de cada grupo, por apellidos. */
+    salida.sort(function (a, b) {
+      return ((a.puesto || 0) - (b.puesto || 0)) || (nor(a.texto) < nor(b.texto) ? -1 : (nor(a.texto) > nor(b.texto) ? 1 : 0));
+    });
     return salida.slice(0, 10);
   }
 
@@ -135381,6 +135445,7 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
   I.candidatas = candidatas;
   I.paraEtiquetas = paraEtiquetas;
   I.notaAntiguo = notaAntiguo;
+  I.notaDe = notaDe;
   I.alumnadoElegible = alumnadoElegible;
   I.itemsTutores = itemsTutores;
   I.listaDePersonal = listaDePersonal;
@@ -135488,7 +135553,7 @@ var EtiquetasPantallaNucleo = EtiquetasPantallaNucleo || {};
 
   function itemsLista() {
     return candidatas().map(function (p) {
-      return { clave: clave(p), texto: p.antiguo ? p.nombre : p.nombre + (p.unidad ? ' · ' + p.unidad : ''), nota: I.notaAntiguo(p), anadida: !!E.anadidas[clave(p)] };
+      return { clave: clave(p), texto: p.antiguo || p.solicitante ? p.nombre : p.nombre + (p.unidad ? ' · ' + p.unidad : ''), nota: I.notaDe(p), anadida: !!E.anadidas[clave(p)] };
     }).concat(itemsTutores());   /* fila 870: los tutores elegidos solos, una línea más */
   }
 
@@ -135836,7 +135901,7 @@ var EtiquetasPantalla = (function () {
     CLASES.forEach(function (c) {
       var s = t[c], P = E.pest[c];
       if (!s) return;
-      var lista = c === 'alumnado' ? (E.matriculados || []).concat(E.antiguos || []) : (E.personal.lista || []), por = {};
+      var lista = c === 'alumnado' ? (E.matriculados || []).concat(E.solicitantes || [], E.antiguos || []) : (E.personal.lista || []), por = {};
       lista.forEach(function (p) { por[clave(p)] = p; });
       (Array.isArray(s.anadidas) ? s.anadidas : []).forEach(function (k) { if (por[k]) P.anadidas[k] = por[k]; });
       (Array.isArray(s.quitadas) ? s.quitadas : []).forEach(function (k) { P.quitadas[k] = true; });
@@ -135854,7 +135919,7 @@ var EtiquetasPantalla = (function () {
     }
     if (Array.isArray(a.base)) {
       var por2 = {};
-      (E.matriculados || []).concat(E.antiguos || []).forEach(function (p) { por2[clave(p)] = p; });
+      (E.matriculados || []).concat(E.solicitantes || [], E.antiguos || []).forEach(function (p) { por2[clave(p)] = p; });
       var base = a.base.map(function (k) { return por2[k]; }).filter(Boolean);
       if (base.length) E.base = base;
     }
@@ -135911,10 +135976,12 @@ var EtiquetasPantalla = (function () {
        Fila 974: es antiguo todo el que no está matriculado este curso (también con la matrícula trasladada o anulada), menos los solicitantes. */
     E.antiguos = (fuenteAl.lista || []).filter(function (p) { return !p.matriculado && !p.solicitante; })
       .map(function (p) { return I.paraEtiquetas(p, fuenteAl.curso); });
+    /* Fila 992: los solicitantes de plaza (dados de alta a mano y aún sin matricular): se buscan siempre y entran en el filtro con su criterio. */
+    E.solicitantes = (fuenteAl.lista || []).filter(function (p) { return p.solicitante; });
     E.indice = PersonasFamilias.indice(E.matriculados.concat(E.antiguos));   /* las familias solo agrupan a quien está elegido */
     E.tutoresIdx = EtiquetasTutores.indice(E.matriculados);   /* fila 870 */
     E.filtro = null;
-    try { E.filtro = await RepartirFiltro.crear({ lista: E.matriculados }, [], { sinLista: true, antiguos: E.antiguos }); } catch (e) { E.filtro = null; }
+    try { E.filtro = await RepartirFiltro.crear({ lista: E.matriculados }, [], { sinLista: true, antiguos: E.antiguos, solicitantes: E.solicitantes }); } catch (e) { E.filtro = null; }
     if (E.filtro) { E.filtro.clave = clave; E.filtro.desmarcadas = E.quitadas; }   /* fila 350: lo desmarcado en la lista vale también para exportar */
     var fuentePe = null;
     try { fuentePe = await Datos.cargar(App.E.datos, 'PERSONAL'); } catch (e) { fuentePe = null; }
