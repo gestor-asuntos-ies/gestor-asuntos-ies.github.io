@@ -13062,6 +13062,27 @@ var Datos = (function () {
     return salida;
   }
 
+  /* Fila 997: la persona de un texto de tercero («Cordero Navas, Lucía 1139877») por el número
+     que lleva al final, que no cambia aunque cambie el nombre: el Nº de identificación escolar
+     (alumnado), los cuatro últimos caracteres del documento (personal y tutores legales) o el NIF
+     (empresas). Solo vale si sale exactamente una persona; con cero o con dos devuelve [] y quien
+     llama sigue buscando por el nombre, como antes. */
+  function claveNumerica(p) {
+    var limpio = function (x) { return String(x || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); };
+    if (p.categoria === 'ALUMNADO') return limpio(p.id);
+    if (p.categoria === 'PERSONAL' || p.categoria === 'TUTORES LEGALES') return limpio(p.documento).slice(-4);
+    if (p.categoria === 'EMPRESAS') return limpio(p.nif);
+    return '';
+  }
+
+  function porNumeroDelTexto(lista, texto) {
+    var trozos = String(texto || '').trim().split(/\s+/);
+    var num = (trozos[trozos.length - 1] || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (num.length < 3 || !/\d/.test(num) || trozos.length < 2) return [];
+    var hallados = (lista || []).filter(function (p) { return claveNumerica(p) === num; });
+    return hallados.length === 1 ? hallados : [];
+  }
+
   function olvidar(categoria) {
     /* Se vacía el mismo objeto (no uno nuevo): js/datos-listas.js lo tiene cogido (fila 130). */
     if (!categoria) { Object.keys(CACHE).forEach(function (k) { delete CACHE[k]; }); return; }
@@ -13098,7 +13119,7 @@ var Datos = (function () {
 
   return {
     aTabla: aTabla, aCsv: aCsv, cargar: cargar,
-    buscar: buscar, olvidar: olvidar, LISTAS: LISTAS, registrarFuente: registrarFuente,
+    buscar: buscar, porNumeroDelTexto: porNumeroDelTexto, olvidar: olvidar, LISTAS: LISTAS, registrarFuente: registrarFuente,
     contarSolicitantesAnteriores: contarSolicitantesAnteriores,
     /* Lo que necesitan los demás ficheros de Datos (filas 130 y 133). */
     _interno: I
@@ -14961,6 +14982,21 @@ var Genero = (function () {
     return datos;
   }
 
+  /* Fila 997: si cambia la clave de una persona (su nombre, cuando no tiene documento), su casilla
+     Hombre/Mujer pasa a la clave nueva y no se pierde. */
+  async function moverClave(antes, despues, categoria) {
+    var ka = claveDe(antes, categoria), kb = claveDe(despues, categoria);
+    if (!ka || !kb || ka === kb) return false;
+    var g = App.E.gestor, datos = {};
+    try { datos = (await Carpetas.leerJson(g, FICHERO)) || {}; } catch (e) { datos = {}; }
+    if (!datos[ka]) return false;
+    if (!datos[kb]) datos[kb] = datos[ka];
+    delete datos[ka];
+    await Copias.guardar(g, FICHERO, datos);
+    cache = datos;
+    return true;
+  }
+
   /* El sexo que trae el propio fichero (el RegAlum del alumno: columna «Sexo»). */
   function sexoDelFichero(persona) {
     var campos = (persona && persona.campos) || {};
@@ -15030,7 +15066,7 @@ var Genero = (function () {
 
   return {
     pintarEnFicha: pintarEnFicha, resolver: resolver, formas: formas, QUIENES: QUIENES,
-    leer: leer, guardar: guardar, sexoDe: sexoDe, claveDe: claveDe, sexoDelFichero: sexoDelFichero,
+    leer: leer, guardar: guardar, moverClave: moverClave, sexoDe: sexoDe, claveDe: claveDe, sexoDelFichero: sexoDelFichero,
     sexoDeTratamiento: sexoDeTratamiento, sexosDeAsunto: sexosDeAsunto, dondePonerlo: dondePonerlo
   };
 })();
@@ -20644,7 +20680,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 15:04';
+App.VERSION = '16-dic-2026 · 20:45';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -29467,6 +29503,12 @@ App.cambiarDatosDelTercero = async function (p, boton) {
   info.personaNueva = ((guardada && guardada.lista) || []).filter(function (x) {
     return U.normalizar(x.nombre) === U.normalizar(nombreNuevo);
   })[0] || null;
+
+  /* Fila 997: la casilla Hombre/Mujer sigue con la persona aunque su clave (el nombre) cambie. */
+  if (window.Genero && Genero.moverClave) {
+    try { await Genero.moverClave(p, info.personaNueva || { nombre: nombreNuevo, categoria: p.categoria, documento: puestos['Documento'] || '' }, p.categoria); }
+    catch (eg) { U.accesorio('No he podido pasar la casilla Hombre/Mujer al nombre nuevo', eg); }
+  }
 
   var resultado = { renombrados: 0, saltados: [], fallos: [], nombres: {} };
   if (cambiaElTexto) {
@@ -54010,7 +54052,8 @@ var FichaTerceroAlumno = (function () {
     if (App.E.datos) {
       try {
         var fuente = await Datos.cargar(App.E.datos, categoria);
-        var encontrados = Datos.buscar(fuente.lista, quien, 1);
+        var encontrados = Datos.porNumeroDelTexto(fuente.lista, quien);   /* fila 997 */
+        if (!encontrados.length) encontrados = Datos.buscar(fuente.lista, quien, 1);
         if (!encontrados.length) {
           encontrados = Datos.buscar(fuente.lista, quien.replace(/[\s\d]+$/, ''), 1);
         }
@@ -69825,7 +69868,8 @@ var Plantillas = (function () {
     if (!categoria || !terceroTexto || !window.Datos || !window.App || !App.E || !App.E.datos) return null;
     try {
       var fuente = await Datos.cargar(App.E.datos, categoria);
-      var lista = Datos.buscar(fuente.lista, terceroTexto, 1);
+      var lista = Datos.porNumeroDelTexto(fuente.lista, terceroTexto);   /* fila 997: primero por el número */
+      if (!lista.length) lista = Datos.buscar(fuente.lista, terceroTexto, 1);
       if (!lista.length) lista = Datos.buscar(fuente.lista, terceroTexto.replace(/[\s\d]+$/, ''), 1);
       if (!lista.length) lista = Datos.buscar(fuente.lista, soloElNombreDe(terceroTexto), 1);
       return lista.length ? lista[0] : null;
@@ -69871,10 +69915,13 @@ var Plantillas = (function () {
     var fechaBase = /^\d{4}-\d{2}-\d{2}$/.test(op.fecha || '') ? op.fecha : '';
     var dateBase = fechaBase ? new Date(+fechaBase.slice(0, 4), +fechaBase.slice(5, 7) - 1, +fechaBase.slice(8, 10)) : null;
 
+    /* Fila 997: si la persona se ha encontrado por su número y su nombre ya no es el de la carpeta, el documento lleva el nombre de ahora. */
+    var textoNombre = terceroTexto;
+    if (persona && persona.nombre && U.normalizar(persona.nombre) !== U.normalizar(soloElNombreDe(terceroTexto)) && /\d/.test(String(terceroTexto).slice(-6))) textoNombre = persona.nombre;
     var delCentro = await telefonoYCorreoDelCentro();
     var valores = {
-      nombre: soloElNombreDe(terceroTexto),
-      nombreNatural: nombreNaturalDe(terceroTexto, categoria),
+      nombre: soloElNombreDe(textoNombre),
+      nombreNatural: nombreNaturalDe(textoNombre, categoria),
       /* Fila 525: sin grupo en la ficha ni en el nombre, el alumno aporta su unidad (la de este curso o la última). */
       grupo: p.grupo || ((categoria === 'ALUMNADO' && persona && (persona.unidad || persona.unidadUltima)) || ''),
       curso: p.curso,
@@ -84350,7 +84397,8 @@ window.TablasDatosTutorias = TablasDatosTutorias;
       try {
         if (rel.categoria && window.Datos && window.App && App.E && App.E.datos) {
           listas[rel.categoria] = listas[rel.categoria] || (await Datos.cargar(App.E.datos, rel.categoria)).lista;
-          var h = Datos.buscar(listas[rel.categoria], rel.nombre, 1);
+          var h = Datos.porNumeroDelTexto(listas[rel.categoria], rel.nombre);   /* fila 997 */
+          if (!h.length) h = Datos.buscar(listas[rel.categoria], rel.nombre, 1);
           if (!h.length) h = Datos.buscar(listas[rel.categoria], rel.nombre.replace(/[\s\d]+$/, ''), 1);
           e = h[0] || null;
         }
@@ -117721,7 +117769,8 @@ window.CampoDesdeElAsunto = (function () {
       var quien = ((a.ficha && a.ficha.tercero) || '').trim();
       if (!quien || !App.E.datos) return '';
       var fuente = await Datos.cargar(App.E.datos, categoria);
-      var lista = Datos.buscar(fuente.lista, quien, 1);
+      var lista = Datos.porNumeroDelTexto(fuente.lista, quien);   /* fila 997 */
+      if (!lista.length) lista = Datos.buscar(fuente.lista, quien, 1);
       if (!lista.length) lista = Datos.buscar(fuente.lista, quien.replace(/[\s\d]+$/, ''), 1);
       return lista.length ? (Campos.valorInicial(cfg, lista[0], App.E.campos) || '') : '';
     } catch (e) { return ''; }
@@ -138194,7 +138243,8 @@ var LibrosFicha = (function () {
     if (categoria !== 'ALUMNADO' || !quien || !window.App || !App.E || !App.E.datos) return null;
     try {
       var lista = (await Datos.cargar(App.E.datos, 'ALUMNADO')).lista;
-      var e = Datos.buscar(lista, quien, 1);
+      var e = Datos.porNumeroDelTexto(lista, quien);   /* fila 997 */
+      if (!e.length) e = Datos.buscar(lista, quien, 1);
       if (!e.length) e = Datos.buscar(lista, quien.replace(/[\s\d]+$/, ''), 1);
       return e[0] || null;
     } catch (x) { return null; }
@@ -139455,7 +139505,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -147123,7 +147173,8 @@ var AbrirAsunto = (function () {
     var f = fichaDe(a), categoria = f.categoria || (a.leido && a.leido.categoria) || '', quien = f.tercero || (a.leido && a.leido.resto && Nombres.terceroDeResto(a.leido.resto)) || '';
     if (!categoria || !quien || !App.E.datos || esGrupo(a)) return null;
     var fuente = await Datos.cargar(App.E.datos, categoria);
-    var lista = Datos.buscar(fuente.lista, quien, 1);
+    var lista = Datos.porNumeroDelTexto(fuente.lista, quien);   /* fila 997 */
+    if (!lista.length) lista = Datos.buscar(fuente.lista, quien, 1);
     if (!lista.length) lista = Datos.buscar(fuente.lista, quien.replace(/[\s\d]+$/, ''), 1);
     if (!lista.length) lista = Datos.buscar(fuente.lista, String(quien).replace(/\s+\S*\d\S*\s*$/, '').trim(), 1);
     return lista.length ? Object.assign({}, lista[0], { categoria: lista[0].categoria || categoria }) : null;
