@@ -20686,7 +20686,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 21:13';
+App.VERSION = '16-dic-2026 · 22:06';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20839,6 +20839,7 @@ App.VERSION = '16-dic-2026 · 21:13';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '999', fecha: '2026-12-16', texto: 'En la ficha de una persona puedes apuntar un cambio de nombre, apellidos o sexo anterior, corregirlo o borrarlo, y colgar el documento que lo justifica. En Herramientas, «Buscar cambios de nombre anteriores» encuentra carpetas con el nombre antiguo y las junta.' },
   { id: '998', fecha: '2026-12-16', texto: 'Cuando Séneca trae a alguien con otro nombre, otros apellidos u otro sexo, sale un aviso en Inicio; al pulsarlo se ven las carpetas que cambian de nombre. Cada persona tiene en su ficha «Cambios de sus datos», y en Personas y empresas se la encuentra también por su nombre anterior.' },
   { id: '995', fecha: '2026-12-16', texto: 'En «Plaza para el curso» los botones dicen solo el año académico («este curso», «curso siguiente»), sin el procedimiento de admisión.' },
   { id: '994', fecha: '2026-12-16', texto: 'Al dar de alta un solicitante ya se puede elegir una plaza de un curso anterior («Un curso anterior»), para registrar solicitudes de años pasados.' },
@@ -128668,6 +128669,8 @@ App.pintarHerramientas = async function () {
   /* Fila 860: «Poner en orden los campos» (js/campos-orden-pantalla.js); sale al entrar y desaparece al hacerlo. */
   if (window.CamposOrden) await CamposOrden.leerMarca();
   if (window.CamposOrdenPantalla) CamposOrdenPantalla.crear(true);
+  /* Fila 999: «Buscar cambios de nombre anteriores» (js/cambios-anteriores.js). */
+  if (window.CambiosAnteriores) CambiosAnteriores.crear();
   /* Fila 259: al entrar se ve la lista de bloques; el control del registro se abre con su botón. */
   if (window.ControlRegistroPantalla) ControlRegistroPantalla.cerrar();
   /* Fila 344: las etiquetas también se cierran (antes de cualquier espera: se abren desde un asunto con App.ir); su botón se engancha. */
@@ -129677,6 +129680,7 @@ var AjustesBuscador = (function () {
     { titulo: 'Papelera', sel: '#bloque-papelera', otras: 'borrados, recuperar' },
     { titulo: 'Traer el alumnado', sel: '#bloque-traer-alumnado', otras: 'alumnado, Séneca, RegAlum, base de datos' },
     { titulo: 'Tablas de datos', sel: '#bloque-tablas-datos', otras: 'tablas, datos, CSV' },
+    { titulo: 'Buscar cambios de nombre anteriores', sel: '#bloque-cambios-anteriores', otras: 'nombre antiguo, apellidos, cambio de nombre, carpetas, historia, persona' },
     { titulo: 'Restaurar una copia de seguridad', sel: '#bloque-restaurar-copia', otras: 'copia, restaurar, recuperar' }
   ];
 
@@ -151982,8 +151986,8 @@ var CambiosDeDatos = (function () {
 
   function nuevaLinea(c, origen) {
     return {
-      id: U.nuevoId('c'), clave: c.clave, categoria: c.categoria, fecha: U.hoyIso(), cambios: c.cambios,
-      nombreAntes: c.nombreAntes || '', nombreDespues: c.nombreDespues || '', origen: origen, quien: origen === 'a-mano' ? usuario() : '', cuando: U.ahora()
+      id: U.nuevoId('c'), clave: c.clave, categoria: c.categoria, fecha: c.fecha || U.hoyIso(), cambios: c.cambios,
+      nombreAntes: c.nombreAntes || '', nombreDespues: c.nombreDespues || '', origen: origen, quien: origen === 'seneca' ? '' : usuario(), cuando: U.ahora(), como: c.como || ''
     };
   }
 
@@ -152014,12 +152018,28 @@ var CambiosDeDatos = (function () {
     return cambiar(async function (d) { d.lineas.push(nuevaLinea(c, 'a-mano')); });
   }
 
+  /* Fila 999: una línea de cambio anterior (`origen` 'anterior' o 'huella'). `c`: { clave, categoria, fecha, cambios,
+     nombreAntes, nombreDespues, como }. Devuelve la línea. */
+  async function apuntarLinea(c, origen) {
+    var linea = null;
+    await cambiar(async function (d) { linea = nuevaLinea(c, origen); d.lineas.push(linea); });
+    return linea;
+  }
+
+  /* Cambiar o borrar una línea por su id (fila 999). `fn(linea)` la cambia en su sitio. */
+  async function editarLinea(id, fn) {
+    return cambiar(async function (d) { var l = d.lineas.filter(function (x) { return x.id === id; })[0]; if (l) fn(l); });
+  }
+  async function borrarLinea(id) {
+    return cambiar(async function (d) { d.lineas = d.lineas.filter(function (x) { return x.id !== id; }); });
+  }
+
   /* ---------- leer la historia ---------- */
 
   function lineasDe(d, persona) {
     var clave = claveDe(persona);
     return (d.lineas || []).filter(function (l) { return l.clave === clave; })
-      .sort(function (a, b) { return (a.cuando || a.fecha) < (b.cuando || b.fecha) ? 1 : -1; });
+      .sort(function (a, b) { return a.fecha === b.fecha ? ((a.cuando || '') < (b.cuando || '') ? 1 : -1) : (a.fecha < b.fecha ? 1 : -1); });
   }
 
   function textoDelSexo(s) { return NOMBRE_DE_SEXO[s] || s; }
@@ -152034,7 +152054,7 @@ var CambiosDeDatos = (function () {
   }
 
   return {
-    leer: leer, cambiar: cambiar, comparar: comparar, apuntarDeSeneca: apuntarDeSeneca, apuntarAMano: apuntarAMano,
+    leer: leer, cambiar: cambiar, comparar: comparar, apuntarDeSeneca: apuntarDeSeneca, apuntarAMano: apuntarAMano, apuntarLinea: apuntarLinea, editarLinea: editarLinea, borrarLinea: borrarLinea,
     claveDe: claveDe, numeroDe: numeroDe, lineasDe: lineasDe, textoDeCambios: textoDeCambios, textoDelSexo: textoDelSexo,
     enMemoria: function () { return cache; }, FICHERO: FICHERO, _diferencias: diferencias, _partes: partes
   };
@@ -152153,7 +152173,8 @@ var CambiosDeDatosAviso = (function () {
       '<label class="etiqueta">Carpetas que toman el nombre nuevo</label>' +
       (carpetas.length ? '<ul class="lista-carpetas" style="margin:4px 0 10px;padding-left:20px">' + carpetas.join('') + '</ul>' : '<p class="explica">No tiene carpetas que cambien.</p>') +
       (ocupada ? '<p class="explica"><b>Lo está aplicando ' + esc(ocupada) + '.</b></p>' : '') +
-      '<p class="explica">El cambio ya queda apuntado en su ficha, pulses lo que pulses.</p>';
+      '<p class="explica">El cambio ya queda apuntado en su ficha, pulses lo que pulses.</p>' +
+      (window.CambiosDocumento && !ocupada && !sinPermiso() ? '<button type="button" class="boton" id="cd-colgar">Colgar el documento…</button> <span id="cd-colgado" class="explica"></span>' : '');
   }
 
   /* Renombrar las carpetas de una pendiente. Devuelve cuántas se cambiaron. */
@@ -152180,8 +152201,17 @@ var CambiosDeDatosAviso = (function () {
     if (!p) { await recalcular(true); return; }
     var plan = await planDe(infoDe(p));
     var otro = ocupadaPor(p), sinBotones = sinPermiso() || !!otro;
-    var ok = await U.preguntar('Cambian los datos de ' + (p.nombreDespues || p.textoDespues), cuerpoDe(p, plan, otro),
+    var promesa = U.preguntar('Cambian los datos de ' + (p.nombreDespues || p.textoDespues), cuerpoDe(p, plan, otro),
       sinBotones ? 'Cerrar' : 'Adelante', sinBotones, 'Ahora no');
+    var colgar = document.getElementById('cd-colgar');
+    if (colgar) colgar.onclick = async function () {
+      /* Fila 999: el documento cuelga de la línea de historia de este cambio (la que tiene el mismo id). */
+      var linea = (await CambiosDeDatos.leer()).lineas.filter(function (l) { return l.id === p.id; })[0];
+      if (!linea) return;
+      try { if (await CambiosDocumento.colgar(linea)) document.getElementById('cd-colgado').textContent = 'Documento colgado.'; }
+      catch (e) { U.fallo('No he podido colgar el documento', e); }
+    };
+    var ok = await promesa;
     if (ok && !sinBotones) await aplicar(p, plan);
   }
 
@@ -152239,16 +152269,74 @@ var CambiosDeDatosFicha = (function () {
   }
 
   function textoDeLinea(l) {
-    var origen = l.origen === 'seneca' ? 'lo trajo Séneca' : 'cambiado a mano' + (l.quien ? ' por ' + l.quien : '');
-    return fechaLarga(l.fecha) + ' · ' + CambiosDeDatos.textoDeCambios(l.cambios) + ' · ' + origen;
+    var cambios = CambiosDeDatos.textoDeCambios(l.cambios), f = fechaLarga(l.fecha), t;
+    if (l.origen === 'seneca') t = f + ' · ' + cambios + ' · lo trajo Séneca';
+    else if (l.origen === 'huella') t = 'antes del ' + f + ' · ' + cambios + ' · encontrado en sus carpetas';
+    else if (l.origen === 'anterior') t = f + ' · ' + cambios + (l.como ? ' · ' + l.como : '') + ' · apuntado a mano por ' + (l.quien || 'alguien') + ' el ' + fechaLarga(l.cuando);
+    else t = f + ' · ' + cambios + ' · cambiado a mano' + (l.quien ? ' por ' + l.quien : '');
+    var c = (l.correcciones || [])[(l.correcciones || []).length - 1];
+    if (c) t += ' · corregido por ' + (c.quien || 'alguien') + ' el ' + fechaLarga(c.cuando);
+    return t + (l.documento ? ' · con documento' : '');
+  }
+
+  /* Fila 999: puede quien puede usar «Cambiar los datos» (todos menos «solo consulta»). Apuntar el pasado de un alumno
+     de Séneca también vale: lo que no se puede cambiar es su dato de hoy, no su historia. */
+  function puedeEscribir() {
+    return !(window.SoloConsulta && SoloConsulta.activo());
+  }
+
+  function boton(texto, hacer) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = texto;
+    b.onclick = hacer;
+    return b;
+  }
+
+  /* El «⋯» de una línea: corregir y borrar (las de Séneca no), y el documento (todas). */
+  function menuDe(p, l, caja) {
+    var escribe = puedeEscribir(p), otra = function () { return pintar(p, caja); };
+    var envolver = function (f) { return async function () { try { if (await f()) await otra(); } catch (e) { U.fallo('No he podido hacerlo', e); } }; };
+    var botones = [];
+    if (escribe && l.origen !== 'seneca') {
+      botones.push(boton('Corregir', envolver(function () { return CambiosAnterioresVentana.abrir(p, l); })));
+      botones.push(boton('Borrar', envolver(function () { return CambiosAnterioresVentana.borrar(l); })));
+    }
+    if (l.documento) {
+      botones.push(boton('Ver el documento', function () { CambiosDocumento.ver(l); }));
+      if (escribe) {
+        botones.push(boton('Cambiar el documento…', envolver(function () { return CambiosDocumento.colgar(l); })));
+        botones.push(boton('Quitar el documento', envolver(function () { return CambiosDocumento.quitar(l); })));
+      }
+    } else if (escribe) {
+      botones.push(boton('Colgar el documento…', envolver(function () { return CambiosDocumento.colgar(l); })));
+    }
+    if (!botones.length) return null;
+    var menu = U.menuDeAcciones(botones);
+    var tres = menu.querySelector('.fila-menu-btn');
+    if (tres) { tres.textContent = '⋯'; tres.setAttribute('aria-label', 'Opciones de este cambio'); }
+    return menu;
   }
 
   async function pintar(p, caja) {
-    var viejo = caja.querySelector('[data-tarjeta="cambios"]');
-    if (viejo) viejo.remove();
+    ['cambios', 'cambios-enlace'].forEach(function (t) { var v = caja.querySelector('[data-tarjeta="' + t + '"]'); if (v) v.remove(); });
     var d = await CambiosDeDatos.leer();
     var lineas = CambiosDeDatos.lineasDe(d, p);
-    if (!lineas.length) return;
+    var sitio = caja.querySelector('.fp-tarjetas') || caja;
+    var apuntar = function () {
+      return U.mientrasGuarda(null, function () { return CambiosAnterioresVentana.abrir(p); }).then(function (ok) { if (ok) return pintar(p, caja); });
+    };
+    if (!lineas.length) {
+      if (!puedeEscribir(p) || !window.CambiosAnterioresVentana) return;
+      var aparte = document.createElement('div');
+      aparte.dataset.tarjeta = 'cambios-enlace';
+      aparte.style.cssText = 'margin:6px 0';
+      var enlace = boton('Apuntar un cambio anterior', apuntar);
+      enlace.className = 'boton';
+      aparte.appendChild(enlace);
+      sitio.appendChild(aparte);
+      return;
+    }
     var det = document.createElement('details');
     det.className = 'fp-tarjeta';
     det.dataset.tarjeta = 'cambios';
@@ -152257,9 +152345,25 @@ var CambiosDeDatosFicha = (function () {
       U.escapar(lineas.length + (lineas.length === 1 ? ' cambio' : ' cambios')) + '</span></summary>';
     var cuerpo = document.createElement('div');
     cuerpo.className = 'fp-cuerpo';
-    cuerpo.innerHTML = lineas.map(function (l) { return '<p class="cambio-de-datos">' + U.escapar(textoDeLinea(l)) + '</p>'; }).join('');
+    lineas.forEach(function (l) {
+      var fila = document.createElement('div');
+      fila.className = 'cambio-de-datos';
+      fila.dataset.linea = l.id;
+      fila.style.cssText = 'display:flex;gap:6px;align-items:flex-start;justify-content:space-between;margin:4px 0';
+      var texto = document.createElement('span');
+      texto.textContent = textoDeLinea(l);
+      fila.appendChild(texto);
+      var menu = menuDe(p, l, caja);
+      if (menu) fila.appendChild(menu);
+      cuerpo.appendChild(fila);
+    });
+    if (puedeEscribir(p) && window.CambiosAnterioresVentana) {
+      var mas = boton('Apuntar un cambio anterior', apuntar);
+      mas.className = 'boton';
+      cuerpo.appendChild(mas);
+    }
     det.appendChild(cuerpo);
-    (caja.querySelector('.fp-tarjetas') || caja).appendChild(det);
+    sitio.appendChild(det);
   }
 
   /* Los nombres anteriores de cada persona de la lista se suman a lo que busca el buscador. */
@@ -152294,6 +152398,362 @@ var CambiosDeDatosFicha = (function () {
   return { pintar: pintar, anotarEn: anotarEn, lineaAntes: lineaAntes, _textoDeLinea: textoDeLinea };
 })();
 window.CambiosDeDatosFicha = CambiosDeDatosFicha;
+
+;
+/* ---- js/cambios-documento.js ---- */
+/* ============================================================
+   cambios-documento.js — fila 999 (docs/999-CAMBIOS-ANTERIORES-Y-DOCUMENTO.md): el documento que justifica una
+   línea de «Cambios de sus datos» (la sentencia, la resolución, el certificado del Registro). Máximo uno por
+   línea. Se guarda como copia en `_GESTOR/cambios-de-datos/AAMMDD CAMBIO DE DATOS <id de la línea>.<ext>` y el
+   nombre queda en el campo `documento` de la línea (js/cambios-de-datos.js). El original no se toca.
+   ============================================================ */
+var CambiosDocumento = (function () {
+  var CARPETA = 'cambios-de-datos';
+
+  function sinPermiso() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function carpeta(crear) { return App.E.gestor.getDirectoryHandle(CARPETA, { create: !!crear }); }
+
+  function nombreDe(linea, extension) {
+    var f = String(linea.fecha || U.hoyIso()).replace(/-/g, '').slice(2, 8);
+    return f + ' CAMBIO DE DATOS ' + linea.id + (extension ? '.' + extension : '');
+  }
+
+  /* Cuelga el documento de una línea. `elegido`: un fichero ya elegido (la ventana de «Apuntar un cambio anterior»
+     lo elige antes de que exista la línea); sin él se abre el explorador. Devuelve true si quedó colgado. */
+  async function colgar(linea, elegido) {
+    if (sinPermiso()) return false;
+    if (linea.documento && !elegido) {
+      var cambiar = await U.preguntar('Cambiar el documento', '<p>Esta línea ya tiene un documento. ¿Lo cambio por el nuevo?</p>', 'Cambiarlo');
+      if (!cambiar) return false;
+    }
+    var h = elegido || null;
+    if (!h) {
+      try { h = await Carpetas.elegirFichero(); }
+      catch (e) { if (e && e.name === 'AbortError') return false; throw e; }
+    }
+    var original = await h.getFile();
+    var nombre = nombreDe(linea, Nombres.extensionDe(original.name));
+    var dir = await carpeta(true);
+    await Carpetas.copiarFicheroEn(dir, h, nombre);
+    var copia = await (await dir.getFileHandle(nombre)).getFile();
+    if (copia.size !== original.size) {
+      try { await dir.removeEntry(nombre); } catch (e2) { /* ya no está */ }
+      throw new Error('La copia no ha salido completa. No se ha colgado el documento.');
+    }
+    var anterior = linea.documento;
+    await CambiosDeDatos.editarLinea(linea.id, function (l) { l.documento = nombre; });
+    linea.documento = nombre;
+    if (anterior && anterior !== nombre) { try { await dir.removeEntry(anterior); } catch (e3) { /* ya no estaba */ } }
+    U.aviso('Documento colgado.', 'bueno');
+    return true;
+  }
+
+  /* Abre el documento en otra pestaña. */
+  async function ver(linea) {
+    if (!linea.documento) return false;
+    try {
+      var f = await (await (await carpeta(false)).getFileHandle(linea.documento)).getFile();
+      var url = URL.createObjectURL(f);
+      window.open(url, '_blank');
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      return true;
+    } catch (e) {
+      U.fallo('No he podido abrir el documento', e);
+      return false;
+    }
+  }
+
+  async function quitar(linea) {
+    if (sinPermiso() || !linea.documento) return false;
+    var ok = await U.preguntar('Quitar el documento', '<p>¿Quito el documento de este cambio? El fichero se borra de la carpeta del gestor.</p>', 'Quitarlo');
+    if (!ok) return false;
+    var nombre = linea.documento;
+    await CambiosDeDatos.editarLinea(linea.id, function (l) { l.documento = ''; });
+    linea.documento = '';
+    try { await (await carpeta(false)).removeEntry(nombre); } catch (e) { /* ya no estaba */ }
+    return true;
+  }
+
+  return { colgar: colgar, ver: ver, quitar: quitar, nombreDe: nombreDe, carpetaDe: carpeta, CARPETA: CARPETA };
+})();
+window.CambiosDocumento = CambiosDocumento;
+
+;
+/* ---- js/cambios-anteriores-ventana.js ---- */
+/* ============================================================
+   cambios-anteriores-ventana.js — fila 999 (docs/999-CAMBIOS-ANTERIORES-Y-DOCUMENTO.md): la ventana «Apuntar un
+   cambio anterior» de la ficha de una persona (y la misma para «Corregir» una línea), y el «Borrar».
+   Apunta un cambio de nombre, apellidos, razón social o sexo que ocurrió antes de usar el gestor, con la fecha
+   en que ocurrió, cómo era antes, cómo se hizo y, si se quiere, el documento que lo justifica. No renombra
+   carpetas: solo apunta la historia (para carpetas, Herramientas › «Buscar cambios de nombre anteriores»).
+   ============================================================ */
+var CambiosAnterioresVentana = (function () {
+  var ETIQUETA = { nombre: 'Nombre', apellidos: 'Apellidos', razon: 'Razón social', sexo: 'Sexo' };
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function usuario() { return (window.Gestor && Gestor.usuario && Gestor.usuario()) || (window.App && App.E && App.E.usuario) || ''; }
+  function esEmpresa(p) { return ['EMPRESAS', 'OTROS', 'ADMINISTRACIONES'].indexOf(p.categoria) !== -1; }
+  function sexoActual(p) { return window.Genero && Genero.sexoDelFichero ? Genero.sexoDelFichero(p) : ''; }
+  function datosPosibles(p) { return esEmpresa(p) ? ['razon'] : ['apellidos', 'nombre'].concat(sexoActual(p) ? ['sexo'] : []); }
+
+  function cuerpo(p, linea) {
+    var hoy = U.hoyIso(), previo = {};
+    if (linea) linea.cambios.forEach(function (c) { previo[c.dato] = c.antes; });
+    var filas = datosPosibles(p).map(function (d) {
+      var marcado = previo[d] != null;
+      var entrada = d === 'sexo'
+        ? '<select data-antes="sexo" disabled><option value="">Cómo era antes…</option><option value="H">hombre</option><option value="M">mujer</option></select>'
+        : '<input type="text" data-antes="' + d + '" placeholder="Cómo era antes" disabled style="min-width:14em">';
+      return '<div style="margin:4px 0"><label><input type="checkbox" data-dato="' + d + '"' + (marcado ? ' checked' : '') + '> ' + ETIQUETA[d].toLowerCase() + '</label> ' + entrada + '</div>';
+    }).join('');
+    return '<label class="etiqueta" for="ca-fecha">Fecha del cambio</label><input type="date" id="ca-fecha" max="' + hoy + '" value="' + esc(linea ? linea.fecha : '') + '">' +
+      '<label class="etiqueta">Qué cambió</label>' + filas +
+      '<label class="etiqueta" for="ca-como">Cómo se hizo</label><input type="text" id="ca-como" placeholder="Por ejemplo: resolución del Registro Civil" style="width:100%" value="' + esc(linea ? linea.como : '') + '">' +
+      (linea ? '' : '<label class="etiqueta">Documento que lo justifica</label><button type="button" class="boton" id="ca-doc">Elegir el documento…</button> <span id="ca-doc-nombre" class="explica"></span>') +
+      '<p class="explica">Como mínimo, una cosa que cambió y cómo era antes.</p>';
+  }
+
+  /* Lo marcado y escrito en la ventana, como `cambios` de una línea (con el valor de hoy en `despues`). */
+  function cambiosDe(p, cont) {
+    var a = CambiosDeDatos._partes(p.nombre), salida = [];
+    cont.querySelectorAll('[data-dato]').forEach(function (c) {
+      var d = c.dataset.dato, v = cont.querySelector('[data-antes="' + d + '"]');
+      if (!c.checked) return;
+      salida.push({ dato: d, antes: String(v.value || '').trim(),
+        despues: d === 'razon' ? p.nombre : (d === 'sexo' ? sexoActual(p) : (d === 'nombre' ? a.nombre : a.apellidos)) });
+    });
+    return salida;
+  }
+
+  function nombreAntesDe(p, cambios) {
+    if (esEmpresa(p)) return (cambios.filter(function (c) { return c.dato === 'razon'; })[0] || { antes: p.nombre }).antes;
+    var a = CambiosDeDatos._partes(p.nombre);
+    var ap = cambios.filter(function (c) { return c.dato === 'apellidos'; })[0], no = cambios.filter(function (c) { return c.dato === 'nombre'; })[0];
+    return (ap ? ap.antes : a.apellidos) + ', ' + (no ? no.antes : a.nombre);
+  }
+
+  /* Una cosa marcada sin su «antes» (o con un sexo igual al de hoy) no vale. */
+  function valido(p, cont) {
+    var f = cont.querySelector('#ca-fecha').value;
+    if (!f || f > U.hoyIso()) return false;
+    var c = cambiosDe(p, cont);
+    return c.length > 0 && c.every(function (x) { return x.antes && (x.dato !== 'sexo' || x.antes !== x.despues); });
+  }
+
+  /* `linea` solo para corregir. Devuelve true si se guardó algo. */
+  async function abrir(p, linea) {
+    if (window.SoloConsulta && SoloConsulta.activo()) return false;
+    var promesa = U.preguntar(linea ? 'Corregir este cambio' : 'Apuntar un cambio anterior', cuerpo(p, linea), 'Guardar');
+    var cont = document.getElementById('cuadro-cuerpo'), aceptar = document.getElementById('cuadro-aceptar');
+    var elegido = null;
+    function pintar() {
+      cont.querySelectorAll('[data-dato]').forEach(function (c) { cont.querySelector('[data-antes="' + c.dataset.dato + '"]').disabled = !c.checked; });
+      aceptar.disabled = !valido(p, cont);
+    }
+    cont.addEventListener('input', pintar);
+    cont.addEventListener('change', pintar);
+    if (linea) linea.cambios.forEach(function (c) { var campo = cont.querySelector('[data-antes="' + c.dato + '"]'); if (campo) campo.value = c.antes; });
+    var botonDoc = cont.querySelector('#ca-doc');
+    if (botonDoc) botonDoc.onclick = async function () {
+      try { elegido = await Carpetas.elegirFichero(); cont.querySelector('#ca-doc-nombre').textContent = elegido.name; }
+      catch (e) { if (!e || e.name !== 'AbortError') U.fallo('No he podido elegir el documento', e); }
+    };
+    pintar();
+    var ok = await promesa;
+    aceptar.disabled = false;
+    if (!ok) return false;
+    var cambios = cambiosDe(p, cont), fecha = cont.querySelector('#ca-fecha').value, como = cont.querySelector('#ca-como').value.trim();
+    var nombreAntes = nombreAntesDe(p, cambios);
+    if (linea) {
+      var antesTexto = CambiosDeDatosFicha._textoDeLinea(linea);
+      await CambiosDeDatos.editarLinea(linea.id, function (l) {
+        l.correcciones = (l.correcciones || []).concat([{ quien: usuario(), cuando: U.ahora(), antes: antesTexto }]);
+        l.fecha = fecha; l.cambios = cambios; l.como = como; l.nombreAntes = nombreAntes;
+      });
+      return true;
+    }
+    var nueva = await CambiosDeDatos.apuntarLinea({ clave: CambiosDeDatos.claveDe(p), categoria: p.categoria, fecha: fecha, cambios: cambios,
+      nombreAntes: nombreAntes, nombreDespues: p.nombre, como: como }, 'anterior');
+    if (nueva && elegido) {
+      try { await CambiosDocumento.colgar(nueva, elegido); }
+      catch (e2) { U.accesorio('El cambio está apuntado, pero no he podido colgar el documento: ' + U.mensajeDeError(e2)); }
+    }
+    return !!nueva;
+  }
+
+  async function borrar(linea) {
+    if (window.SoloConsulta && SoloConsulta.activo()) return false;
+    var ok = await U.preguntar('Borrar este cambio', '<p>¿Borrar este cambio de su historia?</p>', 'Borrar');
+    if (!ok) return false;
+    if (linea.documento) { try { await (await CambiosDocumento.carpetaDe()).removeEntry(linea.documento); } catch (e) { /* ya no estaba */ } }
+    await CambiosDeDatos.borrarLinea(linea.id);
+    return true;
+  }
+
+  return { abrir: abrir, borrar: borrar, _cambiosDe: cambiosDe, _valido: valido };
+})();
+window.CambiosAnterioresVentana = CambiosAnterioresVentana;
+
+;
+/* ---- js/cambios-anteriores.js ---- */
+/* ============================================================
+   cambios-anteriores.js — fila 999 (docs/999-CAMBIOS-ANTERIORES-Y-DOCUMENTO.md): Herramientas › «Buscar cambios
+   de nombre anteriores». Mira los nombres de las carpetas de los asuntos abiertos y de las personas del ARCHIVO
+   (alumnado y personal), encuentra las que llevan el número de una persona de hoy pero con otro nombre, y por
+   cada una ofrece «Apuntar el cambio y juntar las carpetas»: añade una línea `origen: 'huella'` a su historia
+   (js/cambios-de-datos.js) y renombra las carpetas con `TerceroRenombrar`, el mismo camino de «Cambiar los datos».
+   Nada se cambia sin pulsar. En «solo consulta» se ve la lista y no sale ningún botón.
+   ============================================================ */
+var CambiosAnteriores = (function () {
+  var CLASES = ['ALUMNADO', 'PERSONAL'];
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function sinPermiso() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function norm(t) { return U.normalizar(t).replace(/\s+/g, ' ').trim(); }
+  function sinNumero(texto) { return String(texto || '').trim().replace(/\s+\S+$/, ''); }
+  function apellidosDe(nombre) { var i = String(nombre || '').indexOf(','); return i === -1 ? '' : nombre.slice(0, i); }
+
+  /* Sin la coma ni los espacios de más: «Aguilar Ponce,Lucía» y «Aguilar Ponce, Lucía» son lo mismo. */
+  function mismoNombre(a, b) {
+    var x = norm(a).replace(/,\s*/g, ' '), y = norm(b).replace(/,\s*/g, ' ');
+    return x === y || y.indexOf(x) === 0 || x.indexOf(y) === 0;
+  }
+
+  /* Los textos de tercero que hay en las carpetas: { texto, categoria|'' , donde: 'asunto'|'archivo' }. */
+  async function textosDeCarpetas() {
+    var salida = [];
+    (App.E.listaAbiertos || []).forEach(function (a) {
+      var leido = Nombres.leer(a.nombre, App.E.tipos);
+      var t = leido && leido.resto ? Nombres.terceroDeResto(leido.resto) : '';
+      if (t) salida.push({ texto: t, categoria: (leido && leido.categoria) || '', donde: 'asunto' });
+    });
+    for (var i = 0; i < CLASES.length; i++) {
+      var dir = null;
+      try { dir = App.E.archivo ? await App.E.archivo.getDirectoryHandle(CLASES[i]) : null; } catch (e) { dir = null; }
+      if (!dir) continue;
+      (await Carpetas.subcarpetas(dir)).forEach(function (c) { salida.push({ texto: c.nombre, categoria: CLASES[i], donde: 'archivo' }); });
+    }
+    return salida;
+  }
+
+  /* Pura en lo que importa: dado el texto de una carpeta y la lista de una clase, la persona de hoy y el nombre
+     antiguo si la carpeta lleva su número con otro nombre; si no, null. */
+  function huella(texto, clase, lista) {
+    var p = Datos.porNumeroDelTexto(lista, texto)[0];
+    if (!p) return null;
+    var antes = sinNumero(texto);
+    if (mismoNombre(antes, p.nombre)) return null;
+    /* Personal: el número son solo cuatro caracteres, así que además se pide que compartan algún apellido. */
+    if (clase === 'PERSONAL') {
+      var a = norm(apellidosDe(antes)).split(' '), b = norm(apellidosDe(p.nombre)).split(' ');
+      if (!a.some(function (w) { return w && b.indexOf(w) !== -1; })) return null;
+    }
+    return { persona: p, nombreAntes: antes };
+  }
+
+  /* [{ clave, categoria, persona, nombreAntes, nombreDespues, textoActual, textos: [textos de carpeta], donde: [..] }] */
+  async function buscar() {
+    var d = await CambiosDeDatos.leer();
+    var conocidos = {};
+    d.lineas.forEach(function (l) { (conocidos[l.clave] = conocidos[l.clave] || []).push(norm(l.nombreAntes)); });
+    d.pendientes.forEach(function (p) { (conocidos[p.clave] = conocidos[p.clave] || []).push(norm(sinNumero(p.textoAntes))); });
+    var listas = {};
+    for (var i = 0; i < CLASES.length; i++) {
+      try { listas[CLASES[i]] = (await Datos.cargar(App.E.datos, CLASES[i])).lista || []; } catch (e) { listas[CLASES[i]] = []; }
+    }
+    var filas = {};
+    (await textosDeCarpetas()).forEach(function (t) {
+      CLASES.forEach(function (clase) {
+        if (t.categoria && t.categoria !== clase) return;
+        var h = huella(t.texto, clase, listas[clase]);
+        if (!h) return;
+        var clave = CambiosDeDatos.claveDe(h.persona, clase);
+        if ((conocidos[clave] || []).indexOf(norm(h.nombreAntes)) !== -1) return;
+        var k = clave + '|' + norm(h.nombreAntes);
+        var f = filas[k] || (filas[k] = { clave: clave, categoria: clase, persona: h.persona, nombreAntes: h.nombreAntes, nombreDespues: h.persona.nombre,
+          textoActual: App.textoTercero(Object.assign({ categoria: clase }, h.persona)), textos: [], donde: [] });
+        if (f.textos.indexOf(t.texto) === -1) f.textos.push(t.texto);
+        f.donde.push(t.donde === 'archivo' ? 'ARCHIVO › ' + clase + ' › ' + t.texto : 'asunto abierto con ' + t.texto);
+      });
+    });
+    return Object.keys(filas).map(function (k) { return filas[k]; });
+  }
+
+  /* Apunta la línea y renombra las carpetas. Devuelve cuántas carpetas cambiaron de nombre. */
+  async function juntar(f) {
+    if (sinPermiso()) return 0;
+    var cambios = CambiosDeDatos._diferencias(f.categoria, { nombre: f.nombreAntes, sexo: '' }, { nombre: f.nombreDespues, sexo: '' });
+    if (cambios.length) {
+      await CambiosDeDatos.apuntarLinea({ clave: f.clave, categoria: f.categoria, cambios: cambios, nombreAntes: f.nombreAntes,
+        nombreDespues: f.nombreDespues, como: 'encontrado en sus carpetas' }, 'huella');
+    }
+    var cambiadas = 0;
+    for (var i = 0; i < f.textos.length; i++) {
+      var info = { categoria: f.categoria, textoAntes: f.textos[i], textoDespues: f.textoActual };
+      var res = await TerceroRenombrar.aplicar(info, await TerceroRenombrar.preparar(info));
+      cambiadas += res.renombrados;
+    }
+    try { Datos.olvidar(); if (App.verAbiertos) await App.verAbiertos(); } catch (e) { /* se pondrá al día al recargar */ }
+    return cambiadas;
+  }
+
+  /* ---------- el bloque de Herramientas ---------- */
+
+  function $(id) { return document.getElementById(id); }
+
+  async function mirar() {
+    var salida = $('cambios-anteriores-salida');
+    if (!salida || salida.dataset.mirando) return;
+    salida.dataset.mirando = '1';
+    salida.innerHTML = '<p class="suave">Mirando las carpetas…</p>';
+    try {
+      var filas = await buscar();
+      var consulta = sinPermiso();
+      if (!filas.length) {
+        salida.innerHTML = '<p>No he encontrado ninguna carpeta con un nombre distinto del de hoy.</p>';
+      } else {
+        salida.innerHTML = '<p class="explica">Estas carpetas llevan el número de una persona, pero con otro nombre. Nada cambia hasta que pulses el botón de cada una.</p>' +
+          '<ul class="lista-cambios-anteriores" style="padding-left:0;list-style:none">' + filas.map(function (f, i) {
+            return '<li data-fila="' + i + '" style="margin:8px 0"><b>' + esc(f.nombreAntes) + ' → ' + esc(f.nombreDespues) + '</b>' +
+              '<ul style="margin:2px 0 4px;padding-left:20px">' + f.donde.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+              (consulta ? '' : '<button type="button" class="boton" data-juntar="' + i + '">Apuntar el cambio y juntar las carpetas</button>') + '</li>';
+          }).join('') + '</ul>';
+        salida.querySelectorAll('[data-juntar]').forEach(function (b) {
+          b.onclick = async function () {
+            var f = filas[+b.dataset.juntar];
+            try {
+              await U.mientrasGuarda(b, function () { return juntar(f); });
+              U.aviso('Cambio apuntado. Las carpetas de ' + f.nombreDespues + ' tienen ya el nombre de hoy.', 'bueno');
+            } catch (e) { U.fallo('No he podido juntar las carpetas', e); }
+            delete salida.dataset.mirando;
+            mirar();
+          };
+        });
+      }
+    } catch (e) {
+      salida.innerHTML = '';
+      U.fallo('No he podido mirar las carpetas', e);
+    }
+    delete salida.dataset.mirando;
+  }
+
+  function crear() {
+    if ($('bloque-cambios-anteriores')) return;
+    var pantalla = $('ajustes-tab-mantenimiento');
+    if (!pantalla || !(window.Gestor && Gestor.carpetaGestor && Gestor.carpetaGestor())) return;
+    var d = document.createElement('details');
+    d.className = 'bloque-ajustes';
+    d.id = 'bloque-cambios-anteriores';
+    d.innerHTML = '<summary><span class="bloque-titulo">Buscar cambios de nombre anteriores</span>' +
+      '<span class="bloque-pie">Encuentra carpetas con el nombre antiguo de una persona y apunta el cambio en su ficha</span></summary>' +
+      '<div class="bloque-cuerpo"><div id="cambios-anteriores-salida"></div></div>';
+    pantalla.appendChild(d);
+    d.addEventListener('toggle', function () { if (d.open) mirar(); });
+  }
+
+  return { crear: crear, buscar: buscar, juntar: juntar, mirar: mirar, _huella: huella };
+})();
+window.CambiosAnteriores = CambiosAnteriores;
 
 ;
 /* ---- js/medidas-enganches.js ---- */
