@@ -12946,7 +12946,7 @@ var Datos = (function () {
                            'Fecha de nacimiento', 'Teléfono de contacto', 'Correo de contacto',
                            'Curso de alta', 'Plaza para el curso', 'Curso solicitado'] },
     PERSONAL: { fichero: 'personal.csv',
-                cabecera: ['Nombre', 'Documento', 'Puesto', 'Teléfono', 'Correo'] },
+                cabecera: ['Nombre', 'Documento', 'Puesto', 'Teléfono', 'Correo', 'Fecha de cese'] },   /* fila 1006: la fecha de cese de quien se dio de alta a mano */
     /* El nombre comercial es el rótulo del negocio, que muchas veces no
        tiene nada que ver con la razón social: "Papelería La Pluma Azul"
        de un autónomo que se llama Antonio Prueba Inventado. Se busca por
@@ -13022,6 +13022,8 @@ var Datos = (function () {
         var nif = porTitulo(cab, fila, 'NIF', 1);
         var ref = porTitulo(cab, fila, 'Referencia', 1);
         var comercial = porTitulo(cab, fila, 'Nombre comercial', -1);
+        /* Fila 1006: quien se dio de alta a mano puede llevar fecha de cese; con ella ya pasada no está en el centro. */
+        var cese = categoria === 'PERSONAL' ? porTitulo(cab, fila, 'Fecha de cese', -1) : '';
         lista.push({
           nombre: nombre,
           documento: categoria === 'PERSONAL' ? doc : '',
@@ -13029,7 +13031,7 @@ var Datos = (function () {
           referencia: categoria === 'OTROS' ? ref : '',
           comercial: categoria === 'EMPRESAS' ? comercial : '',
           campos: campos, categoria: categoria, deSeneca: false,
-          enElCentro: true, fechaCese: '', puesto: campos['Puesto'] || '',
+          enElCentro: !(cese && U.yaPaso(cese)), fechaCese: cese, puesto: campos['Puesto'] || '',
           busca: U.normalizar([nombre, doc, nif, ref, comercial,
                                campos['Puesto'] || ''].join(' '))
         });
@@ -13694,19 +13696,26 @@ var Datos = (function () {
 
     /* Y encima, los que se han dado de alta a mano: conserjería,
        administración, limpieza… todo lo que Séneca no lista. Si alguien
-       está en las dos listas manda Séneca, que es el dato bueno. */
+       está en las dos listas manda Séneca, que es el dato bueno: la ficha
+       hecha a mano con el mismo nombre ya no se esconde (fila 1006), sale
+       marcada «repetida con Séneca» y no cuenta como persona en el centro. */
     var manual = await I.cargarLista(dirDatos, 'PERSONAL', 'PERSONAL_MANUAL');
     for (var m = 0; m < manual.lista.length; m++) {
       var p = manual.lista[m];
-      if (vistos[U.normalizar(p.nombre)]) continue;
+      if (vistos[U.normalizar(p.nombre)]) { p.repetidaConSeneca = true; p.enElCentro = false; }
       p.cursos = [];
       p.cursoUltimo = '';
       p.esteCurso = true;
       lista.push(p);
-      enElCentro++;
+      if (p.enElCentro) enElCentro++;
     }
 
-    lista.sort(function (a, b) { return U.normalizar(a.nombre) < U.normalizar(b.nombre) ? -1 : 1; });
+    /* Con el mismo nombre (fila 1006: la hecha a mano repetida), delante la de Séneca: quien busca por el nombre da con ella. */
+    lista.sort(function (a, b) {
+      var x = U.normalizar(a.nombre), y = U.normalizar(b.nombre);
+      if (x !== y) return x < y ? -1 : 1;
+      return a.deSeneca === b.deSeneca ? 0 : (a.deSeneca ? -1 : 1);
+    });
     I.CACHE.PERSONAL = {
       lista: lista,
       fichero: resumen.length ? resumen[resumen.length - 1].fichero : null,
@@ -13716,7 +13725,13 @@ var Datos = (function () {
     return I.CACHE.PERSONAL;
   }
 
+  /* Fila 1006: una ficha hecha a mano que solo está fuera por repetida con Séneca (no por su cese). */
+  function soloRepetida(p) {
+    return !!(p && p.repetidaConSeneca && !(p.fechaCese && U.yaPaso(p.fechaCese)));
+  }
+
   Object.assign(Datos, {
+    soloRepetida: soloRepetida,
     cursoDelFichero: cursoDelFichero, cursoEnElNombre: cursoEnElNombre, claseDeFichero: claseDeFichero,
     clavePersona: clavePersona
   });
@@ -13946,6 +13961,8 @@ window.DatosPersonalHecho = DatosPersonalHecho;
       meter('Situación', persona.fechaCese
         ? 'En el centro hasta el ' + persona.fechaCese
         : 'En el centro');
+    } else if (persona.repetidaConSeneca && Datos.soloRepetida(persona)) {
+      meter('Situación', 'Repetida con Séneca (está también en el listado de Séneca)');
     } else if (persona.esteCurso) {
       meter('Situación', 'Ya no está en el centro' +
         (persona.fechaCese ? '  ·  cesó el ' + persona.fechaCese : ''));
@@ -14057,6 +14074,8 @@ window.DatosPersonalHecho = DatosPersonalHecho;
       r.nombre = persona.nombre || '';
       if (persona.enElCentro) {
         r.grupo = { texto: persona.puesto || '', clase: '' };
+      } else if (persona.repetidaConSeneca && Datos.soloRepetida(persona)) {
+        r.grupo = { texto: 'REPETIDA CON SÉNECA', clase: 'ambar', detalle: '' };
       } else {
         var detallePersonal = persona.cursoUltimo ? 'último curso aquí: ' + persona.cursoUltimo : '';
         r.grupo = { texto: 'YA NO ESTÁ', clase: 'ambar', detalle: detallePersonal };
@@ -14274,7 +14293,7 @@ window.DatosPersonalHecho = DatosPersonalHecho;
      Solo tiene sentido para quien se dio de alta a mano: quitar a
      alguien de Séneca de aquí no tendría ningún efecto, porque el
      fichero de Séneca no lo escribe la aplicación. */
-  function quitarDeLista(dirDatos, categoria, nombre) {
+  function quitarDeLista(dirDatos, categoria, nombre, documento) {
     var def = LISTAS[categoria];
     return enFila(def.fichero, async function () {
       var actual = await releer(dirDatos, categoria);
@@ -14282,7 +14301,9 @@ window.DatosPersonalHecho = DatosPersonalHecho;
       var quitado = null;
       var filas = [];
       actual.lista.forEach(function (p) {
-        if (!quitado && U.normalizar(p.nombre) === buscado) { quitado = p; return; }
+        /* Fila 1006: con dos fichas del mismo nombre (una hecha a mano y repetida), se quita la del documento que se pase. */
+        var mismoDoc = documento === undefined || U.normalizar(p.documento || '') === U.normalizar(documento || '');
+        if (!quitado && U.normalizar(p.nombre) === buscado && mismoDoc) { quitado = p; return; }
         filas.push(filaDe(def, p.campos));
       });
       if (!quitado) return null;
@@ -20686,7 +20707,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '16-dic-2026 · 23:51';
+App.VERSION = '17-dic-2026 · 14:46';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20839,6 +20860,7 @@ App.VERSION = '16-dic-2026 · 23:51';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1006', fecha: '2026-12-17', texto: 'La ficha del personal dada de alta a mano dice «Dada de alta a mano» y, en «Cambiar los datos», tiene una casilla «Fecha de cese»: con una fecha ya pasada deja de salir como personal actual (también en las etiquetas). Si tiene el mismo nombre que una persona de Séneca, ya no se esconde: sale con «Repetida con Séneca».' },
   { id: '1004', fecha: '2026-12-16', texto: 'Si una persona del personal o un tutor legal pasa de NIE a DNI, Inicio avisa «Ha cambiado el documento de …» y, al decir que es la misma persona, sus carpetas toman el número nuevo y su historia la sigue. En su ficha, «Es la misma persona que…» lo hace a mano.' },
   { id: '1003', fecha: '2026-12-16', texto: 'Cuando Séneca trae a una tutora o un tutor legal con otro nombre, otros apellidos u otro sexo, su ficha lo apunta en «Cambios de sus datos»; si tiene carpetas, sale además el aviso de Inicio. Si un alumno pasa de NIE a DNI, también queda apuntado en su ficha.' },
   { id: '999', fecha: '2026-12-16', texto: 'En la ficha de una persona puedes apuntar un cambio de nombre, apellidos o sexo anterior, corregirlo o borrarlo, y colgar el documento que lo justifica. En Herramientas, «Buscar cambios de nombre anteriores» encuentra carpetas con el nombre antiguo y las junta.' },
@@ -26762,7 +26784,11 @@ App.motivoFuera = function (p) {
 App.piePersona = function (p) {
   var trozos = [];
   if (p.puesto) trozos.push(p.puesto);
-  if (!p.enElCentro) trozos.push('Ya no está en el centro' + App.motivoFuera(p));
+  if (!p.enElCentro) {
+    /* Fila 1006: la hecha a mano repetida con Séneca no «ya no está»: está repetida; con cese pasado, desde cuándo. */
+    if (p.repetidaConSeneca && Datos.soloRepetida(p)) trozos.push('Repetida con Séneca');
+    else trozos.push('Ya no está en el centro' + App.motivoFuera(p));
+  }
   if (!p.deSeneca) trozos.push('alta a mano');
   var texto = trozos.join('  ·  ');
   if (p.documento) texto += (texto ? '  ·  ' : '') + 'DNI ' + p.documento;
@@ -28271,6 +28297,50 @@ window.AltaSolicitante = (function () {
         puestos[CAMPO.nac] = nacE.value && nacE.value !== R.aIso(original) ? esp(nacE.value) : (nacE.value ? original : '');
       };
       return g;
+    }
+  };
+})();
+
+;
+/* ---- js/personal-fecha-cese.js ---- */
+/* ============================================================
+   personal-fecha-cese.js — la casilla «Fecha de cese» de «Cambiar los datos» del personal dado de alta a mano
+   (fila 1006, docs/1006-FICHA-A-MANO-CON-CESE.md).
+
+   Se engancha a `App.cuadroDeTercero` (js/tercero-cuadro.js) por `App.GANCHOS_TERCERO.PERSONAL`. Solo sale al
+   cambiar los datos de alguien ya guardado (`opciones.propio`); el alta nueva no la pide. La fecha se guarda como la
+   escribe Séneca, dd/mm/aaaa; vacía, o por llegar, la persona sigue en el centro.
+   ============================================================ */
+(function () {
+  var CESE = 'Fecha de cese';
+
+  function aIso(texto) {
+    var f = U.aFecha(texto);
+    if (!f) return '';
+    return f.getFullYear() + '-' + String(f.getMonth() + 1).padStart(2, '0') + '-' + String(f.getDate()).padStart(2, '0');
+  }
+  function aEsp(iso) { var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+
+  App.GANCHOS_TERCERO = App.GANCHOS_TERCERO || {};
+  App.GANCHOS_TERCERO.PERSONAL = {
+    html: function (c, valores, opciones) {
+      if (c !== CESE) return null;
+      if (!opciones || !opciones.propio) return '';   /* el alta no la pide */
+      return '<label class="etiqueta" for="alta-fecha-cese">Fecha de cese</label>' +
+        '<input class="campo alta-campo" type="date" id="alta-fecha-cese" data-campo="' + CESE + '" value="' + U.escapar(aIso(valores[c])) + '">' +
+        '<div class="suave">Si la dejas vacía o por llegar, sigue en el centro. Con una fecha ya pasada, deja de salir como personal actual.</div>';
+    },
+    abrir: function (valores) {
+      return {
+        cerrar: function () {},
+        /* Lo que ya estaba se guarda tal cual; solo lo cambiado se escribe como dd/mm/aaaa. */
+        leer: function (puestos) {
+          if (!(CESE in puestos)) return;
+          var original = String(valores[CESE] || '').trim();
+          var nuevo = puestos[CESE];
+          puestos[CESE] = nuevo ? (nuevo === aIso(original) ? original : aEsp(nuevo)) : '';
+        }
+      };
     }
   };
 })();
@@ -54278,6 +54348,7 @@ var FichaTerceroAlumno = (function () {
       { titulo: 'Puesto', valor: persona.puesto },
       { titulo: 'Situación', valor: persona.enElCentro
           ? 'En el centro' + (persona.fechaCese ? ' hasta el ' + persona.fechaCese : '')
+          : persona.repetidaConSeneca && Datos.soloRepetida(persona) ? 'Repetida con Séneca'
           : ('Ya no está en el centro' + (persona.cursoUltimo ? ' · último curso aquí: ' + persona.cursoUltimo : '')) }
     ]);
     var contacto = filasHtml(dest.destacados.filter(function (f) {
@@ -65152,6 +65223,19 @@ var FichaPersona = (function () {
     });
   }
 
+  /* Lo que se lee debajo del nombre del personal. Fila 1006: quien se dio de alta a mano lo dice, y con su fecha de cese
+     ya pasada dice desde cuándo no está; la ficha hecha a mano con el nombre de una de Séneca dice que está repetida. */
+  function situacionDePersonal(p) {
+    var amano = p.deSeneca === false;
+    var cese = amano && p.fechaCese && U.yaPaso(p.fechaCese) ? p.fechaCese : '';
+    var trozos = [p.puesto];
+    if (cese) trozos.push('Ya no está en el centro desde el ' + cese);
+    else if (!Datos.soloRepetida(p)) trozos.push(p.enElCentro ? 'En el centro' : 'Ya no está en el centro' + (window.App && App.motivoFuera ? App.motivoFuera(p) : ''));
+    if (amano) trozos.push('Dada de alta a mano');
+    if (p.repetidaConSeneca) trozos.push('Repetida con Séneca');
+    return trozos.filter(Boolean);
+  }
+
   function pintarPersonal(p, o, raiz, rejilla) {
     var dp = Datos.destacadosPersona(p);
     var dni = p.documento || '';
@@ -65159,7 +65243,7 @@ var FichaPersona = (function () {
     var puesto = dp.destacados.filter(function (f) { return ['DNI', 'Puesto', 'Situación'].indexOf(f.titulo) === -1; });
     var restoPersonal = dp.resto.filter(function (f) { return U.normalizar(f.valor) !== U.normalizar(p.nombre); });   /* el nombre ya está arriba */
     var cab = document.createElement('div');
-    cab.innerHTML = cabeceraSimple(p, [p.puesto, p.enElCentro ? 'En el centro' : 'Ya no está en el centro' + (window.App && App.motivoFuera ? App.motivoFuera(p) : '')].filter(Boolean).join(' · '), dni);
+    cab.innerHTML = cabeceraSimple(p, situacionDePersonal(p).join(' · '), dni);
     var cabecera = cab.firstChild;
     var ac = document.createElement('div'); ac.id = 'ficha-persona-acciones'; ac.className = 'fp-acciones';
     cabecera.appendChild(ac);
@@ -109347,7 +109431,7 @@ var Papelera = (function () {
         try {
           await I.mandarDato('tercero', p.nombre, { categoria: p.categoria },
             { campos: Object.assign({}, p.campos) });
-          await Datos.quitarDeLista(App.E.datos, p.categoria, p.nombre);
+          await Datos.quitarDeLista(App.E.datos, p.categoria, p.nombre, p.documento || '');
           Datos.olvidar(p.categoria);
           U.aviso('Mandado a la papelera.', 'bueno');
           App.pintarPersonas();
