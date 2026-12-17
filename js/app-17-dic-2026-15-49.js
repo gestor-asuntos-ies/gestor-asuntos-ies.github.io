@@ -20738,7 +20738,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '17-dic-2026 · 15:21';
+App.VERSION = '17-dic-2026 · 15:49';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20891,6 +20891,7 @@ App.VERSION = '17-dic-2026 · 15:21';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1008', fecha: '2026-12-17', texto: 'En la ficha del personal hecha a mano, «Pasar a Administraciones…» lleva un organismo o un centro dado de alta por error a una Administración que ya existe (con su departamento) o a una nueva, con sus asuntos abiertos y cerrados. En Herramientas, «Pasar a Administraciones» también deja elegir «A una que ya existe…».' },
   { id: '1007', fecha: '2026-12-17', texto: 'En la ficha del personal hecha a mano, «Es la misma persona que…» la une a la persona buena (por ejemplo, la que trajo Séneca): sus asuntos y sus carpetas pasan a ella, su teléfono y su correo se ven en su ficha («De la ficha hecha a mano») y la ficha hecha a mano deja de salir en las listas.' },
   { id: '1006', fecha: '2026-12-17', texto: 'La ficha del personal dada de alta a mano dice «Dada de alta a mano» y, en «Cambiar los datos», tiene una casilla «Fecha de cese»: con una fecha ya pasada deja de salir como personal actual (también en las etiquetas). Si tiene el mismo nombre que una persona de Séneca, ya no se esconde: sale con «Repetida con Séneca».' },
   { id: '1004', fecha: '2026-12-16', texto: 'Si una persona del personal o un tutor legal pasa de NIE a DNI, Inicio avisa «Ha cambiado el documento de …» y, al decir que es la misma persona, sus carpetas toman el número nuevo y su historia la sigue. En su ficha, «Es la misma persona que…» lo hace a mano.' },
@@ -29444,6 +29445,8 @@ var TerceroRenombrar = (function () {
           catch (eR) { delete App.E.recienRenombrados[viejo]; throw eR; }
           var extra = { tercero: info.textoDespues, editadoEl: U.ahora(), editadoPor: App.E.usuario };
           if (info.personaNueva) extra.contacto = Datos.fotoDeContacto(info.personaNueva, info.categoria);
+          if (info.categoriaNueva) extra.categoria = info.categoriaNueva;   /* fila 1008: pasa a otra categoría */
+          if (info.departamento !== undefined) extra.departamento = info.departamento;   /* fila 1008: el departamento de la Administración (o null) */
           await AsuntoRenombrar.mover(viejo, nuevo, extra);
         });
         resultado.renombrados++;
@@ -29473,7 +29476,7 @@ var TerceroRenombrar = (function () {
   /* ---------- paso 5: los demás sitios con el texto viejo ---------- */
 
   async function ponerAlDia(info, resultado) {
-    var viejo = info.textoAntes, nuevo = info.textoDespues, cat = info.categoria;
+    var viejo = info.textoAntes, nuevo = info.textoDespues, cat = info.categoria, catNueva = info.categoriaNueva || cat;   /* fila 1008: la categoría puede cambiar */
 
     /* Relacionados de los asuntos abiertos. */
     try {
@@ -29483,13 +29486,13 @@ var TerceroRenombrar = (function () {
         var rel = ficha && Array.isArray(ficha.relacionados) ? ficha.relacionados : [];
         if (!rel.some(function (r) { return r && r.categoria === cat && r.nombre === viejo; })) continue;
         await App.anotarLista(abiertas[i], 'relacionados',
-          { quitar: [{ categoria: cat, nombre: viejo }], anadir: [{ categoria: cat, nombre: nuevo }] });
+          { quitar: [{ categoria: cat, nombre: viejo }], anadir: [{ categoria: catNueva, nombre: nuevo }] });
         /* Fila 293: lo que se le hizo (`generadoDe` de sus documentos) sigue siendo suyo. */
-        if (window.PersonasDelGrupo) await PersonasDelGrupo.alRenombrar(abiertas[i], cat, viejo, nuevo);
-        if (window.DatosDeLista) await DatosDeLista.alRenombrarPersona(abiertas[i], cat, viejo, nuevo);   /* fila 722: sus datos de la lista */
+        if (catNueva === cat && window.PersonasDelGrupo) await PersonasDelGrupo.alRenombrar(abiertas[i], cat, viejo, nuevo);
+        if (catNueva === cat && window.DatosDeLista) await DatosDeLista.alRenombrarPersona(abiertas[i], cat, viejo, nuevo);   /* fila 722: sus datos de la lista */
       }
     } catch (e) { resultado.fallos.push('los relacionados de otros asuntos: ' + U.mensajeDeError(e)); }
-    if (window.Actividades) await Actividades.alRenombrarPersona(cat, viejo, nuevo);   /* fila 306: su nombre en el profesorado de las actividades */
+    if (catNueva === cat && window.Actividades) await Actividades.alRenombrarPersona(cat, viejo, nuevo);   /* fila 306: su nombre en el profesorado de las actividades */
 
     /* Grupos. */
     try {
@@ -29501,7 +29504,7 @@ var TerceroRenombrar = (function () {
           if (!miembros.some(function (m) { return m && m.categoria === cat && m.nombre === viejo; })) continue;
           var nuevos = [], vistos = {};
           miembros.forEach(function (m) {
-            var m2 = (m && m.categoria === cat && m.nombre === viejo) ? Object.assign({}, m, { nombre: nuevo }) : m;
+            var m2 = (m && m.categoria === cat && m.nombre === viejo) ? Object.assign({}, m, { nombre: nuevo, categoria: catNueva }) : m;
             var k = (m2.categoria || '') + '|' + (m2.nombre || '');
             if (!vistos[k]) { vistos[k] = true; nuevos.push(m2); }
           });
@@ -29517,7 +29520,7 @@ var TerceroRenombrar = (function () {
         try { lista = await Carpetas.leerJson(App.E.gestor, 'recurrentes.json'); } catch (e) { lista = null; }
         if (!Array.isArray(lista)) return;
         var cambiados = 0;
-        lista.forEach(function (r) { if (r && r.tercero === viejo) { r.tercero = nuevo; cambiados++; } });
+        lista.forEach(function (r) { if (r && r.tercero === viejo && (!r.categoria || r.categoria === cat)) { r.tercero = nuevo; if (r.categoria) r.categoria = catNueva; cambiados++; } });
         if (!cambiados) return;
         await Copias.guardar(App.E.gestor, 'recurrentes.json', lista);
         if (window.Recurrentes && Recurrentes._cargar) { try { await Recurrentes._cargar(); } catch (e) { /* se relee al volver */ } }
@@ -128913,12 +128916,14 @@ var AdministracionesTraer = (function () {
 
   /* `c`, el candidato; `elegido`, { clase, corto, codigo }. Lanza si falla lo principal. */
   async function pasarUno(c, elegido) {
-    var o = await A.alta(App.E.datos, {
+    /* Fila 1008: `elegido.existente` = { org, dep }: una Administración que ya existe (y su departamento), sin dar de alta otra. */
+    var o = elegido.existente ? elegido.existente.org : await A.alta(App.E.datos, {
       clase: elegido.clase, corto: elegido.corto, codigoCentro: elegido.codigo,
       oficial: c.persona ? c.persona.nombre : propuesta(c.tercero).corto,
       correo: datoDe(c.persona, /correo|e-?mail/), telefono: datoDe(c.persona, /telefono|movil/)
     });
     var antes = c.tercero, despues = A.tercero(o);
+    var dep = elegido.existente && elegido.existente.dep ? A.departamentoParaFicha(o, elegido.existente.dep.id) : null;
 
     /* Los abiertos: carpeta y ficha (con hitos, notas y presencia). */
     var abiertos = (App.E.listaAbiertos || []).filter(function (a) {
@@ -128930,7 +128935,7 @@ var AdministracionesTraer = (function () {
         if (await Carpetas.existe(App.E.abiertos, nuevo)) throw new Error('Ya hay un asunto abierto que se llama «' + nuevo + '».');
         await Carpetas.renombrar(App.E.abiertos, viejo, nuevo);
       }
-      await AsuntoRenombrar.mover(viejo, nuevo, { categoria: CAT, tercero: despues });
+      await AsuntoRenombrar.mover(viejo, nuevo, elegido.existente ? { categoria: CAT, tercero: despues, departamento: dep } : { categoria: CAT, tercero: despues });
     }
 
     /* Los archivados: copiar, comprobar y borrar, como al archivar. */
@@ -129013,6 +129018,7 @@ var AdministracionesTraer = (function () {
     cuerpo.className = 'explica';
     cuerpo.textContent = 'Buscando…';
     vistos = await candidatos();
+    existentes = {};
     var tipos = App.E.tipos.filter(function (t) { return ORIGENES.indexOf(t.categoria) !== -1; });
     cuerpo.className = '';
     cuerpo.innerHTML =
@@ -129030,6 +129036,7 @@ var AdministracionesTraer = (function () {
           '<option value="centro"' + (pr.clase === 'centro' ? ' selected' : '') + '>Centro educativo</option></select>' +
           '<input class="campo adm-traer-corto" value="' + esc(pr.corto) + '" placeholder="Nombre corto">' +
           '<input class="campo adm-traer-codigo" value="' + esc(pr.codigo) + '" placeholder="Código de centro">' +
+          ' <button type="button" class="enlace adm-traer-existe">A una que ya existe…</button><span class="suave adm-traer-existe-dice"></span>' +
           '</div>';
       }).join('') + '</div>' : '<div class="vacio">No hay ningún tercero en OTROS ni en EMPRESAS.</div>') +
       (tipos.length ? '<p class="explica" style="margin-top:12px">Tipos de asunto que pasan también a ADMINISTRACIONES:</p>' +
@@ -129040,12 +129047,25 @@ var AdministracionesTraer = (function () {
       '<p><button type="button" class="boton boton-principal" id="pasar-adm-boton">Pasar los marcados</button></p>' +
       '<div id="pasar-adm-progreso" class="explica oculto"></div>';
     $('pasar-adm-boton').onclick = function () { lanzar(this); };
+    Array.prototype.forEach.call(document.querySelectorAll('.adm-traer-existe'), function (b) { b.onclick = function () { elegirExistente(b.closest('.adm-traer-fila')); }; });
+  }
+
+  /* Fila 1008: una fila puede ir a una Administración que ya existe (con su departamento) en vez de a una nueva. */
+  var existentes = {};
+  async function elegirExistente(fila) {
+    var i = fila.dataset.i, dice = fila.querySelector('.adm-traer-existe-dice');
+    var v = await AdministracionesDestino.elegir('¿A qué Administración pasa?', 'Elige la que ya existe y, si quieres, su departamento.');
+    if (!v) { delete existentes[i]; dice.textContent = ''; ['.adm-traer-clase', '.adm-traer-corto', '.adm-traer-codigo'].forEach(function (s) { fila.querySelector(s).disabled = false; }); return; }
+    existentes[i] = v;
+    dice.textContent = ' → ' + A.tercero(v.org) + (v.dep ? ' · ' + v.dep.nombre : '');
+    ['.adm-traer-clase', '.adm-traer-corto', '.adm-traer-codigo'].forEach(function (s) { fila.querySelector(s).disabled = true; });
   }
 
   async function lanzar(boton) {
     var marcados = [];
     Array.prototype.forEach.call(document.querySelectorAll('.adm-traer-fila'), function (f) {
       if (!f.querySelector('.adm-traer-marca').checked) return;
+      if (existentes[f.dataset.i]) { marcados.push({ candidato: vistos[parseInt(f.dataset.i, 10)], elegido: { existente: existentes[f.dataset.i] } }); return; }
       marcados.push({ candidato: vistos[parseInt(f.dataset.i, 10)], elegido: {
         clase: f.querySelector('.adm-traer-clase').value, corto: f.querySelector('.adm-traer-corto').value.trim(),
         codigo: f.querySelector('.adm-traer-codigo').value.trim() } });
@@ -139659,7 +139679,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -153180,6 +153200,326 @@ var PersonalUnirVentana = (function () {
   return { abrir: abrir, elegir: elegir, cuerpoDe: cuerpoDe };
 })();
 window.PersonalUnirVentana = PersonalUnirVentana;
+
+;
+/* ---- js/administraciones-destino.js ---- */
+/* ============================================================
+   administraciones-destino.js — fila 1008 (docs/1008-PASAR-A-ADMINISTRACIONES-DESDE-LA-FICHA.md): elegir una
+   Administración que YA existe (organismo o centro) y, si se quiere, uno de sus departamentos. Son dos casillas que se
+   buscan escribiendo (no desplegables): la segunda sale al elegir la primera, con el árbol de departamentos del
+   elegido, y se puede dejar sin departamento.
+     - `pintar(contenedor, alCambiar)`: dibuja las casillas dentro de `contenedor` y devuelve { valor() , poner(o, dep) }.
+       `valor()` da { org, dep } (`org` null si aún no se ha elegido; `dep` null si no se ha elegido departamento).
+     - `elegir(titulo)`: un cuadro solo con ellas; devuelve { org, dep } o null (lo usa Ajustes › Mantenimiento).
+   ============================================================ */
+var AdministracionesDestino = (function () {
+  var A = window.Administraciones;
+  function esc(t) { return U.escapar(String(t)); }
+
+  function buscador(campo, caja, lista, texto, alElegir) {
+    function pintar() {
+      var palabras = U.normalizar(campo.value).trim().split(/\s+/).filter(Boolean);
+      caja.innerHTML = '';
+      if (!palabras.length) return;
+      lista.filter(function (x) { var n = U.normalizar(texto(x)); return palabras.every(function (w) { return n.indexOf(w) !== -1; }); })
+        .slice(0, 30).forEach(function (x) {
+          var li = document.createElement('li'), b = document.createElement('button');
+          b.type = 'button'; b.className = 'enlace'; b.textContent = texto(x);
+          b.onclick = function () { alElegir(x); };
+          li.appendChild(b); caja.appendChild(li);
+        });
+    }
+    campo.oninput = pintar;
+  }
+
+  async function pintar(contenedor, alCambiar) {
+    await A.cargar(App.E.datos);
+    var orgs = A.enMemoria().organismos.slice().sort(function (a, b) { return U.normalizar(A.tercero(a)) < U.normalizar(A.tercero(b)) ? -1 : 1; });
+    var estado = { org: null, dep: null };
+    contenedor.innerHTML =
+      '<div id="ad-parte-org"><input type="text" class="campo" id="ad-buscar" autocomplete="off" placeholder="Escribe el organismo o el centro">' +
+      '<ul id="ad-res" style="margin:6px 0;padding-left:0;list-style:none;max-height:10em;overflow-y:auto"></ul></div>' +
+      '<div id="ad-org-elegido" class="explica oculto"></div>' +
+      '<div id="ad-parte-dep" class="oculto"><input type="text" class="campo" id="ad-dep-buscar" autocomplete="off" placeholder="Escribe el departamento (o déjalo sin departamento)">' +
+      '<ul id="ad-dep-res" style="margin:6px 0;padding-left:0;list-style:none;max-height:10em;overflow-y:auto"></ul></div>' +
+      '<div id="ad-dep-elegido" class="explica oculto"></div>';
+    function $(id) { return contenedor.querySelector('#' + id); }
+    function avisar() { if (alCambiar) alCambiar(); }
+
+    function verDep() {
+      var d = $('ad-dep-elegido');
+      d.classList.toggle('oculto', !estado.org);
+      d.innerHTML = estado.dep ? 'Departamento: <b>' + esc(estado.dep.nombre) + '</b> <button type="button" class="enlace" id="ad-quitar-dep">Sin departamento</button>'
+        : 'Sin departamento.';
+      var q = $('ad-quitar-dep');
+      if (q) q.onclick = function () { estado.dep = null; verDep(); avisar(); };
+    }
+    function elegirOrg(o) {
+      estado.org = o; estado.dep = null;
+      $('ad-parte-org').classList.add('oculto');
+      var e = $('ad-org-elegido');
+      e.classList.remove('oculto');
+      e.innerHTML = 'Administración: <b>' + esc(A.tercero(o)) + '</b> <button type="button" class="enlace" id="ad-cambiar-org">Cambiar</button>';
+      $('ad-cambiar-org').onclick = function () {
+        estado.org = null; estado.dep = null;
+        e.classList.add('oculto'); $('ad-parte-org').classList.remove('oculto'); $('ad-parte-dep').classList.add('oculto');
+        $('ad-dep-elegido').classList.add('oculto'); $('ad-buscar').value = ''; $('ad-res').innerHTML = '';
+        avisar();
+      };
+      var deps = A.aplanar(o);
+      $('ad-parte-dep').classList.toggle('oculto', !deps.length);
+      $('ad-dep-buscar').value = ''; $('ad-dep-res').innerHTML = '';
+      buscador($('ad-dep-buscar'), $('ad-dep-res'), deps, function (x) { return x.nombre; }, function (x) {
+        estado.dep = x; $('ad-dep-res').innerHTML = ''; $('ad-dep-buscar').value = ''; verDep(); avisar();
+      });
+      verDep(); avisar();
+    }
+    buscador($('ad-buscar'), $('ad-res'), orgs, function (o) { return A.tercero(o); }, elegirOrg);
+    return { valor: function () { return { org: estado.org, dep: estado.dep }; } };
+  }
+
+  /* Un cuadro con solo las dos casillas. Devuelve { org, dep } o null. */
+  async function elegir(titulo, explicacion) {
+    var promesa = U.preguntar(titulo, (explicacion ? '<p class="explica">' + esc(explicacion) + '</p>' : '') + '<div id="ad-cuadro"></div>', 'Elegir');
+    var aceptar = document.getElementById('cuadro-aceptar');
+    aceptar.disabled = true;
+    var sel = await pintar(document.getElementById('ad-cuadro'), function () { aceptar.disabled = !sel.valor().org; });
+    var ok = await promesa;
+    aceptar.disabled = false;
+    var v = sel.valor();
+    return ok && v.org ? v : null;
+  }
+
+  return { pintar: pintar, elegir: elegir };
+})();
+window.AdministracionesDestino = AdministracionesDestino;
+
+;
+/* ---- js/personal-a-administraciones.js ---- */
+/* ============================================================
+   personal-a-administraciones.js — fila 1008 (docs/1008-PASAR-A-ADMINISTRACIONES-DESDE-LA-FICHA.md): una ficha del
+   Personal HECHA A MANO por error (en realidad un organismo, un centro o uno de sus departamentos) pasa a
+   Administraciones con sus asuntos.
+     - `planear(manual, destino)`: qué se movería y qué lo impediría (asuntos abiertos en otro ordenador, nombres de
+       carpeta que chocarían, una Administración que ya existe con ese nombre). Todo se comprueba ANTES de mover nada.
+     - `pasar(manual, destino, plano)`: da de alta la Administración (si es nueva), pasa los asuntos abiertos
+       (`TerceroRenombrar.aplicar` con `categoriaNueva`: carpeta, ficha con su departamento, relacionados, grupos y
+       recurrentes), pasa las carpetas archivadas a `ARCHIVO/ADMINISTRACIONES/<ella>` y quita la fila de personal.csv.
+   `destino` es { org, dep } (una que ya existe; `dep` puede ser null) o { nueva: { clase, corto, codigo } }.
+   Nunca de Séneca ni de alumnado. La ventana y el botón: js/personal-a-administraciones-ventana.js.
+   ============================================================ */
+var PersonalAAdministraciones = (function () {
+  var A = window.Administraciones;
+  var CAT = 'PERSONAL', DEST = 'ADMINISTRACIONES';
+
+  function textoAntes(p) { return App.textoTercero({ categoria: CAT, nombre: p.nombre, documento: p.documento || '' }); }
+  function textoDespues(destino) {
+    return destino.org ? A.tercero(destino.org)
+      : Nombres.terceroAdministracion({ clase: destino.nueva.clase, corto: destino.nueva.corto, codigoCentro: destino.nueva.codigo });
+  }
+  function cambiarFinal(nombre, antes, despues) {
+    return nombre.slice(-antes.length) === antes ? nombre.slice(0, nombre.length - antes.length) + despues : nombre;
+  }
+  /* Solo las hechas a mano del Personal y fuera de «solo consulta». */
+  function sePuede(p) { return !!p && p.categoria === CAT && p.deSeneca === false && !(window.SoloConsulta && SoloConsulta.activo()); }
+
+  function datoDe(p, patron) {
+    var campos = (p && p.campos) || {};
+    var k = Object.keys(campos).filter(function (x) { return patron.test(U.normalizar(x)); })[0];
+    return k ? campos[k] : '';
+  }
+
+  async function carpetaDe(categoria, texto) {
+    try {
+      var dir = await App.E.archivo.getDirectoryHandle(categoria);
+      var nombres = (await Carpetas.subcarpetas(dir)).map(function (c) { return c.nombre; });
+      return { dir: dir, nombres: nombres, nombre: nombres.indexOf(texto) !== -1 ? texto : Nombres.carpetaDeTercero(texto, nombres) };
+    } catch (e) { return null; }
+  }
+
+  async function planear(manual, destino) {
+    var antes = textoAntes(manual), despues = textoDespues(destino), problemas = [];
+    var abiertas = (await Carpetas.subcarpetas(App.E.abiertos)).map(function (c) { return c.nombre; })
+      .filter(function (n) { return n.charAt(0) !== '_' && TerceroRenombrar._esDelTercero(n, antes); });
+    try { if (window.Presencia && Presencia.refrescarCache) await Presencia.refrescarCache(); } catch (e) { /* se usa la caché */ }
+    if (destino.nueva) {
+      var d = A.enMemoria();
+      if (!U.limpiarNombre(destino.nueva.corto)) problemas.push('Hace falta el nombre corto.');
+      else if (destino.nueva.clase === 'centro' && !/^\d{8}$/.test(String(destino.nueva.codigo || '').replace(/\D/g, ''))) problemas.push('El código de centro son 8 cifras.');
+      else {
+        var igual = d.organismos.filter(function (o) { return U.normalizar(A.tercero(o)) === U.normalizar(despues) || (destino.nueva.clase !== 'centro' && o.clase !== 'centro' && U.normalizar(o.corto) === U.normalizar(destino.nueva.corto)); })[0];
+        if (igual) problemas.push('Ya hay una Administración que se llama «' + A.tercero(igual) + '»: elige «A una que ya existe».');
+      }
+    }
+    for (var i = 0; i < abiertas.length; i++) {
+      var viejo = abiertas[i], nuevo = cambiarFinal(viejo, antes, despues);
+      var quien = (App.E.ocupados && App.E.ocupados[viejo] && 'otro ordenador') || (window.Presencia && Presencia.ocupantePor(viejo)) || '';
+      if (quien) problemas.push('El asunto «' + viejo + '» lo tiene abierto ' + (typeof quien === 'string' ? quien : 'otro ordenador') + '.');
+      else if (nuevo !== viejo && await Carpetas.existe(App.E.abiertos, nuevo)) problemas.push('Ya hay un asunto abierto que se llama «' + nuevo + '».');
+    }
+    var origen = await carpetaDe(CAT, antes), subs = [], destinoCarpeta = null;
+    if (origen && origen.nombres.indexOf(origen.nombre) !== -1) {
+      subs = (await Carpetas.subcarpetas(await origen.dir.getDirectoryHandle(origen.nombre))).map(function (c) { return c.nombre; });
+      var dc = await carpetaDe(DEST, despues);
+      destinoCarpeta = dc ? dc.nombre : despues;
+      if (dc && dc.nombres.indexOf(dc.nombre) !== -1) {
+        var ya = (await Carpetas.subcarpetas(await dc.dir.getDirectoryHandle(dc.nombre))).map(function (c) { return c.nombre; });
+        subs.forEach(function (s) { if (ya.indexOf(cambiarFinal(s, antes, despues)) !== -1) problemas.push('En el archivo de «' + despues + '» ya hay una carpeta «' + cambiarFinal(s, antes, despues) + '».'); });
+      }
+    }
+    return { antes: antes, despues: despues, afectados: abiertas, abiertos: abiertas.length, archivadas: subs.length, subs: subs,
+      origen: origen && origen.nombre, destinoCarpeta: destinoCarpeta, problemas: problemas };
+  }
+
+  async function moverArchivadas(manual, plano, res) {
+    if (!plano.subs.length) return;
+    var dirOrigen = await (await App.E.archivo.getDirectoryHandle(CAT)).getDirectoryHandle(plano.origen);
+    var destino = await Carpetas.bajar(App.E.archivo, [DEST, plano.destinoCarpeta], true);
+    for (var i = 0; i < plano.subs.length; i++) {
+      var nombre = plano.subs[i], nuevo = cambiarFinal(nombre, plano.antes, plano.despues);
+      try {
+        await Carpetas.trasladar(dirOrigen, nombre, destino, nuevo);
+        res.archivadas++;
+        try {
+          var h = await destino.getDirectoryHandle(nuevo);
+          var ficha = window.FichaArchivo ? await FichaArchivo.leer(h) : null;
+          if (ficha) await FichaArchivo.escribir(h, Object.assign(ficha, { categoria: DEST, tercero: plano.despues }));
+        } catch (e2) { /* la carpeta ya está en su sitio; su ficha se completa al abrirla */ }
+      } catch (e) { res.fallos.push(nombre + ': ' + U.mensajeDeError(e)); }
+    }
+    try {
+      var queda = await Carpetas.contenido(dirOrigen);
+      if (!queda.carpetas.length && !queda.ficheros.length) await (await App.E.archivo.getDirectoryHandle(CAT)).removeEntry(plano.origen);
+    } catch (e3) { /* una carpeta vacía de más no estorba */ }
+    try { if (window.IndiceArchivo && IndiceArchivo.construir) await IndiceArchivo.guardar(await IndiceArchivo.construir()); }
+    catch (e4) { res.fallos.push('el índice del archivo (Reconstruir el índice lo arregla): ' + U.mensajeDeError(e4)); }
+  }
+
+  /* Pasa. Devuelve { organismo, abiertos, archivadas, fallos, saltados }. Quien llama ha mirado antes `planear`. */
+  async function pasar(manual, destino, plano) {
+    var res = { organismo: destino.org || null, abiertos: 0, archivadas: 0, fallos: [], saltados: [] };
+    if (plano.problemas.length) throw new Error(plano.problemas[0]);
+    if (!sePuede(manual)) throw new Error('Esta ficha no se puede pasar a Administraciones.');
+    if (destino.nueva) {
+      res.organismo = await A.alta(App.E.datos, { clase: destino.nueva.clase, corto: destino.nueva.corto, codigoCentro: destino.nueva.codigo,
+        oficial: manual.nombre, correo: datoDe(manual, /correo|e-?mail/), telefono: datoDe(manual, /telefono|movil/) });
+      plano = Object.assign({}, plano, { despues: A.tercero(res.organismo) });
+    }
+    var dep = destino.dep && res.organismo ? A.departamentoParaFicha(res.organismo, destino.dep.id) : null;
+    var info = { categoria: CAT, categoriaNueva: DEST, textoAntes: plano.antes, textoDespues: plano.despues, departamento: dep };
+    var r = await TerceroRenombrar.aplicar(info, { afectados: plano.afectados, archivo: null });
+    res.abiertos = r.renombrados; res.saltados = r.saltados; res.fallos = res.fallos.concat(r.fallos);
+    if (r.saltados.length || res.fallos.length) return res;
+    await moverArchivadas(manual, plano, res);
+    if (res.fallos.length) return res;
+    await Datos.quitarDeLista(App.E.datos, CAT, manual.nombre, manual.documento || '');
+    Datos.olvidar(CAT); Datos.olvidar(DEST);
+    return res;
+  }
+
+  return { sePuede: sePuede, planear: planear, pasar: pasar, textoAntes: textoAntes, textoDespues: textoDespues };
+})();
+window.PersonalAAdministraciones = PersonalAAdministraciones;
+
+;
+/* ---- js/personal-a-administraciones-ventana.js ---- */
+/* ============================================================
+   personal-a-administraciones-ventana.js — fila 1008 (docs/1008-PASAR-A-ADMINISTRACIONES-DESDE-LA-FICHA.md): el botón
+   «Pasar a Administraciones…» de la ficha del Personal hecha a mano y la ventana «¿A qué Administración pasa «…»?».
+   Dos elecciones: «A una que ya existe» (casilla que se busca escribiendo + departamento, que puede quedar sin él) o
+   «A una nueva» (nombre corto y clase). La ventana dice cuántos asuntos pasan y qué lo impide; con algo que lo impida,
+   no sale «Pasar» (el botón queda apagado y la ventana dice qué y por qué). La lógica: js/personal-a-administraciones.js.
+   El botón cuelga de `App.trasPintarFicha`, sin envolver nada.
+   ============================================================ */
+var PersonalAAdministracionesVentana = (function () {
+  function esc(t) { return U.escapar(String(t)); }
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+
+  function propuesta(nombre) { return AdministracionesTraer.propuesta(nombre); }
+
+  function cuerpo(manual) {
+    var pr = propuesta(manual.nombre);
+    return '<p class="explica">Si «' + esc(manual.nombre) + '» se dio de alta en Personal por error y en realidad es un organismo o un centro, ' +
+      'aquí pasa a Administraciones con sus asuntos.</p>' +
+      '<label style="display:block;margin:6px 0"><input type="radio" name="pa-modo" value="existe" checked> A una que ya existe</label>' +
+      '<div id="pa-existe" style="margin-left:22px"></div>' +
+      '<label style="display:block;margin:10px 0 6px"><input type="radio" name="pa-modo" value="nueva"> A una nueva</label>' +
+      '<div id="pa-nueva" class="oculto" style="margin-left:22px"><input class="campo" id="pa-corto" value="' + esc(pr.corto) + '" placeholder="Nombre corto">' +
+      ' <select class="campo" id="pa-clase"><option value="organismo"' + (pr.clase === 'organismo' ? ' selected' : '') + '>Organismo</option>' +
+      '<option value="centro"' + (pr.clase === 'centro' ? ' selected' : '') + '>Centro educativo</option></select>' +
+      ' <input class="campo" id="pa-codigo" value="' + esc(pr.codigo) + '" placeholder="Código de centro"></div>' +
+      '<div id="pa-resumen" class="explica" style="margin-top:10px"></div>';
+  }
+
+  async function abrir(manual) {
+    var promesa = U.preguntar('¿A qué Administración pasa «' + manual.nombre + '»?', cuerpo(manual), 'Pasar');
+    var aceptar = document.getElementById('cuadro-aceptar'), resumen = document.getElementById('pa-resumen');
+    aceptar.disabled = true;
+    var elegido = null, vuelta = 0, plano = null;
+    function modo() { return document.querySelector('input[name="pa-modo"]:checked').value; }
+    function destino() {
+      if (modo() === 'existe') { var v = elegido.valor(); return v.org ? { org: v.org, dep: v.dep } : null; }
+      return { nueva: { clase: document.getElementById('pa-clase').value, corto: document.getElementById('pa-corto').value.trim(), codigo: document.getElementById('pa-codigo').value.trim() } };
+    }
+    async function mirar() {
+      var yo = ++vuelta, d = destino();
+      plano = null; aceptar.disabled = true;
+      if (!d) { resumen.textContent = 'Elige la Administración.'; return; }
+      resumen.textContent = 'Mirando qué pasaría…';
+      var p;
+      try { p = await PersonalAAdministraciones.planear(manual, d); }
+      catch (e) { if (yo === vuelta) resumen.textContent = 'No he podido mirar qué pasaría: ' + U.mensajeDeError(e); return; }
+      if (yo !== vuelta) return;
+      plano = p;
+      resumen.innerHTML = '<b>Pasan a «' + esc(p.despues) + '»:</b> ' + plural(p.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(p.archivadas, 'cerrado', 'cerrados') +
+        (d.dep ? '; con el departamento «' + esc(d.dep.nombre) + '»' : '') + '. La ficha deja de salir en Personal.' +
+        (p.problemas.length ? '<div class="aviso aviso-ambar" style="margin-top:6px"><b>No se puede pasar ahora:</b><ul style="margin:4px 0 0;padding-left:20px">' +
+          p.problemas.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>Nada se ha movido.</div>' : '');
+      aceptar.disabled = p.problemas.length > 0;
+    }
+    elegido = await AdministracionesDestino.pintar(document.getElementById('pa-existe'), mirar);
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="pa-modo"]'), function (r) {
+      r.onchange = function () {
+        document.getElementById('pa-existe').classList.toggle('oculto', modo() !== 'existe');
+        document.getElementById('pa-nueva').classList.toggle('oculto', modo() !== 'nueva');
+        mirar();
+      };
+    });
+    ['pa-corto', 'pa-clase', 'pa-codigo'].forEach(function (id) { var c = document.getElementById(id); c.oninput = mirar; c.onchange = mirar; });
+    mirar();
+    var ok = await promesa;
+    aceptar.disabled = false;
+    if (!ok || !plano || plano.problemas.length) return;
+    var d2 = destino();
+    try {
+      var res = await PersonalAAdministraciones.pasar(manual, d2, plano);
+      if (res.saltados.length || res.fallos.length) { U.accesorio('El paso no ha salido entero: ' + res.saltados.concat(res.fallos).join('; ')); return; }
+      U.aviso('«' + manual.nombre + '» pasa a Administraciones: ' + plural(res.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(res.archivadas, 'asunto cerrado', 'asuntos cerrados') + '.', 'bueno');
+      Datos.olvidar();
+      if (App.verAbiertos) await App.verAbiertos();
+      if (App.pintarPersonas) await App.pintarPersonas();
+      var lista = (await Datos.cargar(App.E.datos, 'ADMINISTRACIONES')).lista;
+      var o = res.organismo && lista.filter(function (x) { return x.idOrganismo === res.organismo.id; })[0];
+      if (o && App.verFicha) App.verFicha(o);
+    } catch (e2) { U.fallo('No he podido pasar la ficha a Administraciones', e2); }
+  }
+
+  function botonDeFicha(p) {
+    if (!PersonalAAdministraciones.sePuede(p)) return;
+    var acciones = document.getElementById('ficha-persona-acciones');
+    if (!acciones || acciones.querySelector('#pasar-a-administraciones')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'pasar-a-administraciones'; b.className = 'boton'; b.style.marginLeft = '8px';
+    b.textContent = 'Pasar a Administraciones…';
+    b.onclick = function () { abrir(p).catch(function (e) { U.fallo('No he podido abrir la ventana', e); }); };
+    acciones.appendChild(b);
+  }
+
+  if (window.App && App.trasPintarFicha) App.trasPintarFicha.push(function (p) { try { botonDeFicha(p); } catch (e) { /* sin botón, la ficha sigue */ } });
+
+  return { abrir: abrir };
+})();
+window.PersonalAAdministracionesVentana = PersonalAAdministracionesVentana;
 
 ;
 /* ---- js/cambios-documento.js ---- */
