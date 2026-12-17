@@ -12946,7 +12946,7 @@ var Datos = (function () {
                            'Fecha de nacimiento', 'Teléfono de contacto', 'Correo de contacto',
                            'Curso de alta', 'Plaza para el curso', 'Curso solicitado'] },
     PERSONAL: { fichero: 'personal.csv',
-                cabecera: ['Nombre', 'Documento', 'Puesto', 'Teléfono', 'Correo', 'Fecha de cese'] },   /* fila 1006: la fecha de cese de quien se dio de alta a mano */
+                cabecera: ['Nombre', 'Documento', 'Puesto', 'Teléfono', 'Correo', 'Fecha de cese', 'Unida a'] },   /* fila 1006: la fecha de cese de quien se dio de alta a mano; fila 1007: a qué ficha se unió */
     /* El nombre comercial es el rótulo del negocio, que muchas veces no
        tiene nada que ver con la razón social: "Papelería La Pluma Azul"
        de un autónomo que se llama Antonio Prueba Inventado. Se busca por
@@ -13024,6 +13024,7 @@ var Datos = (function () {
         var comercial = porTitulo(cab, fila, 'Nombre comercial', -1);
         /* Fila 1006: quien se dio de alta a mano puede llevar fecha de cese; con ella ya pasada no está en el centro. */
         var cese = categoria === 'PERSONAL' ? porTitulo(cab, fila, 'Fecha de cese', -1) : '';
+        var unidaA = categoria === 'PERSONAL' ? porTitulo(cab, fila, 'Unida a', -1) : '';   /* fila 1007: el texto de la ficha a la que se unió */
         lista.push({
           nombre: nombre,
           documento: categoria === 'PERSONAL' ? doc : '',
@@ -13031,7 +13032,7 @@ var Datos = (function () {
           referencia: categoria === 'OTROS' ? ref : '',
           comercial: categoria === 'EMPRESAS' ? comercial : '',
           campos: campos, categoria: categoria, deSeneca: false,
-          enElCentro: !(cese && U.yaPaso(cese)), fechaCese: cese, puesto: campos['Puesto'] || '',
+          enElCentro: !(cese && U.yaPaso(cese)), fechaCese: cese, unidaA: unidaA, puesto: campos['Puesto'] || '',
           busca: U.normalizar([nombre, doc, nif, ref, comercial,
                                campos['Puesto'] || ''].join(' '))
         });
@@ -13700,8 +13701,11 @@ var Datos = (function () {
        hecha a mano con el mismo nombre ya no se esconde (fila 1006), sale
        marcada «repetida con Séneca» y no cuenta como persona en el centro. */
     var manual = await I.cargarLista(dirDatos, 'PERSONAL', 'PERSONAL_MANUAL');
-    for (var m = 0; m < manual.lista.length; m++) {
-      var p = manual.lista[m];
+    /* Fila 1007: la ficha hecha a mano que se unió a otra ya no sale en ninguna lista; queda en `unidas`. */
+    var unidas = manual.lista.filter(function (x) { return x.unidaA; });
+    var visibles = manual.lista.filter(function (x) { return !x.unidaA; });
+    for (var m = 0; m < visibles.length; m++) {
+      var p = visibles[m];
       if (vistos[U.normalizar(p.nombre)]) { p.repetidaConSeneca = true; p.enElCentro = false; }
       p.cursos = [];
       p.cursoUltimo = '';
@@ -13720,7 +13724,7 @@ var Datos = (function () {
       lista: lista,
       fichero: resumen.length ? resumen[resumen.length - 1].fichero : null,
       ficheros: resumen, curso: cursoMasAlto, avisos: avisos,
-      manuales: manual.lista.length, enElCentro: enElCentro
+      manuales: visibles.length, unidas: unidas, enElCentro: enElCentro
     };
     return I.CACHE.PERSONAL;
   }
@@ -13730,8 +13734,14 @@ var Datos = (function () {
     return !!(p && p.repetidaConSeneca && !(p.fechaCese && U.yaPaso(p.fechaCese)));
   }
 
+  /* Fila 1007: las fichas hechas a mano unidas a la persona con ese texto de tercero (`App.textoTercero`). */
+  async function unidasA(texto) {
+    var f = await I.cargarPersonal(App.E.datos);
+    return (f.unidas || []).filter(function (x) { return x.unidaA === texto; });
+  }
+
   Object.assign(Datos, {
-    soloRepetida: soloRepetida,
+    soloRepetida: soloRepetida, unidasA: unidasA,
     cursoDelFichero: cursoDelFichero, cursoEnElNombre: cursoEnElNombre, claseDeFichero: claseDeFichero,
     clavePersona: clavePersona
   });
@@ -14314,6 +14324,26 @@ window.DatosPersonalHecho = DatosPersonalHecho;
     });
   }
 
+  /* Fila 1007: marca la ficha hecha a mano (por nombre y documento) como unida a otra: la columna «Unida a» lleva el texto de
+     la ficha elegida. La fila no se borra. Devuelve la persona marcada o null. */
+  function marcarUnida(dirDatos, persona, texto) {
+    var def = LISTAS.PERSONAL;
+    return enFila(def.fichero, async function () {
+      var actual = await releer(dirDatos, 'PERSONAL');
+      var marcada = null;
+      var filas = actual.lista.map(function (p) {
+        var esa = !marcada && U.normalizar(p.nombre) === U.normalizar(persona.nombre) && U.normalizar(p.documento || '') === U.normalizar(persona.documento || '');
+        if (esa) marcada = p;
+        return filaDe(def, esa ? Object.assign({}, p.campos, { 'Unida a': texto }) : p.campos);
+      });
+      if (!marcada) return null;
+      await Carpetas.escribirTexto(dirDatos, def.fichero, Datos.aCsv(def.cabecera, filas));
+      olvidar('PERSONAL');
+      avisarCambio('PERSONAL');
+      return marcada;
+    });
+  }
+
   /* `solicitantes.csv` no se limpia nunca solo: arrastraría a todos los
      aspirantes de todos los cursos. Se apartan (no se borran) a
      `solicitantes-anteriores.csv` los que se dieron de alta en un curso
@@ -14344,6 +14374,7 @@ window.DatosPersonalHecho = DatosPersonalHecho;
 
   Datos.anadirALista = anadirALista;
   Datos.guardarEnLista = guardarEnLista;
+  Datos.marcarUnida = marcarUnida;
   Datos.quitarDeLista = quitarDeLista;
   Datos.apartarSolicitantesAnteriores = apartarSolicitantesAnteriores;
 })();
@@ -20707,7 +20738,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '17-dic-2026 · 14:46';
+App.VERSION = '17-dic-2026 · 15:21';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20860,6 +20891,7 @@ App.VERSION = '17-dic-2026 · 14:46';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1007', fecha: '2026-12-17', texto: 'En la ficha del personal hecha a mano, «Es la misma persona que…» la une a la persona buena (por ejemplo, la que trajo Séneca): sus asuntos y sus carpetas pasan a ella, su teléfono y su correo se ven en su ficha («De la ficha hecha a mano») y la ficha hecha a mano deja de salir en las listas.' },
   { id: '1006', fecha: '2026-12-17', texto: 'La ficha del personal dada de alta a mano dice «Dada de alta a mano» y, en «Cambiar los datos», tiene una casilla «Fecha de cese»: con una fecha ya pasada deja de salir como personal actual (también en las etiquetas). Si tiene el mismo nombre que una persona de Séneca, ya no se esconde: sale con «Repetida con Séneca».' },
   { id: '1004', fecha: '2026-12-16', texto: 'Si una persona del personal o un tutor legal pasa de NIE a DNI, Inicio avisa «Ha cambiado el documento de …» y, al decir que es la misma persona, sus carpetas toman el número nuevo y su historia la sigue. En su ficha, «Es la misma persona que…» lo hace a mano.' },
   { id: '1003', fecha: '2026-12-16', texto: 'Cuando Séneca trae a una tutora o un tutor legal con otro nombre, otros apellidos u otro sexo, su ficha lo apunta en «Cambios de sus datos»; si tiene carpetas, sale además el aviso de Inicio. Si un alumno pasa de NIE a DNI, también queda apuntado en su ficha.' },
@@ -26985,6 +27017,14 @@ App.alFijarTercero = [];
    partir de ahora solo enseña los de esa categoría. */
 App.fijarTercero = function (p) {
   App.E.nuevo.tercero = p;
+  /* Fila 1007: una ficha hecha a mano que otro ordenador ya unió a otra: se vuelve a mirar y el asunto se abre a nombre de la elegida. */
+  if (p.categoria === 'PERSONAL' && p.deSeneca === false && window.PersonalUnir) {
+    PersonalUnir.siSeUnio(p).then(function (elegida) {
+      if (!elegida || App.E.nuevo.tercero !== p) return;
+      U.aviso('Esta ficha se unió a ' + elegida.nombre + '; el asunto se abre a su nombre.', 'ambar');
+      App.fijarTercero(elegida);
+    }, function () { /* sin poder mirar, se sigue con la ficha elegida */ });
+  }
   App.elegirCategoria(p.categoria);
   /* Un tipo ya elegido de otra categoría (persona anterior, u otro
      camino) deja de valer para esta persona: se olvida, en vez de
@@ -28324,6 +28364,7 @@ window.AltaSolicitante = (function () {
   App.GANCHOS_TERCERO = App.GANCHOS_TERCERO || {};
   App.GANCHOS_TERCERO.PERSONAL = {
     html: function (c, valores, opciones) {
+      if (c === 'Unida a') return '';   /* fila 1007: la marca de unión no se escribe a mano */
       if (c !== CESE) return null;
       if (!opciones || !opciones.propio) return '';   /* el alta no la pide */
       return '<label class="etiqueta" for="alta-fecha-cese">Fecha de cese</label>' +
@@ -139618,7 +139659,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -152164,7 +152205,7 @@ var CambiosDeDatos = (function () {
 
   /* «nombre: Lucía → Leo · sexo: mujer → hombre» */
   function textoDeCambios(cambios) {
-    var etiqueta = { nombre: 'nombre', apellidos: 'apellidos', razon: 'razón social', sexo: 'sexo', documento: 'documento' };
+    var etiqueta = { nombre: 'nombre', apellidos: 'apellidos', razon: 'razón social', sexo: 'sexo', documento: 'documento', union: 'ficha unida' };
     return (cambios || []).map(function (c) {
       var a = c.dato === 'sexo' ? textoDelSexo(c.antes) : c.antes, d = c.dato === 'sexo' ? textoDelSexo(c.despues) : c.despues;
       return etiqueta[c.dato] + ': ' + a + ' → ' + d;
@@ -152411,6 +152452,7 @@ var CambiosDeDatosFicha = (function () {
 
   function textoDeLinea(l) {
     var cambios = CambiosDeDatos.textoDeCambios(l.cambios), f = fechaLarga(l.fecha), t;
+    if (l.como === 'ficha-a-mano') return f + ' · se unió la ficha hecha a mano «' + l.nombreAntes + '» · a mano';   /* fila 1007 */
     if (l.origen === 'seneca') t = f + ' · ' + cambios + ' · lo trajo Séneca';
     else if (l.origen === 'huella') t = 'antes del ' + f + ' · ' + cambios + ' · encontrado en sus carpetas';
     else if (l.origen === 'anterior') t = f + ' · ' + cambios + (l.como ? ' · ' + l.como : '') + ' · apuntado a mano por ' + (l.quien || 'alguien') + ' el ' + fechaLarga(l.cuando);
@@ -152880,13 +152922,14 @@ var DocumentoNuevoAviso = (function () {
   }
 
   function botonDeFicha(p) {
-    if ((p.categoria !== 'PERSONAL' && p.categoria !== 'TUTORES LEGALES') || sinPermiso() || !p.documento) return;
+    var hechaAMano = p.categoria === 'PERSONAL' && p.deSeneca === false;   /* fila 1007: la ficha hecha a mano se une aunque no tenga documento */
+    if ((p.categoria !== 'PERSONAL' && p.categoria !== 'TUTORES LEGALES') || sinPermiso() || (!p.documento && !hechaAMano)) return;
     var acciones = document.getElementById('ficha-persona-acciones');
     if (!acciones || acciones.querySelector('#es-la-misma-persona')) return;
     var b = document.createElement('button');
     b.type = 'button'; b.id = 'es-la-misma-persona'; b.className = 'boton'; b.style.marginLeft = '8px';
     b.textContent = 'Es la misma persona que…';
-    b.onclick = function () { aMano(p).catch(function (e) { U.fallo('No he podido mirar a las personas', e); }); };
+    b.onclick = function () { (hechaAMano && window.PersonalUnirVentana ? PersonalUnirVentana.abrir(p) : aMano(p)).catch(function (e) { U.fallo('No he podido mirar a las personas', e); }); };
     acciones.appendChild(b);
   }
 
@@ -152896,6 +152939,247 @@ var DocumentoNuevoAviso = (function () {
   return { recalcular: recalcular, abrir: abrir, aMano: aMano, aplicar: aplicar, textoAviso: textoAviso };
 })();
 window.DocumentoNuevoAviso = DocumentoNuevoAviso;
+
+;
+/* ---- js/personal-unir.js ---- */
+/* ============================================================
+   personal-unir.js — fila 1007 (docs/1007-UNIR-FICHA-A-MANO.md): unir una ficha del personal hecha a mano a la
+   persona buena (por ejemplo, la que se hizo con una errata y después trajo Séneca bien escrita).
+
+     - `candidatas(manual)`: las demás fichas del Personal (de Séneca o a mano, también las que ya no están).
+     - `planear(manual, elegida)`: qué se movería (asuntos abiertos, carpetas archivadas) y qué lo impediría. Todo
+       se comprueba ANTES de mover nada: carpetas que chocarían, o un asunto abierto en otro ordenador.
+     - `unir(manual, elegida, plano)`: los asuntos abiertos y las carpetas del ARCHIVO pasan a la elegida
+       (`TerceroRenombrar`, y la carpeta del archivo asunto a asunto), la ficha hecha a mano queda marcada
+       «Unida a» en personal.csv (no se borra), su historia pasa a la elegida y queda la línea «se unió la ficha».
+   La ventana y el botón: js/personal-unir-ventana.js.
+   ============================================================ */
+var PersonalUnir = (function () {
+  var CAT = 'PERSONAL';
+
+  function textoDe(p) { return App.textoTercero({ categoria: CAT, nombre: p.nombre, documento: p.documento || '' }); }
+  function cambiarFinal(nombre, antes, despues) {
+    return nombre.slice(-antes.length) === antes ? nombre.slice(0, nombre.length - antes.length) + despues : nombre;
+  }
+  function esLaMisma(a, b) {
+    return U.normalizar(a.nombre) === U.normalizar(b.nombre) && U.normalizar(a.documento || '') === U.normalizar(b.documento || '') && !!a.deSeneca === !!b.deSeneca;
+  }
+
+  /* Las demás fichas del Personal, con su situación. */
+  async function candidatas(manual) {
+    var lista = ((await Datos.cargar(App.E.datos, CAT)).lista || []).filter(function (p) { return !esLaMisma(p, manual); });
+    return lista;
+  }
+
+  function situacionDe(p) {
+    var trozos = [p.puesto, p.deSeneca === false ? 'hecha a mano' : 'Séneca'];
+    if (p.documento) trozos.push(p.documento);
+    if (!p.enElCentro) trozos.push(Datos.soloRepetida(p) ? 'repetida con Séneca' : 'ya no está en el centro');
+    return trozos.filter(Boolean).join(' · ');
+  }
+
+  /* Lo que haría falta mover y lo que lo impide. */
+  async function planear(manual, elegida) {
+    var info = { categoria: CAT, textoAntes: textoDe(manual), textoDespues: textoDe(elegida), personaNueva: elegida };
+    var plan = info.textoAntes === info.textoDespues ? { afectados: [], archivo: null } : await TerceroRenombrar.preparar(info);
+    var problemas = [], subs = [], destinoSubs = [];
+    try { if (window.Presencia && Presencia.refrescarCache) await Presencia.refrescarCache(); } catch (e) { /* se usa la caché */ }
+    for (var i = 0; i < plan.afectados.length; i++) {
+      var viejo = plan.afectados[i], nuevo = cambiarFinal(viejo, info.textoAntes, info.textoDespues);
+      var quien = (App.E.ocupados && App.E.ocupados[viejo] && 'otro ordenador') || (window.Presencia && Presencia.ocupantePor(viejo)) || '';
+      if (quien) problemas.push('El asunto «' + viejo + '» lo tiene abierto ' + (typeof quien === 'string' ? quien : 'otro ordenador') + '.');
+      else if (nuevo !== viejo && await Carpetas.existe(App.E.abiertos, nuevo)) problemas.push('Ya hay un asunto abierto que se llama «' + nuevo + '».');
+    }
+    if (plan.archivo) {
+      var origen = await plan.archivo.dirCategoria.getDirectoryHandle(plan.archivo.viejo);
+      subs = (await Carpetas.subcarpetas(origen)).map(function (c) { return c.nombre; });
+      if (plan.archivo.nuevoYaExiste) {
+        var destino = await plan.archivo.dirCategoria.getDirectoryHandle(plan.archivo.nuevo);
+        destinoSubs = (await Carpetas.subcarpetas(destino)).map(function (c) { return c.nombre; });
+      }
+      subs.forEach(function (s) {
+        var n = cambiarFinal(s, info.textoAntes, info.textoDespues);
+        if (destinoSubs.indexOf(n) !== -1) problemas.push('En el archivo de ' + elegida.nombre + ' ya hay una carpeta «' + n + '».');
+      });
+    }
+    return { info: info, plan: plan, abiertos: plan.afectados.length, archivadas: subs.length, subs: subs, problemas: problemas,
+      tieneContacto: !!(manual.campos && (manual.campos['Teléfono'] || manual.campos['Correo'])) };
+  }
+
+  /* Las carpetas archivadas, una a una, a la carpeta de la elegida (con su nombre corregido y su `_ficha.json`). */
+  async function moverArchivadas(plano, resultado) {
+    var a = plano.plan.archivo;
+    if (!a) return;
+    var origen = await a.dirCategoria.getDirectoryHandle(a.viejo);
+    var destino = await a.dirCategoria.getDirectoryHandle(a.nuevo, { create: true });
+    for (var i = 0; i < plano.subs.length; i++) {
+      var nombre = plano.subs[i], nuevo = cambiarFinal(nombre, plano.info.textoAntes, plano.info.textoDespues);
+      try {
+        await Carpetas.trasladar(origen, nombre, destino, nuevo);
+        resultado.archivadas++;
+        try {
+          var h = await destino.getDirectoryHandle(nuevo);
+          var ficha = window.FichaArchivo ? await FichaArchivo.leer(h) : null;
+          if (ficha) await FichaArchivo.escribir(h, Object.assign(ficha, { tercero: plano.info.textoDespues }));
+        } catch (e2) { /* la carpeta ya está en su sitio; su ficha se completa al abrirla */ }
+      } catch (e) { resultado.fallos.push(nombre + ': ' + U.mensajeDeError(e)); }
+    }
+    try {
+      var queda = await Carpetas.contenido(origen);
+      if (!queda.carpetas.length && !queda.ficheros.length && a.viejo !== a.nuevo) await a.dirCategoria.removeEntry(a.viejo);
+    } catch (e3) { /* una carpeta vacía de más no estorba */ }
+    try { if (window.IndiceArchivo && IndiceArchivo.construir) await IndiceArchivo.guardar(await IndiceArchivo.construir()); }
+    catch (e4) { resultado.fallos.push('el índice del archivo (Reconstruir el índice lo arregla): ' + U.mensajeDeError(e4)); }
+  }
+
+  /* Une. Devuelve { abiertos, archivadas, fallos, saltados }. Nada se mueve sin haber mirado antes `planear`. */
+  async function unir(manual, elegida, plano) {
+    var res = { abiertos: 0, archivadas: 0, fallos: [], saltados: [] };
+    if (plano.problemas.length) throw new Error(plano.problemas[0]);
+    if (window.SoloConsulta && SoloConsulta.activo()) throw new Error('Estás en «solo consulta»: no se puede unir.');
+    /* Los asuntos abiertos y todo lo que los nombra (relacionados, grupos, recurrentes). La carpeta del archivo va aparte. */
+    var r = await TerceroRenombrar.aplicar(plano.info, { afectados: plano.plan.afectados, archivo: null });
+    res.abiertos = r.renombrados; res.saltados = r.saltados; res.fallos = res.fallos.concat(r.fallos);
+    if (r.saltados.length) return res;
+    await moverArchivadas(plano, res);
+    if (res.fallos.length) return res;
+    /* La marca: la ficha hecha a mano deja de salir en las listas, pero no se borra. */
+    await Datos.marcarUnida(App.E.datos, manual, plano.info.textoDespues);
+    /* Su historia pasa a la elegida y queda la línea de la unión. */
+    var claveAntes = DocumentoNuevo.claveDe(CAT, manual.documento), claveDespues = DocumentoNuevo.claveDe(CAT, elegida.documento);
+    if (manual.documento && claveAntes !== claveDespues) {
+      await CambiosDeDatos.cambiar(async function (d) {
+        d.lineas.forEach(function (l) { if (l.clave === claveAntes) l.clave = claveDespues; });
+        d.pendientes.forEach(function (x) { if (x.clave === claveAntes) x.clave = claveDespues; });
+      });
+    }
+    try { if (window.Genero && Genero.moverClave) await Genero.moverClave(manual, elegida, CAT); } catch (e1) { U.accesorio('No he podido pasar su casilla Hombre/Mujer a la ficha elegida', e1); }
+    await CambiosDeDatos.apuntarLinea({ clave: claveDespues, categoria: CAT, cambios: [{ dato: 'union', antes: manual.nombre, despues: elegida.nombre }],
+      nombreAntes: manual.nombre, nombreDespues: elegida.nombre, como: 'ficha-a-mano' }, 'a-mano');
+    try { Datos.olvidar(); } catch (e2) { /* se pondrá al día al recargar */ }
+    return res;
+  }
+
+  /* El teléfono, el correo y el puesto de las fichas hechas a mano unidas a esta persona (solo lo que tengan). */
+  async function delasUnidas(persona) {
+    var unidas = await Datos.unidasA(textoDe(persona));
+    return unidas.map(function (u) {
+      var c = u.campos || {};
+      return { nombre: u.nombre, puesto: u.puesto || c['Puesto'] || '', telefono: c['Teléfono'] || '', correo: c['Correo'] || '' };
+    }).filter(function (u) { return u.puesto || u.telefono || u.correo; });
+  }
+
+  /* Otro ordenador puede haber unido ya esta ficha: se vuelve a leer y, si es así, se da la elegida (o null). */
+  async function siSeUnio(manual) {
+    Datos.olvidar('PERSONAL');
+    var f = await Datos.cargar(App.E.datos, CAT);
+    var unida = (f.unidas || []).filter(function (u) { return U.normalizar(u.nombre) === U.normalizar(manual.nombre) && U.normalizar(u.documento || '') === U.normalizar(manual.documento || ''); })[0];
+    if (!unida) return null;
+    return (f.lista || []).filter(function (p) { return textoDe(p) === unida.unidaA; })[0] || null;
+  }
+
+  return { siSeUnio: siSeUnio, candidatas: candidatas, situacionDe: situacionDe, planear: planear, unir: unir, delasUnidas: delasUnidas, textoDe: textoDe };
+})();
+window.PersonalUnir = PersonalUnir;
+
+;
+/* ---- js/personal-unir-ventana.js ---- */
+/* ============================================================
+   personal-unir-ventana.js — fila 1007 (docs/1007-UNIR-FICHA-A-MANO.md): la ventana «¿Es la misma persona que…?» de una
+   ficha del personal hecha a mano (la elige entre las demás, la ventana dice qué pasa, y «Unir») y el recuadro
+   «De la ficha hecha a mano» de la ficha buena. La lógica vive en js/personal-unir.js.
+   El botón es el mismo `#es-la-misma-persona` de js/documento-nuevo-aviso.js, que aquí llama a `abrir`.
+   ============================================================ */
+var PersonalUnirVentana = (function () {
+  function esc(t) { return U.escapar(String(t)); }
+
+  /* 1. Elegir entre las demás fichas del Personal, con un buscador que se escribe. Devuelve la elegida o null. */
+  async function elegir(manual) {
+    var lista = await PersonalUnir.candidatas(manual);
+    var promesa = U.preguntar('¿Es la misma persona que…?',
+      '<p class="explica">Escribe el nombre de la persona buena. La ficha de ' + esc(manual.nombre) + ', hecha a mano, se unirá a ella.</p>' +
+      '<input type="text" class="campo" id="pu-buscar" autocomplete="off" placeholder="Escribe para buscar"><ul id="pu-resultados" style="margin:8px 0;padding-left:0;list-style:none;max-height:16em;overflow-y:auto"></ul>',
+      'Cancelar', true);
+    var elegida = null, caja = document.getElementById('pu-resultados'), campo = document.getElementById('pu-buscar');
+    function pintar() {
+      var palabras = U.normalizar(campo.value).trim().split(/\s+/).filter(Boolean);
+      caja.innerHTML = '';
+      if (U.normalizar(campo.value).trim().length < 2) return;
+      lista.filter(function (x) { var n = U.normalizar(x.nombre + ' ' + (x.documento || '')); return palabras.every(function (w) { return n.indexOf(w) !== -1; }); }).slice(0, 30).forEach(function (x) {
+        var li = document.createElement('li'), b = document.createElement('button');
+        b.type = 'button'; b.className = 'enlace'; b.textContent = x.nombre;
+        var gris = document.createElement('span');
+        gris.className = 'suave'; gris.textContent = ' · ' + PersonalUnir.situacionDe(x);
+        b.onclick = function () { elegida = x; document.getElementById('cuadro-aceptar').click(); };
+        li.appendChild(b); li.appendChild(gris); caja.appendChild(li);
+      });
+    }
+    campo.oninput = pintar;
+    campo.focus();
+    await promesa;
+    return elegida;
+  }
+
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+
+  /* 2. Lo que pasará, con números reales. Con algo que lo impida no sale «Unir». */
+  function cuerpoDe(manual, elegida, plano) {
+    var origen = elegida.deSeneca === false ? 'hecha a mano' : 'Séneca';
+    var l = ['<li><b>Se queda:</b> ' + esc(elegida.nombre) + ' (' + origen + ')</li>',
+      '<li><b>Pasan a ella:</b> ' + plural(plano.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(plano.archivadas, 'cerrado', 'cerrados') + '; sus carpetas toman su nombre</li>'];
+    if (plano.tieneContacto) l.push('<li>Su teléfono y su correo se verán en su ficha</li>');
+    l.push('<li>La ficha hecha a mano deja de salir en las listas</li>');
+    return '<p class="explica">Vas a unir la ficha hecha a mano de ' + esc(manual.nombre) + ' a la de ' + esc(elegida.nombre) + '.</p>' +
+      '<ul style="margin:4px 0 10px;padding-left:20px">' + l.join('') + '</ul>' +
+      (plano.problemas.length
+        ? '<div class="aviso aviso-ambar"><b>No se puede unir ahora:</b><ul style="margin:4px 0 0;padding-left:20px">' + plano.problemas.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>Nada se ha movido.</div>'
+        : '');
+  }
+
+  async function abrir(manual) {
+    var elegida = await elegir(manual);
+    if (!elegida) return;
+    var plano;
+    try { plano = await PersonalUnir.planear(manual, elegida); }
+    catch (e) { U.fallo('No he podido mirar qué carpetas pasarían', e); return; }
+    var bloqueada = plano.problemas.length > 0;
+    var ok = await U.preguntar('Unir las dos fichas', cuerpoDe(manual, elegida, plano), bloqueada ? 'Cerrar' : 'Unir', bloqueada, 'Cancelar');
+    if (!ok || bloqueada) return;
+    try {
+      var res = await PersonalUnir.unir(manual, elegida, plano);
+      if (res.saltados.length || res.fallos.length) U.accesorio('La unión no ha salido entera: ' + res.saltados.concat(res.fallos).join('; '));
+      else U.aviso('Fichas unidas. ' + plural(res.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(res.archivadas, 'carpeta archivada', 'carpetas archivadas') + ' pasan a ' + elegida.nombre + '.', 'bueno');
+    } catch (e2) { U.fallo('No he podido unir las dos fichas', e2); return; }
+    try {
+      Datos.olvidar();
+      if (App.verAbiertos) await App.verAbiertos();
+      if (App.pintarPersonas) await App.pintarPersonas();
+      var l = (await Datos.cargar(App.E.datos, 'PERSONAL')).lista.filter(function (x) { return x.nombre === elegida.nombre && (x.documento || '') === (elegida.documento || ''); })[0];
+      if (l && App.verFicha) App.verFicha(l);
+    } catch (e3) { /* la ficha se repinta al volver */ }
+  }
+
+  /* El recuadro «De la ficha hecha a mano» de la ficha buena (solo lo que tenga). */
+  async function recuadro(p) {
+    if (p.categoria !== 'PERSONAL') return;
+    var datos = await PersonalUnir.delasUnidas(p);
+    if (!datos.length) return;
+    var acciones = document.getElementById('ficha-persona-acciones');
+    var cabecera = acciones && acciones.parentNode;
+    if (!cabecera || document.getElementById('pu-de-la-mano')) return;
+    var d = document.createElement('div');
+    d.id = 'pu-de-la-mano'; d.className = 'fp-tarjeta'; d.style.cssText = 'padding:10px 14px;margin:8px 0';
+    d.innerHTML = '<div class="fp-titulo">De la ficha hecha a mano</div>' + datos.map(function (u) {
+      return '<div class="explica">' + [u.puesto && 'Puesto: ' + esc(u.puesto), u.telefono && 'Teléfono: ' + esc(u.telefono), u.correo && 'Correo: ' + esc(u.correo)].filter(Boolean).join(' · ') + '</div>';
+    }).join('');
+    cabecera.parentNode.insertBefore(d, cabecera.nextSibling);
+  }
+
+  if (window.App && App.trasPintarFicha) App.trasPintarFicha.push(function (p) { recuadro(p).catch(function () { /* sin recuadro, la ficha sigue */ }); });
+
+  return { abrir: abrir, elegir: elegir, cuerpoDe: cuerpoDe };
+})();
+window.PersonalUnirVentana = PersonalUnirVentana;
 
 ;
 /* ---- js/cambios-documento.js ---- */
