@@ -20764,7 +20764,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '18-dic-2026 · 13:18';
+App.VERSION = '18-dic-2026 · 14:46';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20917,6 +20917,7 @@ App.VERSION = '18-dic-2026 · 13:18';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1018', fecha: '2026-12-18', texto: 'En un asunto de lista de tareas con «Guía» encendida hay un botón «Llevar la guía a los demás asuntos abiertos»: pone al día, con la guía de ahora, las tareas sin hacer de los demás asuntos abiertos del mismo tipo (la frase, la acción, el «Cuándo se hace» y el orden), sin tocar lo ya hecho ni lo que es solo de cada asunto.' },
   { id: '1017', fecha: '2026-12-18', texto: 'En Ajustes › Mantenimiento, «Pasar a Administraciones» también quita del ARCHIVO la carpeta vieja de cada empresa u organismo que pasa (aunque solo tenga ficheros de sincronización) y avisa en ámbar si no puede o si aún tiene cosas dentro; al terminar ya no espera a rehacer todo el índice del archivo.' },
   { id: '1016', fecha: '2026-12-18', texto: 'Al pulsar «Pasar» o «Unir» en una ficha del personal hecha a mano, la ventana dice «Pasando…» o «Uniendo…» mientras trabaja; en cuanto los asuntos están movidos sale el aviso verde y se abre la ficha buena (la de la Administración o la de la persona), sin esperar a poner al día el archivo. Si algo de lo de después falla, sale además un aviso ámbar.' },
   { id: '1015', fecha: '2026-12-18', texto: 'Al unir una ficha hecha a mano con otra, o al pasarla a Administraciones, la carpeta vieja del ARCHIVO se quita aunque tenga dentro solo ficheros de sincronización de Drive o de Windows, y se reintenta si está ocupada. Si no se puede quitar, sale un aviso ámbar con su nombre; si aún tiene cosas de verdad dentro, no se toca y el aviso lo dice.' },
@@ -36589,6 +36590,7 @@ window.ConflictosDiferencias = ConflictosDiferencias;
     };
     if (h && h.delTipoAnterior) salida.delTipoAnterior = String(h.delTipoAnterior);
     if (h && h.listaDeTareas && Array.isArray(h.tareasConocidas)) salida.tareasConocidas = h.tareasConocidas.map(String);   /* fila 701: las tareas de la guía que ya han llegado a este asunto */
+    if (h && h.listaDeTareas && Array.isArray(h.tareasBorradas)) salida.tareasBorradas = h.tareasBorradas.map(String);   /* fila 1018: las de la guía que se borraron a mano en este asunto */
     if (h && h.listaDeTareas) salida.listaDeTareas = true;   /* fila 699: el hito oculto donde vive la lista de tareas de un asunto «sin hitos» (js/asunto-sin-hitos.js) */
     /* Fila 205: una Administración como responsable (`adm:…`) lleva una copia de su nombre; en los demás hitos, nada. */
     if (h && window.ResponsableOrganismo && ResponsableOrganismo.esOrganismo(h.responsable)) salida.responsableNombre = ResponsableOrganismo.copia(h.responsable, h.responsableNombre);
@@ -62088,6 +62090,9 @@ window.ArchivoAcortar = ArchivoAcortar;
      interesaba tal como estaba escrito). */
   function borrarGuionPropio(clave, idHito, idPropio) {
     return editarHito(clave, idHito, function (h) {
+      /* Fila 1018: si era una tarea de la guía, se apunta para que «Llevar la guía a los demás asuntos abiertos» no la devuelva. */
+      var quitada = (h.guionPropio || []).filter(function (g) { return g.id === idPropio; })[0];
+      if (quitada && quitada.origenGuia && (h.tareasBorradas || []).indexOf(quitada.origenGuia) === -1) h.tareasBorradas = (h.tareasBorradas || []).concat([quitada.origenGuia]);
       h.guionPropio = (h.guionPropio || []).filter(function (g) { return g.id !== idPropio; });
       if (h.guionHecho) delete h.guionHecho[idPropio];
       if (window.TareasConDocumento) TareasConDocumento.mover(h, idPropio, '');   /* fila 522 */
@@ -143724,7 +143729,8 @@ window.AsuntoSinHitosFalta = AsuntoSinHitosFalta;
        no se cumple) salen en gris y sin casilla. Cada tarea de la guía se escribe en su sitio, se mueve con ↑ y ↓
        y se quita con ✕; «+ Añadir tarea» la añade a la guía, al final, sin «Solo si». Lo escrito se guarda en la
        guía del tipo Y se pone al día en ESTE asunto (sus tareas sin hacer); los demás asuntos abiertos del tipo no
-       cambian (ni reciben las tareas nuevas: se apuntan como ya conocidas, js/asunto-sin-hitos-guia.js).
+       cambian (ni reciben las tareas nuevas: se apuntan como ya conocidas, js/asunto-sin-hitos-guia.js) salvo que la persona pulse
+       «Llevar la guía a los demás asuntos abiertos» (fila 1018: pone al día solo lo sin hacer de los demás).
    Un tipo sin tareas en su guía abre sus asuntos con «Guía» encendido; los demás, apagado. El estado vive mientras
    el asunto está abierto (se olvida al volver a entrar). En «solo consultar», para un directivo y en un asunto
    cerrado, el interruptor no sale.
@@ -143776,7 +143782,15 @@ var AsuntoGuiaEncendida = (function () {
     if (!disponible(a, abierto)) return '';
     return '<p class="nota agi-nota">' + (encendida(a, abierto)
       ? 'Guía encendida: ves la guía entera de ' + esc(tipoDe(a)) + ' y lo que escribas vale para este asunto y para los que nazcan después. Las tareas de otros casos salen en gris.'
-      : 'Guía apagada: ves solo las tareas de este asunto. Lo que añadas se queda en este asunto («solo aquí»).') + '</p>';
+      : 'Guía apagada: ves solo las tareas de este asunto. Lo que añadas se queda en este asunto («solo aquí»).') + '</p>' + llevarHTML(a, abierto);
+  }
+
+  /* Fila 1018: con la guía encendida, un botón que la lleva a los demás asuntos abiertos del tipo (solo a petición de la persona). */
+  function llevarHTML(a, abierto) {
+    if (!encendida(a, abierto)) return '';
+    var hay = claveDeOtros(tipoDe(a), a.nombre).length > 0;
+    return '<p class="nota agi-llevar"><button type="button" class="agi-llevar-btn"' + (hay ? '' : ' disabled') + '>Llevar la guía a los demás asuntos abiertos</button>' +
+      (hay ? '' : ' <span class="agi-llevar-nota">No hay más asuntos abiertos de este tipo</span>') + '</p>';
   }
 
   function pieHTML(a, abierto) {
@@ -143836,7 +143850,7 @@ var AsuntoGuiaEncendida = (function () {
 
   /* Pone la guía en este asunto como al nacer, conservando lo hecho: cambia la frase y el rótulo de las sin hacer, quita las
      que ya no están en la guía, añade las que faltan y las ordena como la guía. Lo de «solo aquí» queda detrás. */
-  function ponerAlDia(hh, tareas, a) {
+  function ponerAlDia(hh, tareas, a, respetarBorradas) {
     var porId = {}, estado = hh.guionHecho || {};
     tareas.forEach(function (g) { porId[g.id] = g; });
     function hecha(x) { var s = estado[x.id]; return !!(s && (s.hecho || s.noaplica)); }
@@ -143851,7 +143865,9 @@ var AsuntoGuiaEncendida = (function () {
       else if (x.ayuda) { delete x.ayuda; if (x.accion === 'llamar' || x.accion === 'copiar') delete x.accion; }
       if (g.soloSi) x.soloSi = JSON.parse(JSON.stringify(g.soloSi)); else delete x.soloSi;   /* fila 924: «Cuándo se hace» */
     });
-    var faltan = tareas.filter(function (g) { return !propio.some(function (x) { return x.origenGuia === g.id; }); });
+    /* Fila 1018: al llevar la guía a otros asuntos, la tarea de la guía que se borró a mano en ese asunto (`tareasBorradas`) no vuelve. */
+    var borradas = hh.tareasBorradas || [];
+    var faltan = tareas.filter(function (g) { return !propio.some(function (x) { return x.origenGuia === g.id; }) && !(respetarBorradas && borradas.indexOf(g.id) !== -1); });
     hh.guionPropio = propio;
     hh.tareasConocidas = (hh.tareasConocidas || []).filter(function (id) { return !faltan.some(function (g) { return g.id === id; }); });
     AsuntoSinHitosGuia.darTareas(hh, faltan);
@@ -143893,6 +143909,46 @@ var AsuntoGuiaEncendida = (function () {
     });
   }
 
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+
+  /* Fila 1018 (docs/1018-LLEVAR-LA-GUIA-A-LOS-ASUNTOS-ABIERTOS.md): pone al día, con la guía de ahora, las tareas sin hacer de los demás
+     asuntos abiertos del tipo que son una lista de tareas (la misma `ponerAlDia`; la tarea borrada a mano en un asunto no vuelve). Lo hecho, «No aplica» y «solo aquí» no se tocan. */
+  async function llevarALosAbiertos(a) {
+    var tipo = tipoDe(a);
+    await GuiasDelCentro.ponerAlDia();
+    var tareas = AsuntoSinHitosGuia.tareasDe(GuiasDelCentro.pasosDe(tipo));
+    var claves = [];
+    for (var i = 0, otros = claveDeOtros(tipo, a.nombre); i < otros.length; i++) if (AsuntoSinHitos.hitoDe(await Hitos.hitosDe(otros[i]))) claves.push(otros[i]);
+    if (!claves.length) { U.accesorio('No hay más asuntos abiertos de este tipo.'); return; }
+    var ok = await U.preguntar('Llevar la guía', '<p>Hay ' + plural(claves.length, 'asunto abierto', 'asuntos abiertos') + ' de ' + esc(tipo) + ' aparte de este. Se pondrán al día sus tareas sin hacer con la guía de ahora (la frase, la acción, el «Cuándo se hace» y el orden). Las tareas ya hechas no se tocan, ni las que son «solo aquí» de cada asunto. Se añaden las tareas que les falten.</p>', 'Llevar la guía', false, 'Ahora no');
+    if (!ok) return;
+    var tocados = 0, alDia = 0, fallos = [];
+    await CuadroTrabajando.mientras('Poniendo al día…', 'Estoy llevando la guía a los demás asuntos. Un momento.', 'Poniendo al día…', function () {
+      return Hitos.cambiar(function (d) {
+        tocados = 0; alDia = 0; fallos = [];
+        claves.forEach(function (k) {
+          var e = d.porAsunto[k], ho = e && AsuntoSinHitos.hitoDe(e.hitos);
+          if (!ho) return;
+          var antes = JSON.stringify(ho);
+          try {
+            ponerAlDia(ho, tareas, Gestor.asuntos().filter(function (x) { return x.nombre === k; })[0], true);   /* el asunto de cada uno, no el actual */
+            if (JSON.stringify(ho) === antes) alDia++; else tocados++;
+          } catch (err) {
+            var viejo = JSON.parse(antes);
+            Object.keys(ho).forEach(function (c) { delete ho[c]; });
+            Object.keys(viejo).forEach(function (c) { ho[c] = viejo[c]; });
+            fallos.push(k);
+          }
+        });
+        return d;
+      });
+    });
+    if (fallos.length) U.accesorio('No he podido poner al día: ' + fallos.join(', ') + '. El resto ha quedado hecho.');
+    else U.aviso(tocados ? 'La guía ha llegado a ' + plural(tocados, 'asunto abierto', 'asuntos abiertos') + '.' + (alDia ? ' En ' + alDia + ' ya estaba al día.' : '')
+                         : 'No ha cambiado nada: en ' + alDia + ' ya estaba al día.', 'bueno');
+    if (window.HitosPanel) HitosPanel.programarRepintado();
+  }
+
   function indiceDe(guion, id) { for (var k = 0; k < guion.length; k++) if (guion[k].id === id) return k; return -1; }
 
   function enganchar(caja, a, abierto) {
@@ -143900,6 +143956,8 @@ var AsuntoGuiaEncendida = (function () {
     var sw = caja.querySelector('.agi-sw');
     if (sw) sw.onclick = function () { mapa[a.nombre] = !encendida(a, abierto); AsuntoSinHitos.repintar(); };
     if (!encendida(a, abierto)) return;
+    var llevar = caja.querySelector('.agi-llevar-btn');
+    if (llevar) llevar.onclick = function () { AsuntoSinHitos.guardar(llevar, 'llevar la guía a los demás asuntos', function () { return llevarALosAbiertos(a); }); };
     var guardar = AsuntoSinHitos.guardar;
     Array.prototype.forEach.call(caja.querySelectorAll('.agi-frase'), function (campo) {
       campo.onchange = function () {
@@ -143952,7 +144010,7 @@ var AsuntoGuiaEncendida = (function () {
 
   return { disponible: disponible, encendida: encendida, conInterruptor: conInterruptor, notaHTML: notaHTML, pieHTML: pieHTML, filas: filas, centroHTML: centroHTML,
            fraseAparteHTML: fraseAparteHTML, mandosHTML: mandosHTML, motivoHTML: motivoHTML, enganchar: enganchar, ponerAlDia: ponerAlDia,
-           cambiarGuia: cambiarGuia, indiceDe: indiceDe, lineas: lineas, tipoDe: tipoDe };
+           cambiarGuia: cambiarGuia, llevarALosAbiertos: llevarALosAbiertos, indiceDe: indiceDe, lineas: lineas, tipoDe: tipoDe };
 })();
 window.AsuntoGuiaEncendida = AsuntoGuiaEncendida;
 
