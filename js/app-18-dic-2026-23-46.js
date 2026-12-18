@@ -20764,7 +20764,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '18-dic-2026 · 21:20';
+App.VERSION = '18-dic-2026 · 23:46';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20917,6 +20917,7 @@ App.VERSION = '18-dic-2026 · 21:20';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1022', fecha: '2026-12-18', texto: 'Guardar la guía ya no cambia los asuntos que están abiertos, ni desde Ajustes ni desde un asunto: vale para los que se abran después. Para ponerla también en los abiertos, pulsa «Guardar y llevar a los asuntos abiertos» (en Ajustes) o «Llevar la guía a los demás asuntos abiertos» (dentro de un asunto).' },
   { id: '1021', fecha: '2026-12-18', texto: 'Dentro de un asunto, con «Guía» encendida, cada tarea de la guía se puede completar sin ir a Ajustes: bajo la frase hay ahora «Cómo se hace» (un cuadro para escribir la explicación) y «Después se espera a» (a quién se espera al hacerla), junto a «Cuándo se hace». Los rótulos se escriben en su propia franja, se suben, se bajan y se quitan, y «+ Añadir rótulo» pone uno nuevo al final.' },
   { id: '1020', fecha: '2026-12-18', texto: 'La guía de un tipo, abierta desde Ajustes (o con «Cambiar la guía…»), ya deja poner la acción de cada tarea, igual que dentro de un asunto: «+ Acción», con las mismas acciones y preguntas. Las tareas nuevas ya no llevan el desplegable «Papel» ni la casilla de copiar (las que ya los tienen, siguen igual). Y junto a «Guardar» hay un botón nuevo, «Guardar y llevar a los asuntos abiertos»: guarda la guía y la pone al día en los asuntos abiertos de ese tipo.' },
   { id: '1024', fecha: '2026-12-18', texto: 'En «Buscar cambios de nombre anteriores», cada carpeta tiene ahora tres botones: «Está mal escrito» (pone el nombre de hoy sin apuntar ningún cambio), «Es un cambio de nombre» y «Dejarla como está» (no vuelve a salir; puedes verlas abajo y volver a enseñarlas). Los asuntos abiertos con el grupo delante del nombre ya no salen.' },
@@ -36313,7 +36314,7 @@ window.ConflictosDiferencias = ConflictosDiferencias;
       U.aviso('No he podido guardarla: ' + U.mensajeDeError(e), 'malo');
       return false;
     }
-    var res = await llevarAAbiertos(nombreTipo, pasos, pasosAntes), avisoLista = window.AsuntoSinHitosGuia ? await AsuntoSinHitosGuia.alGuardar(nombreTipo, pasos) : '';   /* fila 701 */
+    var res = await llevarAAbiertos(nombreTipo, pasos, pasosAntes), avisoLista = window.AsuntoSinHitosGuia ? await AsuntoSinHitosGuia.alGuardar(nombreTipo, pasos, pasosAntes) : '';   /* fila 701 */
     var llevar = !!opciones.llevar;   /* fila 1020: tras guardar, se pone al día lo demás de los asuntos abiertos (la pieza de la fila 1018) */
     try {
       pintarTabla();
@@ -142236,24 +142237,30 @@ var AsuntoSinHitosGuia = (function () {
     return (a.leido && a.leido.tipo) || (a.ficha && a.ficha.tipo) || '';
   }
 
-  /* Al guardar la guía: las tareas nuevas llegan a los asuntos abiertos de ese tipo que son una lista de tareas.
-     Devuelve a cuántos asuntos ha llegado algo. */
-  async function llevar(tipo, pasos) {
-    var tareas = tareasDe(pasos);
-    if (!tareas.length || !tipo || !window.Gestor || typeof Gestor.asuntos !== 'function' || !window.AsuntoSinHitos) return 0;
+  /* Fila 1022: apunta como ya conocidas (sin darlas) las tareas `ids` en el hito oculto `h`: guardar la guía no lleva nada a un asunto
+     abierto; solo el botón de llevar la guía lo hace (`ponerAlDia` las quita de aquí al llevarlas). Devuelve true si cambió algo. */
+  function apuntarConocidas(h, ids) {
+    var conocidas = h.tareasConocidas || [], nuevas = (ids || []).filter(function (id) { return conocidas.indexOf(id) === -1; });
+    if (!nuevas.length) return false;
+    h.tareasConocidas = conocidas.concat(nuevas);
+    return true;
+  }
+
+  /* Al guardar la guía: las tareas que no estaban en la guía de antes se apuntan como conocidas en los asuntos abiertos de ese tipo
+     que son una lista de tareas (no les llega nada). Un asunto que nazca después recibe la guía entera. */
+  async function apuntarEnAbiertos(tipo, pasos, pasosAntes) {
+    var antes = tareasDe(pasosAntes || []).map(function (g) { return g.id; });
+    var ids = tareasDe(pasos).map(function (g) { return g.id; }).filter(function (id) { return antes.indexOf(id) === -1; });
+    if (!ids.length || !tipo || !window.Gestor || typeof Gestor.asuntos !== 'function' || !window.AsuntoSinHitos) return;
     var claves = Gestor.asuntos().filter(function (a) { return tipoDeAsunto(a) === tipo; }).map(function (a) { return a.nombre; });
-    if (!claves.length) return 0;
-    var llegados = 0;
+    if (!claves.length) return;
     await Hitos.cambiar(function (d) {
-      llegados = 0;
       claves.forEach(function (clave) {
-        var e = d.porAsunto[clave];
-        var h = e && AsuntoSinHitos.hitoDe(e.hitos);
-        if (h && darTareas(h, tareas)) llegados++;
+        var e = d.porAsunto[clave], h = e && AsuntoSinHitos.hitoDe(e.hitos);
+        if (h) apuntarConocidas(h, ids);
       });
       return d;
     });
-    return llegados;
   }
 
   /* Después de guardar la guía de un tipo «sin hitos»: reparte las tareas nuevas y devuelve la frase verde de después. */
@@ -142272,16 +142279,14 @@ var AsuntoSinHitosGuia = (function () {
 
   function esLista(tipo) { return !!(window.AsuntoSinHitos && window.GuiaSinHitos && AsuntoSinHitos.tipoSinHitos(tipo)); }
 
-  async function alGuardar(tipo, pasos) {
+  async function alGuardar(tipo, pasos, pasosAntes) {
     if (!esLista(tipo)) return '';
     if (window.CambiosAsuntosPasar) { try { await CambiosAsuntosPasar.aplicar(tipo); } catch (e) { U.accesorio('Guía guardada, pero no he podido terminar de repasar los cambios de los asuntos', e); } }   /* fila 824 */
-    var llegadas = 0;
-    try { llegadas = await llevar(tipo, pasos); }
-    catch (e) { U.accesorio('Guía guardada, pero no he podido llevar las tareas nuevas a los asuntos abiertos', e); }
+    try { await apuntarEnAbiertos(tipo, pasos, pasosAntes); }   /* fila 1022: guardar no lleva nada a los asuntos abiertos */
+    catch (e) { U.accesorio('Guía guardada, pero no he podido apuntar las tareas nuevas en los asuntos abiertos', e); }
     var n = tareasDe(pasos).length;
     if (!n) return tipo + ' se queda sin tareas en la guía.';
-    return 'Guía de ' + tipo + ' guardada: ' + (n === 1 ? '1 tarea.' : n + ' tareas.') +
-      (llegadas ? ' Las tareas nuevas han llegado a ' + (llegadas === 1 ? '1 asunto abierto.' : llegadas + ' asuntos abiertos.') : '');
+    return 'Guía de ' + tipo + ' guardada: ' + (n === 1 ? '1 tarea.' : n + ' tareas.');
   }
 
   /* La red de seguridad al abrir la ficha (Hitos.completarAsuntoConGuia): solo escribe si de verdad falta algo. */
@@ -142314,7 +142319,7 @@ var AsuntoSinHitosGuia = (function () {
       }).join('') + '</ol>';
   }
 
-  return { conservarLista: conservarLista, vistaHTML: vistaHTML, pasoLista: pasoLista, tareasDe: tareasDe, lineasDe: lineasDe, deLaGuia: deLaGuia, darTareas: darTareas, llevar: llevar, alGuardar: alGuardar, esLista: esLista, pasosVisibles: pasosVisibles, completar: completar };
+  return { conservarLista: conservarLista, vistaHTML: vistaHTML, pasoLista: pasoLista, tareasDe: tareasDe, lineasDe: lineasDe, deLaGuia: deLaGuia, darTareas: darTareas, apuntarConocidas: apuntarConocidas, alGuardar: alGuardar, esLista: esLista, pasosVisibles: pasosVisibles, completar: completar };
 })();
 window.AsuntoSinHitosGuia = AsuntoSinHitosGuia;
 
@@ -143916,7 +143921,7 @@ var AsuntoGuiaEncendida = (function () {
       if (hh) ponerAlDia(hh, tareas, a);
       otros.forEach(function (k) {
         var eo = d.porAsunto[k], ho = eo && AsuntoSinHitos.hitoDe(eo.hitos);
-        if (ho) ho.tareasConocidas = (ho.tareasConocidas || []).concat(nuevas.filter(function (id) { return (ho.tareasConocidas || []).indexOf(id) === -1; }));
+        if (ho) AsuntoSinHitosGuia.apuntarConocidas(ho, nuevas);   /* fila 1022: la misma pieza que al guardar desde Ajustes */
       });
       return d;
     });
@@ -149728,7 +149733,7 @@ var GuiaSinHitos = (function () {
     var esperar = U.preguntar('Guía de ' + nombreTipo,
       (opciones.aviso ? '<p class="nota guia-aviso">' + esc(opciones.aviso) + '</p>' : '') +
       '<div class="gsh-cab"><h3 class="gsh-cab-titulo">Guía de ' + esc(nombreTipo) + '</h3>' +
-        '<p class="nota gsh-cab-nota">Una frase por tarea, en el orden en que salen en el asunto. Un rótulo nombra el grupo de tareas que tiene debajo. Las que añadas aquí llegan también a los asuntos abiertos de este tipo; cambiar o borrar una frase no los toca.</p>' +
+        '<p class="nota gsh-cab-nota">Una frase por tarea, en el orden en que salen en el asunto. Un rótulo nombra el grupo de tareas que tiene debajo. Lo que guardes aquí vale para los asuntos que nazcan después. Para ponerlo también en los asuntos abiertos de este tipo, pulsa «Guardar y llevar a los asuntos abiertos».</p>' +
         '<div class="gsh-cab-herr"><button type="button" class="boton" id="gsh-cancelar">Cancelar</button>' +
         '<button type="button" class="boton boton-principal" id="gsh-guardar">Guardar</button>' + (A ? A.botonHTML() : '') + '</div></div>' +
       '<div class="gsh-dos"><div class="gsh-izq">' +
