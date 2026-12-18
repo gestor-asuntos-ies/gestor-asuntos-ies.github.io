@@ -3371,6 +3371,30 @@ window.Reintentar = Reintentar;
     return h.kind === 'file' ? esFicheroQueNoSeCopia(nombre) : esCarpetaTemporalDeSincronizacion(nombre);
   }
 
+  /* Quita una carpeta que ha quedado vacía (fila 1015). «Vacía» incluye los ficheros y carpetas de la sincronización de Drive
+     o Windows (`noSeCopia`): se quitan con ella. Si tiene algo de verdad dentro, no se toca. Si el disco la tiene ocupada,
+     se reintenta con las esperas dadas (por defecto 1, 2, 3 y 4 segundos). Nunca lanza: devuelve
+     { quitada: true } | { quitada: false, motivo: 'tiene cosas' | 'ocupada', error }. */
+  async function quitarSiVacia(dirPadre, nombre, esperas) {
+    var pausas = esperas || [1000, 2000, 3000, 4000];
+    var ultimo = null;
+    for (var i = 0; i <= pausas.length; i++) {
+      try {
+        var h = await dirPadre.getDirectoryHandle(nombre);
+        var dentro = await contenido(h);
+        var hay = dentro.carpetas.concat(dentro.ficheros).some(function (x) { return !noSeCopia(x.nombre, x.handle); });
+        if (hay) return { quitada: false, motivo: 'tiene cosas' };
+        await dirPadre.removeEntry(nombre, { recursive: true });
+        return { quitada: true };
+      } catch (e) {
+        if (e && e.name === 'NotFoundError') return { quitada: true };
+        ultimo = e;
+        if (i < pausas.length) await new Promise(function (ok) { setTimeout(ok, pausas[i]); });
+      }
+    }
+    return { quitada: false, motivo: 'ocupada', error: ultimo };
+  }
+
   async function existe(dir, nombre) {
     try { await dir.getDirectoryHandle(nombre); return true; }
     catch (e) { return false; }
@@ -3401,6 +3425,7 @@ window.Reintentar = Reintentar;
   I.contenido = contenido;
   I.esCarpetaTemporalDeSincronizacion = esCarpetaTemporalDeSincronizacion;
   I.noSeCopia = noSeCopia;
+  I.quitarSiVacia = quitarSiVacia;
   I.existe = existe;
   I.crear = crear;
   I.bajar = bajar;
@@ -3890,6 +3915,7 @@ var Carpetas = (function () {
   function contenido() { return I.contenido.apply(this, arguments); }
   function esCarpetaTemporalDeSincronizacion() { return I.esCarpetaTemporalDeSincronizacion.apply(this, arguments); }
   function noSeCopia() { return I.noSeCopia.apply(this, arguments); }
+  function quitarSiVacia() { return I.quitarSiVacia.apply(this, arguments); }
   function existe() { return I.existe.apply(this, arguments); }
   function crear() { return I.crear.apply(this, arguments); }
   function bajar() { return I.bajar.apply(this, arguments); }
@@ -4005,7 +4031,7 @@ var Carpetas = (function () {
 
   return {
     soportado: soportado, elegir: elegir, permiso: permiso,
-    subcarpetas: subcarpetas, ficheros: ficheros, contenido: contenido, existe: existe,
+    subcarpetas: subcarpetas, ficheros: ficheros, contenido: contenido, existe: existe, quitarSiVacia: quitarSiVacia,
     esCarpetaTemporalDeSincronizacion: esCarpetaTemporalDeSincronizacion,
     marcar: marcar, noSeCopia: noSeCopia, crear: crear, bajar: bajar, mover: mover, renombrar: renombrar, trasladar: trasladar,
     fusionarEn: fusionarEnOcupado, contarFicheros: contarFicheros,
@@ -20738,7 +20764,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '17-dic-2026 · 15:49';
+App.VERSION = '18-dic-2026 · 13:00';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20891,6 +20917,7 @@ App.VERSION = '17-dic-2026 · 15:49';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1015', fecha: '2026-12-18', texto: 'Al unir una ficha hecha a mano con otra, o al pasarla a Administraciones, la carpeta vieja del ARCHIVO se quita aunque tenga dentro solo ficheros de sincronización de Drive o de Windows, y se reintenta si está ocupada. Si no se puede quitar, sale un aviso ámbar con su nombre; si aún tiene cosas de verdad dentro, no se toca y el aviso lo dice.' },
   { id: '1008', fecha: '2026-12-17', texto: 'En la ficha del personal hecha a mano, «Pasar a Administraciones…» lleva un organismo o un centro dado de alta por error a una Administración que ya existe (con su departamento) o a una nueva, con sus asuntos abiertos y cerrados. En Herramientas, «Pasar a Administraciones» también deja elegir «A una que ya existe…».' },
   { id: '1007', fecha: '2026-12-17', texto: 'En la ficha del personal hecha a mano, «Es la misma persona que…» la une a la persona buena (por ejemplo, la que trajo Séneca): sus asuntos y sus carpetas pasan a ella, su teléfono y su correo se ven en su ficha («De la ficha hecha a mano») y la ficha hecha a mano deja de salir en las listas.' },
   { id: '1006', fecha: '2026-12-17', texto: 'La ficha del personal dada de alta a mano dice «Dada de alta a mano» y, en «Cambiar los datos», tiene una casilla «Fecha de cese»: con una fecha ya pasada deja de salir como personal actual (también en las etiquetas). Si tiene el mismo nombre que una persona de Séneca, ya no se esconde: sale con «Repetida con Séneca».' },
@@ -152961,6 +152988,32 @@ var DocumentoNuevoAviso = (function () {
 window.DocumentoNuevoAviso = DocumentoNuevoAviso;
 
 ;
+/* ---- js/carpeta-vieja-aviso.js ---- */
+/* ============================================================
+   carpeta-vieja-aviso.js — el aviso ámbar de la carpeta vieja (fila 1015).
+
+   Al unir una ficha o pasarla a Administraciones, la carpeta vieja del ARCHIVO se quita con `Carpetas.quitarSiVacia`.
+   Si no se ha podido, aquí se dice, en ámbar y sin quitar el verde de lo principal (`U.accesorio`).
+   `CarpetaVieja.avisar({ nombre, quitada, motivo, error })`: no hace nada si se quitó (o si no hay dato).
+   ============================================================ */
+var CarpetaVieja = (function () {
+  function texto(r) {
+    if (!r || r.quitada || !r.nombre) return '';
+    if (r.motivo === 'tiene cosas') return 'La carpeta «' + r.nombre + '» del ARCHIVO no se ha quitado porque aún tiene cosas dentro.';
+    return 'La carpeta «' + r.nombre + '» del ARCHIVO se ha quedado vacía y no he podido quitarla.';
+  }
+
+  function avisar(r) {
+    var t = texto(r);
+    if (t) U.accesorio(t.replace(/\.$/, ''));
+    return t;
+  }
+
+  return { texto: texto, avisar: avisar };
+})();
+window.CarpetaVieja = CarpetaVieja;
+
+;
 /* ---- js/personal-unir.js ---- */
 /* ============================================================
    personal-unir.js — fila 1007 (docs/1007-UNIR-FICHA-A-MANO.md): unir una ficha del personal hecha a mano a la
@@ -153044,10 +153097,7 @@ var PersonalUnir = (function () {
         } catch (e2) { /* la carpeta ya está en su sitio; su ficha se completa al abrirla */ }
       } catch (e) { resultado.fallos.push(nombre + ': ' + U.mensajeDeError(e)); }
     }
-    try {
-      var queda = await Carpetas.contenido(origen);
-      if (!queda.carpetas.length && !queda.ficheros.length && a.viejo !== a.nuevo) await a.dirCategoria.removeEntry(a.viejo);
-    } catch (e3) { /* una carpeta vacía de más no estorba */ }
+    if (a.viejo !== a.nuevo) resultado.carpetaVieja = Object.assign({ nombre: a.viejo }, await Carpetas.quitarSiVacia(a.dirCategoria, a.viejo));   /* fila 1015 */
     try { if (window.IndiceArchivo && IndiceArchivo.construir) await IndiceArchivo.guardar(await IndiceArchivo.construir()); }
     catch (e4) { resultado.fallos.push('el índice del archivo (Reconstruir el índice lo arregla): ' + U.mensajeDeError(e4)); }
   }
@@ -153169,6 +153219,7 @@ var PersonalUnirVentana = (function () {
       var res = await PersonalUnir.unir(manual, elegida, plano);
       if (res.saltados.length || res.fallos.length) U.accesorio('La unión no ha salido entera: ' + res.saltados.concat(res.fallos).join('; '));
       else U.aviso('Fichas unidas. ' + plural(res.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(res.archivadas, 'carpeta archivada', 'carpetas archivadas') + ' pasan a ' + elegida.nombre + '.', 'bueno');
+      if (window.CarpetaVieja) CarpetaVieja.avisar(res.carpetaVieja);   /* fila 1015 */
     } catch (e2) { U.fallo('No he podido unir las dos fichas', e2); return; }
     try {
       Datos.olvidar();
@@ -153387,10 +153438,7 @@ var PersonalAAdministraciones = (function () {
         } catch (e2) { /* la carpeta ya está en su sitio; su ficha se completa al abrirla */ }
       } catch (e) { res.fallos.push(nombre + ': ' + U.mensajeDeError(e)); }
     }
-    try {
-      var queda = await Carpetas.contenido(dirOrigen);
-      if (!queda.carpetas.length && !queda.ficheros.length) await (await App.E.archivo.getDirectoryHandle(CAT)).removeEntry(plano.origen);
-    } catch (e3) { /* una carpeta vacía de más no estorba */ }
+    res.carpetaVieja = Object.assign({ nombre: plano.origen }, await Carpetas.quitarSiVacia(await App.E.archivo.getDirectoryHandle(CAT), plano.origen));   /* fila 1015 */
     try { if (window.IndiceArchivo && IndiceArchivo.construir) await IndiceArchivo.guardar(await IndiceArchivo.construir()); }
     catch (e4) { res.fallos.push('el índice del archivo (Reconstruir el índice lo arregla): ' + U.mensajeDeError(e4)); }
   }
@@ -153495,6 +153543,7 @@ var PersonalAAdministracionesVentana = (function () {
       var res = await PersonalAAdministraciones.pasar(manual, d2, plano);
       if (res.saltados.length || res.fallos.length) { U.accesorio('El paso no ha salido entero: ' + res.saltados.concat(res.fallos).join('; ')); return; }
       U.aviso('«' + manual.nombre + '» pasa a Administraciones: ' + plural(res.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(res.archivadas, 'asunto cerrado', 'asuntos cerrados') + '.', 'bueno');
+      if (window.CarpetaVieja) CarpetaVieja.avisar(res.carpetaVieja);   /* fila 1015 */
       Datos.olvidar();
       if (App.verAbiertos) await App.verAbiertos();
       if (App.pintarPersonas) await App.pintarPersonas();
