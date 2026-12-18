@@ -20764,7 +20764,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '18-dic-2026 · 13:08';
+App.VERSION = '18-dic-2026 · 13:18';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20917,6 +20917,7 @@ App.VERSION = '18-dic-2026 · 13:08';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1017', fecha: '2026-12-18', texto: 'En Ajustes › Mantenimiento, «Pasar a Administraciones» también quita del ARCHIVO la carpeta vieja de cada empresa u organismo que pasa (aunque solo tenga ficheros de sincronización) y avisa en ámbar si no puede o si aún tiene cosas dentro; al terminar ya no espera a rehacer todo el índice del archivo.' },
   { id: '1016', fecha: '2026-12-18', texto: 'Al pulsar «Pasar» o «Unir» en una ficha del personal hecha a mano, la ventana dice «Pasando…» o «Uniendo…» mientras trabaja; en cuanto los asuntos están movidos sale el aviso verde y se abre la ficha buena (la de la Administración o la de la persona), sin esperar a poner al día el archivo. Si algo de lo de después falla, sale además un aviso ámbar.' },
   { id: '1015', fecha: '2026-12-18', texto: 'Al unir una ficha hecha a mano con otra, o al pasarla a Administraciones, la carpeta vieja del ARCHIVO se quita aunque tenga dentro solo ficheros de sincronización de Drive o de Windows, y se reintenta si está ocupada. Si no se puede quitar, sale un aviso ámbar con su nombre; si aún tiene cosas de verdad dentro, no se toca y el aviso lo dice.' },
   { id: '1008', fecha: '2026-12-17', texto: 'En la ficha del personal hecha a mano, «Pasar a Administraciones…» lleva un organismo o un centro dado de alta por error a una Administración que ya existe (con su departamento) o a una nueva, con sus asuntos abiertos y cerrados. En Herramientas, «Pasar a Administraciones» también deja elegir «A una que ya existe…».' },
@@ -128967,7 +128968,7 @@ var AdministracionesTraer = (function () {
     }
 
     /* Los archivados: copiar, comprobar y borrar, como al archivar. */
-    var movidosArchivo = 0;
+    var movidosArchivo = 0, movidas = [];
     var dirCat = null, dirTer = null;
     try { dirCat = await App.E.archivo.getDirectoryHandle(c.categoria); dirTer = await dirCat.getDirectoryHandle(antes); }
     catch (e) { dirTer = null; }
@@ -128977,24 +128978,24 @@ var AdministracionesTraer = (function () {
       for (var j = 0; j < subs.length; j++) {
         var nombreNuevo = cambiarFinal(subs[j].nombre, antes, despues);
         await Carpetas.trasladar(dirTer, subs[j].nombre, destino, nombreNuevo);
-        movidosArchivo++;
+        movidosArchivo++; movidas.push({ viejo: subs[j].nombre, nuevo: nombreNuevo });
         try {
           var h = await destino.getDirectoryHandle(nombreNuevo);
           var ficha = window.FichaArchivo ? await FichaArchivo.leer(h) : null;
           if (ficha) await FichaArchivo.escribir(h, Object.assign(ficha, { categoria: CAT, tercero: despues }));
         } catch (e2) { /* la carpeta ya está en su sitio; la ficha se completa al abrirla */ }
       }
-      try {
-        var queda = await Carpetas.contenido(dirTer);
-        if (!queda.carpetas.length && !queda.ficheros.length) await dirCat.removeEntry(antes);
-      } catch (e3) { /* una carpeta vacía de más no estorba */ }
     }
 
     /* El alta vieja. */
     if (c.persona) await Datos.quitarDeLista(App.E.datos, c.categoria, c.persona.nombre);
     Datos.olvidar(c.categoria);
     Datos.olvidar(CAT);
-    return { organismo: o, abiertos: abiertos.length, archivados: movidosArchivo };
+    /* Fila 1017: el índice y la carpeta vieja van después (`despues()`), como al unir o pasar una ficha del Personal (filas 1015 y 1016). */
+    var despuesDe = dirTer ? function () {
+      return CarpetaVieja.despues({ categoria: CAT, tercero: despues, dirDestino: destino, movidas: movidas, padreViejo: dirCat, nombreViejo: antes });
+    } : null;
+    return { organismo: o, abiertos: abiertos.length, archivados: movidosArchivo, despues: despuesDe };
   }
 
   /* Pasa todos los marcados; uno que falle no para al resto. */
@@ -129005,11 +129006,18 @@ var AdministracionesTraer = (function () {
       try { hechos.push(await pasarUno(lista[i].candidato, lista[i].elegido)); }
       catch (e) { fallidos.push({ tercero: lista[i].candidato.tercero, motivo: U.mensajeDeError(e) }); }
     }
-    var archivados = hechos.reduce(function (n, h) { return n + h.archivados; }, 0);
-    if (archivados && window.IndiceArchivo) {
-      try { await IndiceArchivo.guardar(await IndiceArchivo.construir()); } catch (e) { /* se reconstruye a mano */ }
-    }
-    return { hechos: hechos, fallidos: fallidos };
+    /* Lo de después de cada uno, cuando quien llama lo pida: devuelve { fallos, carpetasViejas }. */
+    var despues = async function () {
+      var fallos = [], viejas = [];
+      for (var k = 0; k < hechos.length; k++) {
+        if (!hechos[k].despues) continue;
+        var d = await hechos[k].despues();
+        fallos = fallos.concat(d.fallos);
+        if (d.carpetaVieja) viejas.push(d.carpetaVieja);
+      }
+      return { fallos: fallos, carpetasViejas: viejas };
+    };
+    return { hechos: hechos, fallidos: fallidos, despues: despues };
   }
 
   /* Los tipos marcados pasan a la categoría nueva. */
@@ -129120,6 +129128,9 @@ var AdministracionesTraer = (function () {
         U.aviso(texto, 'bueno');
       }
       await pintar();
+      var d = await r.despues();
+      d.fallos.forEach(function (f) { U.accesorio('No he podido poner al día el archivo: ' + f); });
+      d.carpetasViejas.forEach(function (v) { CarpetaVieja.avisar(v); });
     });
   }
 
