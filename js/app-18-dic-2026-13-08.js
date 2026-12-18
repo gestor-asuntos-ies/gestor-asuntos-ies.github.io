@@ -20764,7 +20764,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '18-dic-2026 · 13:00';
+App.VERSION = '18-dic-2026 · 13:08';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20917,6 +20917,7 @@ App.VERSION = '18-dic-2026 · 13:00';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1016', fecha: '2026-12-18', texto: 'Al pulsar «Pasar» o «Unir» en una ficha del personal hecha a mano, la ventana dice «Pasando…» o «Uniendo…» mientras trabaja; en cuanto los asuntos están movidos sale el aviso verde y se abre la ficha buena (la de la Administración o la de la persona), sin esperar a poner al día el archivo. Si algo de lo de después falla, sale además un aviso ámbar.' },
   { id: '1015', fecha: '2026-12-18', texto: 'Al unir una ficha hecha a mano con otra, o al pasarla a Administraciones, la carpeta vieja del ARCHIVO se quita aunque tenga dentro solo ficheros de sincronización de Drive o de Windows, y se reintenta si está ocupada. Si no se puede quitar, sale un aviso ámbar con su nombre; si aún tiene cosas de verdad dentro, no se toca y el aviso lo dice.' },
   { id: '1008', fecha: '2026-12-17', texto: 'En la ficha del personal hecha a mano, «Pasar a Administraciones…» lleva un organismo o un centro dado de alta por error a una Administración que ya existe (con su departamento) o a una nueva, con sus asuntos abiertos y cerrados. En Herramientas, «Pasar a Administraciones» también deja elegir «A una que ya existe…».' },
   { id: '1007', fecha: '2026-12-17', texto: 'En la ficha del personal hecha a mano, «Es la misma persona que…» la une a la persona buena (por ejemplo, la que trajo Séneca): sus asuntos y sus carpetas pasan a ella, su teléfono y su correo se ven en su ficha («De la ficha hecha a mano») y la ficha hecha a mano deja de salir en las listas.' },
@@ -152990,11 +152991,15 @@ window.DocumentoNuevoAviso = DocumentoNuevoAviso;
 ;
 /* ---- js/carpeta-vieja-aviso.js ---- */
 /* ============================================================
-   carpeta-vieja-aviso.js — el aviso ámbar de la carpeta vieja (fila 1015).
+   carpeta-vieja-aviso.js — lo que se hace DESPUÉS de trasladar carpetas archivadas a otra persona (filas 1015 y 1016).
 
-   Al unir una ficha o pasarla a Administraciones, la carpeta vieja del ARCHIVO se quita con `Carpetas.quitarSiVacia`.
-   Si no se ha podido, aquí se dice, en ámbar y sin quitar el verde de lo principal (`U.accesorio`).
-   `CarpetaVieja.avisar({ nombre, quitada, motivo, error })`: no hace nada si se quitó (o si no hay dato).
+   Al unir una ficha, al pasarla a Administraciones o al pasar una empresa desde Mantenimiento, lo principal son los asuntos
+   movidos; esto va después, sin retrasar lo principal:
+     - `CarpetaVieja.despues(o)`: pone al día en el índice del ARCHIVO solo las carpetas movidas (nunca lo reconstruye entero)
+       y quita la carpeta vieja con `Carpetas.quitarSiVacia`. Devuelve { carpetaVieja, fallos }; no lanza.
+         o = { categoria, tercero, dirDestino, movidas: [{ viejo, nuevo }], padreViejo, nombreViejo }
+         (categoria y tercero: los del DESTINO; padreViejo y nombreViejo: dónde estaba la carpeta vieja; sin ellos no se quita nada.)
+     - `CarpetaVieja.avisar(r)`: el aviso ámbar si la carpeta vieja no se quitó (sin quitar el verde de lo principal).
    ============================================================ */
 var CarpetaVieja = (function () {
   function texto(r) {
@@ -153009,9 +153014,54 @@ var CarpetaVieja = (function () {
     return t;
   }
 
-  return { texto: texto, avisar: avisar };
+  async function despues(o) {
+    var fallos = [], carpetaVieja = null;
+    if (window.IndiceArchivo && o.dirDestino && (o.movidas || []).length) {
+      try {
+        for (var i = 0; i < o.movidas.length; i++) {
+          var m = o.movidas[i];
+          if (m.viejo !== m.nuevo) await IndiceArchivo.quitarEntrada(m.viejo);
+          var h = await o.dirDestino.getDirectoryHandle(m.nuevo);
+          await IndiceArchivo.anadirEntrada(await IndiceArchivo.entradaDe(h, m.nuevo, o.categoria, o.tercero, o.categoria + ' / ' + o.tercero, '', App.E.tipos));
+        }
+      } catch (e) { fallos.push('el índice del archivo (Reconstruir el índice lo arregla): ' + U.mensajeDeError(e)); }
+    }
+    if (o.padreViejo && o.nombreViejo) {
+      try { carpetaVieja = Object.assign({ nombre: o.nombreViejo }, await Carpetas.quitarSiVacia(o.padreViejo, o.nombreViejo)); }
+      catch (e2) { carpetaVieja = { nombre: o.nombreViejo, quitada: false, motivo: 'ocupada', error: e2 }; }
+    }
+    return { carpetaVieja: carpetaVieja, fallos: fallos };
+  }
+
+  return { texto: texto, avisar: avisar, despues: despues };
 })();
 window.CarpetaVieja = CarpetaVieja;
+
+;
+/* ---- js/cuadro-trabajando.js ---- */
+/* ============================================================
+   cuadro-trabajando.js — «Pasando…», «Uniendo…» mientras dura un traslado largo (fila 1016).
+
+   `CuadroTrabajando.mientras(titulo, texto, boton, hacer)`: abre un cuadro con el botón apagado y su texto («Pasando…»),
+   sin Cancelar, mientras `hacer()` trabaja; al acabar (o fallar) lo cierra y devuelve lo que devolvió `hacer`.
+   Si otro cuadro lo sustituye por el camino, no toca el nuevo.
+   ============================================================ */
+var CuadroTrabajando = (function () {
+  async function mientras(titulo, texto, boton, hacer) {
+    var cerrado = false;
+    var promesa = U.preguntar(titulo, '<p>' + texto + '</p>', boton, true);
+    promesa.then(function () { cerrado = true; });
+    var aceptar = document.getElementById('cuadro-aceptar');
+    aceptar.disabled = true;
+    try { return await hacer(); }
+    finally {
+      await Promise.resolve();
+      if (!cerrado) { aceptar.disabled = false; aceptar.click(); }
+    }
+  }
+  return { mientras: mientras };
+})();
+window.CuadroTrabajando = CuadroTrabajando;
 
 ;
 /* ---- js/personal-unir.js ---- */
@@ -153085,11 +153135,12 @@ var PersonalUnir = (function () {
     if (!a) return;
     var origen = await a.dirCategoria.getDirectoryHandle(a.viejo);
     var destino = await a.dirCategoria.getDirectoryHandle(a.nuevo, { create: true });
+    var movidas = [];
     for (var i = 0; i < plano.subs.length; i++) {
       var nombre = plano.subs[i], nuevo = cambiarFinal(nombre, plano.info.textoAntes, plano.info.textoDespues);
       try {
         await Carpetas.trasladar(origen, nombre, destino, nuevo);
-        resultado.archivadas++;
+        resultado.archivadas++; movidas.push({ viejo: nombre, nuevo: nuevo });
         try {
           var h = await destino.getDirectoryHandle(nuevo);
           var ficha = window.FichaArchivo ? await FichaArchivo.leer(h) : null;
@@ -153097,12 +153148,14 @@ var PersonalUnir = (function () {
         } catch (e2) { /* la carpeta ya está en su sitio; su ficha se completa al abrirla */ }
       } catch (e) { resultado.fallos.push(nombre + ': ' + U.mensajeDeError(e)); }
     }
-    if (a.viejo !== a.nuevo) resultado.carpetaVieja = Object.assign({ nombre: a.viejo }, await Carpetas.quitarSiVacia(a.dirCategoria, a.viejo));   /* fila 1015 */
-    try { if (window.IndiceArchivo && IndiceArchivo.construir) await IndiceArchivo.guardar(await IndiceArchivo.construir()); }
-    catch (e4) { resultado.fallos.push('el índice del archivo (Reconstruir el índice lo arregla): ' + U.mensajeDeError(e4)); }
+    /* Fila 1016: el índice y la carpeta vieja van después de enseñar el resultado: quien llama ejecuta `despues()` cuando quiera. */
+    resultado.despues = function () {
+      return CarpetaVieja.despues({ categoria: CAT, tercero: a.nuevo, dirDestino: destino, movidas: movidas,
+        padreViejo: a.viejo !== a.nuevo ? a.dirCategoria : null, nombreViejo: a.viejo });
+    };
   }
 
-  /* Une. Devuelve { abiertos, archivadas, fallos, saltados }. Nada se mueve sin haber mirado antes `planear`. */
+  /* Une. Devuelve { abiertos, archivadas, fallos, saltados, despues } (`despues()`: el índice del archivo y la carpeta vieja, fila 1016). Nada se mueve sin haber mirado antes `planear`. */
   async function unir(manual, elegida, plano) {
     var res = { abiertos: 0, archivadas: 0, fallos: [], saltados: [] };
     if (plano.problemas.length) throw new Error(plano.problemas[0]);
@@ -153215,12 +153268,14 @@ var PersonalUnirVentana = (function () {
     var bloqueada = plano.problemas.length > 0;
     var ok = await U.preguntar('Unir las dos fichas', cuerpoDe(manual, elegida, plano), bloqueada ? 'Cerrar' : 'Unir', bloqueada, 'Cancelar');
     if (!ok || bloqueada) return;
+    var res = null;
     try {
-      var res = await PersonalUnir.unir(manual, elegida, plano);
+      res = await CuadroTrabajando.mientras('Uniendo…', 'Estoy uniendo las dos fichas. Un momento.', 'Uniendo…',
+        function () { return PersonalUnir.unir(manual, elegida, plano); });
       if (res.saltados.length || res.fallos.length) U.accesorio('La unión no ha salido entera: ' + res.saltados.concat(res.fallos).join('; '));
       else U.aviso('Fichas unidas. ' + plural(res.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(res.archivadas, 'carpeta archivada', 'carpetas archivadas') + ' pasan a ' + elegida.nombre + '.', 'bueno');
-      if (window.CarpetaVieja) CarpetaVieja.avisar(res.carpetaVieja);   /* fila 1015 */
     } catch (e2) { U.fallo('No he podido unir las dos fichas', e2); return; }
+    /* Fila 1016: primero se enseña el resultado (la ficha buena); el índice y la carpeta vieja van después. */
     try {
       Datos.olvidar();
       if (App.verAbiertos) await App.verAbiertos();
@@ -153228,6 +153283,11 @@ var PersonalUnirVentana = (function () {
       var l = (await Datos.cargar(App.E.datos, 'PERSONAL')).lista.filter(function (x) { return x.nombre === elegida.nombre && (x.documento || '') === (elegida.documento || ''); })[0];
       if (l && App.verFicha) App.verFicha(l);
     } catch (e3) { /* la ficha se repinta al volver */ }
+    if (res.despues) {
+      var d = await res.despues();
+      d.fallos.forEach(function (f) { U.accesorio('No he podido poner al día el archivo: ' + f); });
+      CarpetaVieja.avisar(d.carpetaVieja);
+    }
   }
 
   /* El recuadro «De la ficha hecha a mano» de la ficha buena (solo lo que tenga). */
@@ -153424,13 +153484,15 @@ var PersonalAAdministraciones = (function () {
 
   async function moverArchivadas(manual, plano, res) {
     if (!plano.subs.length) return;
-    var dirOrigen = await (await App.E.archivo.getDirectoryHandle(CAT)).getDirectoryHandle(plano.origen);
+    var padreViejo = await App.E.archivo.getDirectoryHandle(CAT);
+    var dirOrigen = await padreViejo.getDirectoryHandle(plano.origen);
     var destino = await Carpetas.bajar(App.E.archivo, [DEST, plano.destinoCarpeta], true);
+    var movidas = [];
     for (var i = 0; i < plano.subs.length; i++) {
       var nombre = plano.subs[i], nuevo = cambiarFinal(nombre, plano.antes, plano.despues);
       try {
         await Carpetas.trasladar(dirOrigen, nombre, destino, nuevo);
-        res.archivadas++;
+        res.archivadas++; movidas.push({ viejo: nombre, nuevo: nuevo });
         try {
           var h = await destino.getDirectoryHandle(nuevo);
           var ficha = window.FichaArchivo ? await FichaArchivo.leer(h) : null;
@@ -153438,9 +153500,11 @@ var PersonalAAdministraciones = (function () {
         } catch (e2) { /* la carpeta ya está en su sitio; su ficha se completa al abrirla */ }
       } catch (e) { res.fallos.push(nombre + ': ' + U.mensajeDeError(e)); }
     }
-    res.carpetaVieja = Object.assign({ nombre: plano.origen }, await Carpetas.quitarSiVacia(await App.E.archivo.getDirectoryHandle(CAT), plano.origen));   /* fila 1015 */
-    try { if (window.IndiceArchivo && IndiceArchivo.construir) await IndiceArchivo.guardar(await IndiceArchivo.construir()); }
-    catch (e4) { res.fallos.push('el índice del archivo (Reconstruir el índice lo arregla): ' + U.mensajeDeError(e4)); }
+    /* Fila 1016: el índice y la carpeta vieja van después de enseñar el resultado: quien llama ejecuta `despues()` cuando quiera. */
+    res.despues = function () {
+      return CarpetaVieja.despues({ categoria: DEST, tercero: plano.destinoCarpeta, dirDestino: destino, movidas: movidas,
+        padreViejo: padreViejo, nombreViejo: plano.origen });
+    };
   }
 
   /* Pasa. Devuelve { organismo, abiertos, archivadas, fallos, saltados }. Quien llama ha mirado antes `planear`. */
@@ -153539,18 +153603,27 @@ var PersonalAAdministracionesVentana = (function () {
     aceptar.disabled = false;
     if (!ok || !plano || plano.problemas.length) return;
     var d2 = destino();
+    var res = null;
     try {
-      var res = await PersonalAAdministraciones.pasar(manual, d2, plano);
-      if (res.saltados.length || res.fallos.length) { U.accesorio('El paso no ha salido entero: ' + res.saltados.concat(res.fallos).join('; ')); return; }
-      U.aviso('«' + manual.nombre + '» pasa a Administraciones: ' + plural(res.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(res.archivadas, 'asunto cerrado', 'asuntos cerrados') + '.', 'bueno');
-      if (window.CarpetaVieja) CarpetaVieja.avisar(res.carpetaVieja);   /* fila 1015 */
+      res = await CuadroTrabajando.mientras('Pasando…', 'Estoy pasando «' + esc(manual.nombre) + '» a Administraciones. Un momento.', 'Pasando…',
+        function () { return PersonalAAdministraciones.pasar(manual, d2, plano); });
+      if (res.saltados.length || res.fallos.length) U.accesorio('El paso no ha salido entero: ' + res.saltados.concat(res.fallos).join('; '));
+      else U.aviso('«' + manual.nombre + '» pasa a Administraciones: ' + plural(res.abiertos, 'asunto abierto', 'asuntos abiertos') + ' y ' + plural(res.archivadas, 'asunto cerrado', 'asuntos cerrados') + '.', 'bueno');
+    } catch (e2) { U.fallo('No he podido pasar la ficha a Administraciones', e2); return; }
+    /* Fila 1016: primero se enseña el resultado (la ficha buena); el índice y la carpeta vieja van después. */
+    try {
       Datos.olvidar();
       if (App.verAbiertos) await App.verAbiertos();
       if (App.pintarPersonas) await App.pintarPersonas();
       var lista = (await Datos.cargar(App.E.datos, 'ADMINISTRACIONES')).lista;
       var o = res.organismo && lista.filter(function (x) { return x.idOrganismo === res.organismo.id; })[0];
       if (o && App.verFicha) App.verFicha(o);
-    } catch (e2) { U.fallo('No he podido pasar la ficha a Administraciones', e2); }
+    } catch (e3) { /* la ficha se abre al volver a la lista */ }
+    if (res.despues) {
+      var d = await res.despues();
+      d.fallos.forEach(function (f) { U.accesorio('No he podido poner al día el archivo: ' + f); });
+      CarpetaVieja.avisar(d.carpetaVieja);
+    }
   }
 
   function botonDeFicha(p) {
