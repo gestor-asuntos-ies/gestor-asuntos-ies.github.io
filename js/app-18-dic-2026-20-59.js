@@ -20764,7 +20764,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '18-dic-2026 · 18:04';
+App.VERSION = '18-dic-2026 · 20:59';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20917,6 +20917,7 @@ App.VERSION = '18-dic-2026 · 18:04';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1021', fecha: '2026-12-18', texto: 'Dentro de un asunto, con «Guía» encendida, cada tarea de la guía se puede completar sin ir a Ajustes: bajo la frase hay ahora «Cómo se hace» (un cuadro para escribir la explicación) y «Después se espera a» (a quién se espera al hacerla), junto a «Cuándo se hace». Los rótulos se escriben en su propia franja, se suben, se bajan y se quitan, y «+ Añadir rótulo» pone uno nuevo al final.' },
   { id: '1020', fecha: '2026-12-18', texto: 'La guía de un tipo, abierta desde Ajustes (o con «Cambiar la guía…»), ya deja poner la acción de cada tarea, igual que dentro de un asunto: «+ Acción», con las mismas acciones y preguntas. Las tareas nuevas ya no llevan el desplegable «Papel» ni la casilla de copiar (las que ya los tienen, siguen igual). Y junto a «Guardar» hay un botón nuevo, «Guardar y llevar a los asuntos abiertos»: guarda la guía y la pone al día en los asuntos abiertos de ese tipo.' },
   { id: '1024', fecha: '2026-12-18', texto: 'En «Buscar cambios de nombre anteriores», cada carpeta tiene ahora tres botones: «Está mal escrito» (pone el nombre de hoy sin apuntar ningún cambio), «Es un cambio de nombre» y «Dejarla como está» (no vuelve a salir; puedes verlas abajo y volver a enseñarlas). Los asuntos abiertos con el grupo delante del nombre ya no salen.' },
   { id: '1018', fecha: '2026-12-18', texto: 'En un asunto de lista de tareas con «Guía» encendida hay un botón «Llevar la guía a los demás asuntos abiertos»: pone al día, con la guía de ahora, las tareas sin hacer de los demás asuntos abiertos del mismo tipo (la frase, la acción, el «Cuándo se hace» y el orden), sin tocar lo ya hecho ni lo que es solo de cada asunto.' },
@@ -139733,7 +139734,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -141910,7 +141911,7 @@ var AsuntoSinHitos = (function () {
     if (!abierto || soloLectura()) return '';
     return '<div class="ash-anadir"><input class="campo ash-anadir-texto" data-clave="ash-anadir" placeholder="+ Añadir tarea: escribe qué hay que hacer" aria-label="Tarea nueva">' +
       (window.TareaPapelPintar && !aLaGuia ? TareaPapelPintar.selectorHTML('ash-anadir-papel', '') : '') +   /* fila 703 */
-      '<button type="button" class="boton boton-chico ash-anadir-boton">Añadir</button></div>';
+      '<button type="button" class="boton boton-chico ash-anadir-boton">Añadir</button>' + (aLaGuia && window.AsuntoGuiaMas ? AsuntoGuiaMas.anadirRotuloHTML() : '') + '</div>';
   }
 
   /* ---------- pintar y enganchar ---------- */
@@ -141941,13 +141942,15 @@ var AsuntoSinHitos = (function () {
       var previoGrupo = { v: '' };
       var GE = window.AsuntoGuiaEncendida;   /* fila 922: el interruptor «Guía» */
       var filas = (GE && GE.filas(a, lista, abierto)) || lista;
+      var rot = window.AsuntoGuiaMas && GE ? AsuntoGuiaMas.rotulosAntes(a, filas, abierto) : null;   /* fila 1021: con «Guía» encendida los rótulos se escriben en su franja */
       caja.innerHTML = '<div class="ash">' + (GE ? GE.conInterruptor(panelHTML(lista, abierto, a), a, abierto) + GE.notaHTML(a, abierto) : panelHTML(lista, abierto, a)) +
-        '<div class="ash-lista">' + filas.map(function (g) { return rotuloHTML(g, previoGrupo) + tareaHTML(g, a, abierto, g === siguiente); }).join('') + '</div>' +
+        '<div class="ash-lista">' + filas.map(function (g) { return (rot ? rot[g.id] || '' : rotuloHTML(g, previoGrupo)) + tareaHTML(g, a, abierto, g === siguiente); }).join('') + (rot ? rot.__fin : '') + '</div>' +
         anadirHTML(abierto, filas !== lista) + (GE ? GE.pieHTML(a, abierto) : '') + '</div>';
       enganchar(caja, a, h, filas, abierto);
       if (GE) GE.enganchar(caja, a, abierto);
       if (window.AyudasTareaAsunto) AyudasTareaAsunto.agrupar(caja, filas);   /* fila 923 */
       if (GE && window.AsuntoGuiaCuando) AsuntoGuiaCuando.enganchar(caja, a, abierto);   /* fila 924 */
+      if (GE && window.AsuntoGuiaMas) AsuntoGuiaMas.enganchar(caja, a, abierto);   /* fila 1021 */
       if (window.AsuntoGuiaMapa) AsuntoGuiaMapa.pintar(a, abierto, filas !== lista ? filas : null);   /* fila 925: el mapa de la guía, a la derecha */
       if (window.SoltarDocumento && abierto) Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) { SoltarDocumento.enganchar(el, a); });   /* fila 686 */
     });
@@ -147654,7 +147657,7 @@ window.AbrirAsunto = AbrirAsunto;
    La condición se guarda en la guía del tipo y se pone al día en este asunto (AsuntoGuiaEncendida.cambiarGuia). Con «Guía» apagado
    se ve la condición, sin botón, solo si no es «Siempre». «＋» de cada tarea escribe una debajo: nace con la condición de las dos de
    su lado si es la misma; al final de la lista, en «Siempre». Condiciones con dos datos a la vez: las que ya hay se enseñan y se
-   respetan; ponerlas sigue en la pantalla grande de la guía.
+   respetan; ponerlas no se puede en ningún sitio.
    ============================================================ */
 var AsuntoGuiaCuando = (function () {
 
@@ -147771,8 +147774,10 @@ var AsuntoGuiaCuando = (function () {
     if (!g || !g.guiaFila || !g.guiaFila.id || !puedeEscribir(a, abierto)) return '';
     var id = g.guiaFila.id, k = clave(a, id), c = condDe(g), st = panel[k];
     var h = '<div class="agc" data-guia="' + esc(id) + '"><button type="button" class="agc-boton' + (c ? ' con' : '') + '" aria-expanded="' + !!st + '" title="¿Cuándo se hace esta tarea?">' +
-      esc(c && window.SoloSi ? SoloSi.etiqueta(c) : 'Siempre') + '</button></div>';
+      esc(c && window.SoloSi ? SoloSi.etiqueta(c) : 'Siempre') + '</button>' +
+      (window.AsuntoGuiaMas ? AsuntoGuiaMas.botonesHTML(g, a) : '') + '</div>';   /* fila 1021: «Cómo se hace» y «Después se espera a», en la misma línea */
     if (st) h += panelHTML(a, g, st, c);
+    if (window.AsuntoGuiaMas) h += AsuntoGuiaMas.panelesHTML(g, a);
     if (debajo[k]) {
       var lineas = GE().lineas(a);
       var her = heredada(lineas, lineas.map(function (l) { return l.id; }).indexOf(id));
@@ -147914,6 +147919,205 @@ var AsuntoGuiaCuando = (function () {
   return { debajoHTML: debajoHTML, apagadaHTML: apagadaHTML, enganchar: enganchar, heredada: heredada, sugerencias: sugerencias, _interno: { panel: panel, debajo: debajo } };
 })();
 window.AsuntoGuiaCuando = AsuntoGuiaCuando;
+
+;
+/* ---- js/asunto-guia-mas.js ---- */
+/* ============================================================
+   asunto-guia-mas.js — «Cómo se hace», «Después se espera a» y los rótulos de la guía, desde el asunto
+   (fila 1021, docs/1021-COMPLETAR-LA-GUIA-DESDE-EL-ASUNTO.md; tema 921, docs/921-LA-GUIA-DESDE-EL-ASUNTO.md).
+
+   Con «Guía» encendida (js/asunto-guia-encendida.js), igual que la guía abierta desde Ajustes (js/guia-sin-hitos.js):
+     - Bajo la frase de cada tarea, en la línea de «Cuándo se hace» (js/asunto-guia-cuando.js, que llama a `botonesHTML` y a
+       `panelesHTML`), dos botones: «Cómo se hace» (abre un cuadro de texto, se guarda al salir de él) y «Después se espera a:
+       <quién>» (abre la lista de `GuiaEsperaA`, se guarda al elegir y se cierra). Resaltados cuando no están vacíos.
+     - Los rótulos se escriben en su franja (con ↑, ↓ y ✕), también si las tareas de su grupo están en gris, y «+ Añadir rótulo»
+       pone uno nuevo al final; si se deja sin texto no se guarda. `rotulosAntes` los coloca entre las filas al pintar la lista.
+   Todo se guarda con `AsuntoGuiaEncendida.cambiarGuia`: en la guía del tipo y en este asunto; los demás asuntos abiertos, con el
+   botón de la fila 1018. «Cómo se hace» y «Después se espera a» se leen de la guía al pintar y al hacer la tarea, no se copian.
+   Con «Guía» apagada, o en solo consultar, no sale nada de esto.
+   ============================================================ */
+var AsuntoGuiaMas = (function () {
+
+  var abiertos = {};      /* clave|como o clave|espera -> { enfocar } mientras el panel está a la vista (vista, no se guarda) */
+  var nuevoRotulo = {};   /* clave del asunto -> true: hay un rótulo nuevo, vacío, a la espera de su texto (no está en la guía) */
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function GE() { return window.AsuntoGuiaEncendida; }
+  function puede(a, abierto) { return !!(abierto && GE() && GE().encendida(a, abierto)); }
+  function clave(a, id, que) { return a.nombre + '|' + id + '|' + que; }
+  function lineaDe(a, id) { return GE().lineas(a).filter(function (l) { return l.id === id; })[0] || {}; }
+  function quienDe(l) { return window.GuiaEsperaA ? GuiaEsperaA.etiqueta(l).replace(/^⏳ /, '') : ''; }
+
+  /* ---------- los dos botones, en la línea de «Cuándo se hace» ---------- */
+
+  function botonesHTML(g, a) {
+    if (!g || !g.guiaFila || !g.guiaFila.id || !GE()) return '';
+    var id = g.guiaFila.id, l = lineaDe(a, id), como = String(l.comoSeHace || '').trim(), quien = quienDe(l);
+    return '<button type="button" class="agm-boton agm-como-boton' + (como ? ' con' : '') + '" aria-expanded="' + !!abiertos[clave(a, id, 'como')] + '" title="Cómo se hace esta tarea">Cómo se hace</button>' +
+      (window.GuiaEsperaA ? '<button type="button" class="agm-boton agm-espera-boton' + (quien ? ' con' : '') + '" aria-expanded="' + !!abiertos[clave(a, id, 'espera')] +
+        '" title="A quién se espera después de hacerla">Después se espera a: ' + esc(quien || 'Nadie') + '</button>' : '');
+  }
+
+  /* Los paneles que abren, debajo de la línea de botones (sin ventana). */
+  function panelesHTML(g, a) {
+    if (!g || !g.guiaFila || !g.guiaFila.id || !GE()) return '';
+    var id = g.guiaFila.id, l = lineaDe(a, id), h = '';
+    if (abiertos[clave(a, id, 'como')]) {
+      h += '<div class="agm-panel agm-como-panel" data-guia="' + esc(id) + '"><textarea class="campo agm-como-texto" rows="3" data-clave="agm-como-' + esc(clave(a, id, 'como')) +
+        '" placeholder="Explicación, pasos, ruta de Séneca o normativa" aria-label="Cómo se hace">' + esc(l.comoSeHace || '') + '</textarea></div>';
+    }
+    if (window.GuiaEsperaA && abiertos[clave(a, id, 'espera')]) {
+      h += '<div class="agm-panel agm-espera-panel" data-guia="' + esc(id) + '">' + GuiaEsperaA.selectorHTML(l).replace(/gsh-d-espera/g, 'agm-espera-' + esc(id)) + '</div>';
+    }
+    return h;
+  }
+
+  /* ---------- los rótulos ---------- */
+
+  function rotuloHTML(l, primero, ultimo) {
+    return '<div class="ash-rotulo agr" data-rotulo="' + esc(l.id) + '"><input class="campo agr-texto" data-clave="agr-' + esc(l.id) + '" value="' + esc(l.texto) +
+      '" placeholder="Escribe el rótulo" aria-label="Rótulo">' +
+      '<span class="agi-mandos"><button type="button" class="agr-subir" title="Subir en la guía" aria-label="Subir el rótulo"' + (primero ? ' disabled' : '') + '>↑</button>' +
+      '<button type="button" class="agr-bajar" title="Bajar en la guía" aria-label="Bajar el rótulo"' + (ultimo ? ' disabled' : '') + '>↓</button>' +
+      '<button type="button" class="agr-quitar" title="Quitar el rótulo de la guía" aria-label="Quitar el rótulo">✕</button></span></div>';
+  }
+  function rotuloNuevoHTML() {
+    return '<div class="ash-rotulo agr agr-nuevo" data-rotulo=""><input class="campo agr-texto" data-clave="agr-nuevo" value="" placeholder="Escribe el rótulo" aria-label="Rótulo nuevo"></div>';
+  }
+
+  /* Los rótulos de la guía puestos entre las filas de la lista: { <id de la fila>: html que va antes de ella, __fin: html al final }.
+     Un rótulo va antes de la primera tarea que tiene debajo; los del final de la guía, antes de las tareas «solo aquí»;
+     el nuevo, vacío, al final de todo. Null si «Guía» no está encendida (la lista pinta los rótulos de siempre). */
+  function rotulosAntes(a, filas, abierto) {
+    if (!GE() || !GE().encendida(a, abierto) || !puede(a, abierto)) return null;
+    var lin = GE().lineas(a), pend = [], antes = {}, salida = { __fin: '' };
+    lin.forEach(function (l) { if (l.rotulo) pend.push(l); else { antes[l.id] = pend; pend = []; } });
+    function pintar(lista) { return lista.map(function (l) { return rotuloHTML(l, lin[0] === l, lin[lin.length - 1] === l); }).join(''); }
+    var resto = null;
+    filas.forEach(function (g) {
+      var gf = g.guiaFila || {};
+      if (gf.id && antes[gf.id] && antes[gf.id].length) salida[g.id] = pintar(antes[gf.id]);
+      else if (gf.resto && !resto) resto = g.id;
+    });
+    if (pend.length) { if (resto) salida[resto] = (salida[resto] || '') + pintar(pend); else salida.__fin += pintar(pend); }
+    if (nuevoRotulo[a.nombre]) salida.__fin += rotuloNuevoHTML();
+    return salida;
+  }
+
+  function anadirRotuloHTML() {
+    return '<button type="button" class="boton boton-chico agm-anadir-rotulo">+ Añadir rótulo</button>';
+  }
+
+  /* ---------- lo que se guarda ---------- */
+
+  function guardar(control, queNo, hacer) { return AsuntoSinHitos.guardar(control, queNo, hacer); }
+
+  function engancharTarea(el, a, repintar) {
+    var marca = el.querySelector('.agc'), id = marca ? marca.dataset.guia : '';
+    if (!id) return;
+    var kc = clave(a, id, 'como'), ke = clave(a, id, 'espera');
+    var bc = el.querySelector('.agm-como-boton'), be = el.querySelector('.agm-espera-boton');
+    if (bc) bc.onclick = function () { if (abiertos[kc]) delete abiertos[kc]; else abiertos[kc] = { enfocar: true }; repintar(); };
+    if (be) be.onclick = function () { if (abiertos[ke]) delete abiertos[ke]; else abiertos[ke] = { enfocar: true }; repintar(); };
+
+    var texto = el.querySelector('.agm-como-texto');
+    if (texto) {
+      texto.onchange = function () {
+        var v = texto.value.trim();
+        guardar(texto, 'guardar cómo se hace la tarea', function () {
+          return GE().cambiarGuia(a, function (guion) {
+            var k = GE().indiceDe(guion, id);
+            if (k === -1 || String(guion[k].comoSeHace || '').trim() === v) return false;
+            if (v) guion[k].comoSeHace = v; else delete guion[k].comoSeHace;
+          });
+        });
+      };
+      texto.onkeydown = function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); delete abiertos[kc]; repintar(); } };
+      if (abiertos[kc] && abiertos[kc].enfocar) { abiertos[kc].enfocar = false; texto.focus(); }
+    }
+
+    var sel = el.querySelector('.gsh-espera-a');
+    if (sel) {
+      sel.onchange = function () {
+        if (window.ListaNuevo && sel.value === ListaNuevo.NUEVO) return;   /* «+ Nuevo…»: lo atiende la lista (js/lista-nuevo-listas.js) y vuelve a avisar al elegir */
+        var v = sel.value;
+        delete abiertos[ke];
+        guardar(sel, 'guardar a quién se espera', function () {
+          return GE().cambiarGuia(a, function (guion) {
+            var k = GE().indiceDe(guion, id);
+            if (k === -1) return false;
+            var t = guion[k];
+            if (GuiaEsperaA.valorDe(t) === v) return false;
+            delete t.esperaAlEnviar;
+            if (v) t.esperaA = v; else delete t.esperaA;
+            GuiaEsperaA.limpiar(t);
+          });
+        });
+      };
+      if (abiertos[ke] && abiertos[ke].enfocar) { abiertos[ke].enfocar = false; sel.focus(); }
+    }
+  }
+
+  function engancharRotulo(el, a, repintar) {
+    var id = el.dataset.rotulo, campo = el.querySelector('.agr-texto');
+    if (!campo) return;
+    if (!id) {   /* el rótulo nuevo: solo existe cuando se le escribe el texto */
+      campo.onchange = function () {
+        var v = campo.value.trim();
+        if (!v) return;
+        guardar(campo, 'añadir el rótulo a la guía', function () {
+          return GE().cambiarGuia(a, function (guion) { guion.push({ id: GuiasGuion.nuevoId(), texto: v, rotulo: true }); }).then(function () { delete nuevoRotulo[a.nombre]; });
+        });
+      };
+      campo.onblur = function () {   /* sin texto al salir, el rótulo nuevo se va; si solo se repintó la lista, el campo nuevo sigue ahí */
+        setTimeout(function () { if (campo.isConnected && document.activeElement !== campo && !campo.value.trim() && nuevoRotulo[a.nombre]) { delete nuevoRotulo[a.nombre]; repintar(); } }, 0);
+      };
+      campo.onkeydown = function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); delete nuevoRotulo[a.nombre]; repintar(); } };
+      campo.focus();
+      return;
+    }
+    campo.onchange = function () {
+      var v = campo.value.trim();
+      if (!v) { repintar(); return; }   /* un rótulo vacío no se guarda: se queda como estaba */
+      guardar(campo, 'cambiar el rótulo', function () {
+        return GE().cambiarGuia(a, function (guion) { var k = GE().indiceDe(guion, id); if (k === -1 || guion[k].texto === v) return false; guion[k].texto = v; });
+      });
+    };
+    campo.onkeydown = function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); repintar(); } };
+    function mover(delta) {
+      return function () {
+        guardar(el.querySelector('.agi-mandos'), 'mover el rótulo', function () {
+          return GE().cambiarGuia(a, function (guion) {   /* se mueve solo él: las tareas de debajo cambian de grupo, como en Ajustes */
+            var k = GE().indiceDe(guion, id), j = k + delta;
+            if (k === -1 || j < 0 || j >= guion.length) return false;
+            var x = guion[k]; guion[k] = guion[j]; guion[j] = x;
+          });
+        });
+      };
+    }
+    var s = el.querySelector('.agr-subir'), b = el.querySelector('.agr-bajar'), q = el.querySelector('.agr-quitar');
+    if (s) s.onclick = mover(-1);
+    if (b) b.onclick = mover(1);
+    if (q) q.onclick = function () {
+      guardar(q, 'quitar el rótulo de la guía', function () {
+        return GE().cambiarGuia(a, function (guion) { var k = GE().indiceDe(guion, id); if (k === -1) return false; guion.splice(k, 1); });
+      });
+    };
+  }
+
+  function enganchar(caja, a, abierto) {
+    if (!puede(a, abierto)) return;
+    var repintar = function () { AsuntoSinHitos.repintar(); };
+    Array.prototype.forEach.call(caja.querySelectorAll('.ash-tarea'), function (el) { engancharTarea(el, a, repintar); });
+    Array.prototype.forEach.call(caja.querySelectorAll('.agr'), function (el) { engancharRotulo(el, a, repintar); });
+    var nuevo = caja.querySelector('.agm-anadir-rotulo');
+    if (nuevo) nuevo.onclick = function () { nuevoRotulo[a.nombre] = true; repintar(); };
+  }
+
+  return { botonesHTML: botonesHTML, panelesHTML: panelesHTML, rotulosAntes: rotulosAntes, anadirRotuloHTML: anadirRotuloHTML, enganchar: enganchar,
+           _interno: { abiertos: abiertos, nuevoRotulo: nuevoRotulo } };
+})();
+window.AsuntoGuiaMas = AsuntoGuiaMas;
 
 ;
 /* ---- js/guia-sin-hitos-mapa.js ---- */
