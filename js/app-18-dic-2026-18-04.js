@@ -20764,7 +20764,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '18-dic-2026 · 17:07';
+App.VERSION = '18-dic-2026 · 18:04';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20917,6 +20917,7 @@ App.VERSION = '18-dic-2026 · 17:07';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1020', fecha: '2026-12-18', texto: 'La guía de un tipo, abierta desde Ajustes (o con «Cambiar la guía…»), ya deja poner la acción de cada tarea, igual que dentro de un asunto: «+ Acción», con las mismas acciones y preguntas. Las tareas nuevas ya no llevan el desplegable «Papel» ni la casilla de copiar (las que ya los tienen, siguen igual). Y junto a «Guardar» hay un botón nuevo, «Guardar y llevar a los asuntos abiertos»: guarda la guía y la pone al día en los asuntos abiertos de ese tipo.' },
   { id: '1024', fecha: '2026-12-18', texto: 'En «Buscar cambios de nombre anteriores», cada carpeta tiene ahora tres botones: «Está mal escrito» (pone el nombre de hoy sin apuntar ningún cambio), «Es un cambio de nombre» y «Dejarla como está» (no vuelve a salir; puedes verlas abajo y volver a enseñarlas). Los asuntos abiertos con el grupo delante del nombre ya no salen.' },
   { id: '1018', fecha: '2026-12-18', texto: 'En un asunto de lista de tareas con «Guía» encendida hay un botón «Llevar la guía a los demás asuntos abiertos»: pone al día, con la guía de ahora, las tareas sin hacer de los demás asuntos abiertos del mismo tipo (la frase, la acción, el «Cuándo se hace» y el orden), sin tocar lo ya hecho ni lo que es solo de cada asunto.' },
   { id: '1017', fecha: '2026-12-18', texto: 'En Ajustes › Mantenimiento, «Pasar a Administraciones» también quita del ARCHIVO la carpeta vieja de cada empresa u organismo que pasa (aunque solo tenga ficheros de sincronización) y avisa en ámbar si no puede o si aún tiene cosas dentro; al terminar ya no espera a rehacer todo el índice del archivo.' },
@@ -36275,6 +36276,7 @@ window.ConflictosDiferencias = ConflictosDiferencias;
   /* `opciones.irA` (fila 113): abrir el cuadro ya en ese hito (desde el mapa). */
   async function escribirGuia(nombreTipo, opciones) {
     if (!nombreTipo) return false;
+    opciones = Object.assign({}, opciones, { llevar: false });   /* fila 1020: «Guardar y llevar a los asuntos abiertos» lo pone a true (js/guia-sin-hitos.js) */
     try {
       await cargar();
       yaLeido = true;
@@ -36311,20 +36313,27 @@ window.ConflictosDiferencias = ConflictosDiferencias;
       return false;
     }
     var res = await llevarAAbiertos(nombreTipo, pasos, pasosAntes), avisoLista = window.AsuntoSinHitosGuia ? await AsuntoSinHitosGuia.alGuardar(nombreTipo, pasos) : '';   /* fila 701 */
+    var llevar = !!opciones.llevar;   /* fila 1020: tras guardar, se pone al día lo demás de los asuntos abiertos (la pieza de la fila 1018) */
     try {
       pintarTabla();
       pintarGuiaNuevo();
       await window.Gestor.recargar();
       /* Fila 416: a cuántos asuntos ha llegado cada cosa y en cuántos no se ha tocado por tener ya trabajo. */
-      U.aviso(avisoLista || (pasos.length
+      if (!llevar) U.aviso(avisoLista || (pasos.length
         ? 'Guía de ' + nombreTipo + ' guardada: ' + pasos.filter(function (p) { return !p.listaDeTareas; }).length + ' hitos.' +
           (textoDelReparto(res) ? ' ' + textoDelReparto(res) : '')
         : nombreTipo + ' se queda sin guía.'), 'bueno');
-      return true;
     } catch (e) {
       U.accesorio('Guía guardada, pero no he podido repintar la pantalla', e);
-      return true;
     }
+    if (llevar) await llevarGuardada(nombreTipo);
+    return true;
+  }
+
+  /* Fila 1020: la guía ya está guardada; ahora se lleva a los asuntos abiertos del tipo. Si falla, ámbar, nunca rojo. */
+  async function llevarGuardada(nombreTipo) {
+    try { await AsuntoGuiaEncendida.llevarALosAbiertos(GuiaSinHitosAccion.asuntoDe(nombreTipo), { sinPreguntar: true }); }
+    catch (e) { U.accesorio('Guía guardada, pero no he podido llevarla a los asuntos abiertos', e); }
   }
 
   /* Guarda una lista de pasos ya decidida, sin abrir el cuadro de
@@ -143914,14 +143923,23 @@ var AsuntoGuiaEncendida = (function () {
 
   /* Fila 1018 (docs/1018-LLEVAR-LA-GUIA-A-LOS-ASUNTOS-ABIERTOS.md): pone al día, con la guía de ahora, las tareas sin hacer de los demás
      asuntos abiertos del tipo que son una lista de tareas (la misma `ponerAlDia`; la tarea borrada a mano en un asunto no vuelve). Lo hecho, «No aplica» y «solo aquí» no se tocan. */
-  async function llevarALosAbiertos(a) {
+  /* Las claves de los asuntos abiertos del tipo que son una lista de tareas, menos `propia` (sin `propia`, todos: fila 1020, desde Ajustes). */
+  async function clavesAbiertas(tipo, propia) {
+    var claves = [];
+    for (var i = 0, otros = claveDeOtros(tipo, propia); i < otros.length; i++) if (AsuntoSinHitos.hitoDe(await Hitos.hitosDe(otros[i]))) claves.push(otros[i]);
+    return claves;
+  }
+
+  /* Fila 1020: `a` puede ser un asunto mínimo sin nombre (la pantalla de la guía de Ajustes: todos los abiertos del tipo) y `opciones.sinPreguntar`
+     salta la ventana de confirmación (esa pantalla ya la pidió dentro de sí misma). */
+  async function llevarALosAbiertos(a, opciones) {
+    opciones = opciones || {};
     var tipo = tipoDe(a);
     await GuiasDelCentro.ponerAlDia();
     var tareas = AsuntoSinHitosGuia.tareasDe(GuiasDelCentro.pasosDe(tipo));
-    var claves = [];
-    for (var i = 0, otros = claveDeOtros(tipo, a.nombre); i < otros.length; i++) if (AsuntoSinHitos.hitoDe(await Hitos.hitosDe(otros[i]))) claves.push(otros[i]);
-    if (!claves.length) { U.accesorio('No hay más asuntos abiertos de este tipo.'); return; }
-    var ok = await U.preguntar('Llevar la guía', '<p>Hay ' + plural(claves.length, 'asunto abierto', 'asuntos abiertos') + ' de ' + esc(tipo) + ' aparte de este. Se pondrán al día sus tareas sin hacer con la guía de ahora (la frase, la acción, el «Cuándo se hace» y el orden). Las tareas ya hechas no se tocan, ni las que son «solo aquí» de cada asunto. Se añaden las tareas que les falten.</p>', 'Llevar la guía', false, 'Ahora no');
+    var claves = await clavesAbiertas(tipo, a && a.nombre);
+    if (!claves.length) { U.accesorio('No hay ' + (a && a.nombre ? 'más ' : '') + 'asuntos abiertos de este tipo.'); return; }
+    var ok = opciones.sinPreguntar || await U.preguntar('Llevar la guía', '<p>Hay ' + plural(claves.length, 'asunto abierto', 'asuntos abiertos') + ' de ' + esc(tipo) + ' aparte de este. Se pondrán al día sus tareas sin hacer con la guía de ahora (la frase, la acción, el «Cuándo se hace» y el orden). Las tareas ya hechas no se tocan, ni las que son «solo aquí» de cada asunto. Se añaden las tareas que les falten.</p>', 'Llevar la guía', false, 'Ahora no');
     if (!ok) return;
     var tocados = 0, alDia = 0, fallos = [];
     await CuadroTrabajando.mientras('Poniendo al día…', 'Estoy llevando la guía a los demás asuntos. Un momento.', 'Poniendo al día…', function () {
@@ -144011,7 +144029,7 @@ var AsuntoGuiaEncendida = (function () {
 
   return { disponible: disponible, encendida: encendida, conInterruptor: conInterruptor, notaHTML: notaHTML, pieHTML: pieHTML, filas: filas, centroHTML: centroHTML,
            fraseAparteHTML: fraseAparteHTML, mandosHTML: mandosHTML, motivoHTML: motivoHTML, enganchar: enganchar, ponerAlDia: ponerAlDia,
-           cambiarGuia: cambiarGuia, llevarALosAbiertos: llevarALosAbiertos, indiceDe: indiceDe, lineas: lineas, tipoDe: tipoDe };
+           cambiarGuia: cambiarGuia, llevarALosAbiertos: llevarALosAbiertos, clavesAbiertas: clavesAbiertas, indiceDe: indiceDe, lineas: lineas, tipoDe: tipoDe };
 })();
 window.AsuntoGuiaEncendida = AsuntoGuiaEncendida;
 
@@ -144345,6 +144363,10 @@ window.AyudasTarea = AyudasTarea;
    js/ayudas-tarea.js) y, elegida, sus preguntas con todas las respuestas y la línea de lo que provocarán. Lo que se
    contesta se guarda al momento en la guía del tipo (AsuntoGuiaEncendida.cambiarGuia: no llega a los demás asuntos).
    «No encuentro la acción que necesito» avisa por «Soporte» (`Soporte.abrir`, sin tocar soporte-apps).
+
+   Fila 1020 (docs/1020-ACCION-DESDE-AJUSTES.md): el mismo panel sirve en la pantalla grande de la guía de Ajustes
+   (js/guia-sin-hitos-accion.js). Ahí no hay asunto ni se guarda al momento: quien lo usa pasa un `modo`
+   { poner, campo, quitar, repintar } que cambia la guía en memoria. Sin `modo`, todo va como en el asunto.
    ============================================================ */
 var AyudasTareaEditor = (function () {
 
@@ -144361,6 +144383,16 @@ var AyudasTareaEditor = (function () {
   function estaAbierta(gid) { return !!abiertas[gid]; }
   function abrir(gid) { abiertas[gid] = true; }
   function cerrar(gid) { delete abiertas[gid]; delete eligiendo[gid]; }
+  /* Fila 1020: la pantalla grande de la guía empieza y acaba sin paneles abiertos (los ids de las tareas son los mismos que en el asunto). */
+  function olvidarEstado() { abiertas = {}; eligiendo = {}; avisados = {}; }
+
+  /* Quien pinta el panel fuera del asunto (la pantalla grande de la guía) dice aquí cómo se repinta. */
+  var vistaGrande = null;
+  function alRepintar(f) { vistaGrande = f || null; }
+  function repintar() {
+    if (vistaGrande) { vistaGrande(); return; }
+    if (window.AsuntoSinHitos) AsuntoSinHitos.repintar();
+  }
 
   /* La tarea de la guía (con su ayuda tal como está guardada en la guía). */
   function tareaDeGuia(a, gid) {
@@ -144374,7 +144406,7 @@ var AyudasTareaEditor = (function () {
     if (plantillas[k]) return plantillas[k];
     if (!cargando[k] && window.AyudasTarea) {
       cargando[k] = true;
-      AyudasTarea.plantillasDe(a, doc).then(function (l) { plantillas[k] = l; if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); });
+      AyudasTarea.plantillasDe(a, doc).then(function (l) { plantillas[k] = l; repintar(); });
     }
     return null;
   }
@@ -144428,47 +144460,45 @@ var AyudasTareaEditor = (function () {
   }
 
   /* El panel de una tarea de la guía `t` (con su `ayuda` guardada, si la lleva). */
-  function panelHTML(a, t) {
+  function panelHTML(a, t, opciones) {
+    opciones = opciones || {};
     var ay = t.ayuda, d = ay && AyudasTarea.de(ay.tipo);
     if (!d || eligiendo[t.id]) return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '">' + listaHTML() +
       (avisados[t.id] ? '<p class="suave ay-aviso">Lo que has pedido: «Falta una acción para: ' + esc(t.texto) + ' (' + esc(tipoDe(a)) + ')».</p>' : '') + '</div>';
     return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '"><div class="ay-cabecera"><h4>' + esc(d.nombre) + '</h4><button type="button" class="boton boton-chico" data-ay-cambiar="1">Cambiar de acción</button></div><p class="suave">' + esc(d.linea) + '</p>' +
       d.preguntas.map(function (q) { return preguntaHTML(t.id, q, ay, a); }).join('') +
-      '<p><button type="button" class="boton boton-chico boton-primario" data-ay-cerrar="1">Hecho</button> <button type="button" class="boton boton-chico" data-ay-quitar="1">Quitar la acción</button></p></div>';
+      '<p>' + (opciones.sinHecho ? '' : '<button type="button" class="boton boton-chico boton-primario" data-ay-cerrar="1">Hecho</button> ') + '<button type="button" class="boton boton-chico" data-ay-quitar="1">Quitar la acción</button></p></div>';
   }
 
   /* ---------- lo que se guarda ---------- */
 
   function indiceDe(guion, id) { for (var k = 0; k < guion.length; k++) if (guion[k].id === id) return k; return -1; }
 
-  /* Pone la ayuda de ese tipo, sin contestar: la aplicación no adelanta ninguna respuesta (tampoco el documento). */
-  function ponerAyuda(a, gid, tipo) {
-    return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) {
-      var k = indiceDe(guion, gid);
-      if (k === -1) return false;
-      var ay = AyudasTarea.nueva(tipo);
-      guion[k].ayuda = ay;
-      delete guion[k].papel;
-    });
+  /* Lo que cambia en la guía (`guion`: las tareas, en el asunto las del paso de la guía del tipo; en la pantalla grande, las de memoria).
+     Devuelven false si no hay nada que cambiar. */
+  function aplicarPoner(guion, gid, tipo) {
+    var k = indiceDe(guion, gid);
+    if (k === -1) return false;
+    guion[k].ayuda = AyudasTarea.nueva(tipo);   /* sin contestar: la aplicación no adelanta ninguna respuesta (tampoco el documento) */
+    delete guion[k].papel;
+  }
+  function aplicarCampo(guion, gid, campo, valor) {
+    var k = indiceDe(guion, gid), ay = k === -1 ? null : guion[k].ayuda;
+    valor = AyudasTarea.valorGuardado(campo, valor);   /* fila 942: «Dónde queda el papel» se guarda como sitio */
+    if (!ay || AyudasTarea.igualRespuesta(campo, ay[campo], valor)) return false;
+    ay[campo] = valor;
+    if (campo === 'doc') delete ay.plantilla;   /* otra plantilla es de otro documento */
+  }
+  function aplicarQuitar(guion, gid) {
+    var k = indiceDe(guion, gid);
+    if (k === -1 || !guion[k].ayuda) return false;
+    delete guion[k].ayuda;
   }
 
-  function guardarCampo(a, gid, campo, valor) {
-    return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) {
-      var k = indiceDe(guion, gid), ay = k === -1 ? null : guion[k].ayuda;
-      valor = AyudasTarea.valorGuardado(campo, valor);   /* fila 942: «Dónde queda el papel» se guarda como sitio */
-      if (!ay || AyudasTarea.igualRespuesta(campo, ay[campo], valor)) return false;
-      ay[campo] = valor;
-      if (campo === 'doc') delete ay.plantilla;   /* otra plantilla es de otro documento */
-    });
-  }
-
-  function quitarAyuda(a, gid) {
-    return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) {
-      var k = indiceDe(guion, gid);
-      if (k === -1 || !guion[k].ayuda) return false;
-      delete guion[k].ayuda;
-    });
-  }
+  /* En el asunto se guarda al momento en la guía del tipo. */
+  function ponerAyuda(a, gid, tipo) { return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) { return aplicarPoner(guion, gid, tipo); }); }
+  function guardarCampo(a, gid, campo, valor) { return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) { return aplicarCampo(guion, gid, campo, valor); }); }
+  function quitarAyuda(a, gid) { return AsuntoGuiaEncendida.cambiarGuia(a, function (guion) { return aplicarQuitar(guion, gid); }); }
 
   /* «No encuentro lo que necesito»: un aviso de mejora por «Soporte» con la frase de la tarea y el tipo de asunto. */
   function avisarFalta(a, t) {
@@ -144482,29 +144512,32 @@ var AyudasTareaEditor = (function () {
 
   /* ---------- engancharlo ---------- */
 
-  function enganchar(el, a, t, guardar) {
+  function enganchar(el, a, t, guardar, modo) {
     var panel = el.querySelector('.ay-panel');
     if (!panel) return;
+    var M = modo || { poner: function (gid, tipo) { return ponerAyuda(a, gid, tipo); }, campo: function (gid, campo, valor) { return guardarCampo(a, gid, campo, valor); },
+                      quitar: function (gid) { return quitarAyuda(a, gid); }, repintar: repintar };
+    var guardarCampoDe = function (a2, gid, campo, valor) { return M.campo(gid, campo, valor); };
     var cierra = panel.querySelector('[data-ay-cerrar]');
-    if (cierra) cierra.onclick = function () { if (eligiendo[t.id]) delete eligiendo[t.id]; else cerrar(t.id); AsuntoSinHitos.repintar(); };   /* con «Cambiar de acción», «Cerrar» deja la acción de antes */
+    if (cierra) cierra.onclick = function () { if (eligiendo[t.id]) delete eligiendo[t.id]; else cerrar(t.id); M.repintar(); };   /* con «Cambiar de acción», «Cerrar» deja la acción de antes */
     var cambia = panel.querySelector('[data-ay-cambiar]');
-    if (cambia) cambia.onclick = function () { eligiendo[t.id] = true; AsuntoSinHitos.repintar(); };
+    if (cambia) cambia.onclick = function () { eligiendo[t.id] = true; M.repintar(); };
     Array.prototype.forEach.call(panel.querySelectorAll('[data-ay-pon]'), function (b) {
       b.onclick = function () {
         var misma = eligiendo[t.id] && t.ayuda && t.ayuda.tipo === b.dataset.ayPon;
         delete eligiendo[t.id];
-        if (misma) { AsuntoSinHitos.repintar(); return; }   /* la misma acción: se queda como estaba, con sus respuestas */
-        guardar(b, 'poner la acción', function () { return ponerAyuda(a, t.id, b.dataset.ayPon); });
+        if (misma) { M.repintar(); return; }   /* la misma acción: se queda como estaba, con sus respuestas */
+        guardar(b, 'poner la acción', function () { return M.poner(t.id, b.dataset.ayPon); });
       };
     });
     var no = panel.querySelector('[data-ay-noesta]');
-    if (no) no.onclick = function () { avisarFalta(a, t); AsuntoSinHitos.repintar(); };
+    if (no) no.onclick = function () { avisarFalta(a, t); M.repintar(); };
     var quita = panel.querySelector('[data-ay-quitar]');
-    if (quita) quita.onclick = function () { cerrar(t.id); guardar(quita, 'quitar la acción', function () { return quitarAyuda(a, t.id); }); };
+    if (quita) quita.onclick = function () { cerrar(t.id); guardar(quita, 'quitar la acción', function () { return M.quitar(t.id); }); };
     Array.prototype.forEach.call(panel.querySelectorAll('input[data-ay-q]'), function (r) {
-      r.onchange = function () { guardar(r, 'guardar la acción', function () { return guardarCampo(a, t.id, r.dataset.ayQ, r.value); }); };
+      r.onchange = function () { guardar(r, 'guardar la acción', function () { return M.campo(t.id, r.dataset.ayQ, r.value); }); };
     });
-    if (window.AccionesDatosEditor) AccionesDatosEditor.enganchar(panel, a, t, guardar, guardarCampo);   /* fila 944 */
+    if (window.AccionesDatosEditor) AccionesDatosEditor.enganchar(panel, a, t, guardar, guardarCampoDe, M.repintar, M.sinVentanas);   /* fila 944 */
     if (window.AvisarPorCorreo) AvisarPorCorreo.enganchar(panel);   /* fila 963: la búsqueda de la plantilla */
     if (window.AbrirAsunto) AbrirAsunto.enganchar(panel);   /* fila 964: la búsqueda del tipo */
     var conc = panel.querySelector('[data-ay-concepto]');
@@ -144512,19 +144545,21 @@ var AyudasTareaEditor = (function () {
       var texto = conc.value.trim();
       if (!texto) return;
       var c = Precios.dePalabras(Precios.datos(), texto);
+      if (!c && M.sinVentanas) { U.aviso('Ese concepto no está en la lista de precios. Créalo desde un asunto con «Guía» encendida y aquí ya lo encontrarás.', 'ambar'); M.repintar(); return; }   /* fila 1020: sin ventanas encima de la pantalla grande */
       if (!c && window.PreciosVentana) c = await PreciosVentana.nuevoConcepto({ nombre: texto });
-      if (!c) { AsuntoSinHitos.repintar(); return; }
-      guardar(conc, 'guardar la acción', function () { return guardarCampo(a, t.id, 'concepto', c.id); });
+      if (!c) { M.repintar(); return; }
+      guardar(conc, 'guardar la acción', function () { return M.campo(t.id, 'concepto', c.id); });
     };
     var doc = panel.querySelector('[data-ay-doc]');
     if (doc) doc.onchange = function () {
       var valor = AyudasTarea.tiposDeDocumento().filter(function (x) { return norm(x) === norm(doc.value); })[0];
-      if (!valor) { if (doc.value.trim() && window.U && U.aviso) U.aviso('Ese tipo de documento no está en la lista del centro.', 'ambar'); AsuntoSinHitos.repintar(); return; }
-      guardar(doc, 'guardar la acción', function () { return guardarCampo(a, t.id, 'doc', valor); });
+      if (!valor) { if (doc.value.trim() && window.U && U.aviso) U.aviso('Ese tipo de documento no está en la lista del centro.', 'ambar'); M.repintar(); return; }
+      guardar(doc, 'guardar la acción', function () { return M.campo(t.id, 'doc', valor); });
     };
   }
 
-  return { estaAbierta: estaAbierta, abrir: abrir, cerrar: cerrar, tareaDeGuia: tareaDeGuia, plantillasLeidas: plantillasLeidas, panelHTML: panelHTML, enganchar: enganchar,
+  return { estaAbierta: estaAbierta, abrir: abrir, cerrar: cerrar, olvidarEstado: olvidarEstado, alRepintar: alRepintar, repintar: repintar,
+           aplicarPoner: aplicarPoner, aplicarCampo: aplicarCampo, aplicarQuitar: aplicarQuitar, tareaDeGuia: tareaDeGuia, plantillasLeidas: plantillasLeidas, panelHTML: panelHTML, enganchar: enganchar,
            ponerAyuda: ponerAyuda, guardarCampo: guardarCampo, quitarAyuda: quitarAyuda, avisarFalta: avisarFalta, olvidarPlantillas: olvidarPlantillas };
 })();
 window.AyudasTareaEditor = AyudasTareaEditor;
@@ -144956,7 +144991,8 @@ var AccionesDatosEditor = (function () {
   }
 
   /* Engancha las preguntas de datos del panel. `guardarCampo(a, gid, campo, valor)` es el del editor. */
-  function enganchar(panel, a, t, guardar, guardarCampo) {
+  function enganchar(panel, a, t, guardar, guardarCampo, repintar, sinVentanas) {
+    repintar = repintar || function () { AsuntoSinHitos.repintar(); };   /* fila 1020: en la pantalla grande de la guía, se repinta esa */
     Array.prototype.forEach.call(panel.querySelectorAll('[data-ay-datos-campo]'), function (caja) {
       var campo = caja.dataset.ayDatosCampo, actual = (t.ayuda && Array.isArray(t.ayuda[campo]) ? t.ayuda[campo] : []).slice();
       function poner(lista, control) { guardar(control, 'guardar la acción', function () { return guardarCampo(a, t.id, campo, lista); }); }
@@ -144971,6 +145007,11 @@ var AccionesDatosEditor = (function () {
         await leerCatalogo();
         var cat = campo === 'datos' ? datosParaRellenar(a) : catalogoLeido();
         var d = cat.filter(function (x) { return norm(x.nombre) === norm(texto); })[0];
+        if (!d && sinVentanas) {   /* fila 1020: la pantalla grande de la guía es una ventana; otra encima la cerraría y se perdería lo escrito */
+          U.aviso('Ese dato no está en la lista. Créalo desde un asunto con «Guía» encendida y aquí ya lo encontrarás.', 'ambar');
+          repintar();
+          return;
+        }
         if (!d) {   /* algo que se parece a lo escrito: se ofrece usarlo antes de crear uno nuevo */
           var par = parecidos(cat, texto);
           if (par.length && await U.preguntar('Ya hay un dato parecido', '<p>Has escrito «' + esc(texto) + '». ¿Es alguno de estos?</p><p><b>' + par.slice(0, 4).map(function (c) { return esc(c.nombre); }).join('</b>, <b>') + '</b></p>', 'Usar «' + par[0].nombre + '»', false, 'No, crear uno nuevo')) d = par[0];
@@ -144979,17 +145020,17 @@ var AccionesDatosEditor = (function () {
         if (!d && campo === 'datos' && window.ListaNuevoListas) {   /* crear ahí mismo, con el aviso de los parecidos del propio cuadro */
           var tipo = App.tipoDeAsunto(a), r = null;
           try { r = await ListaNuevoListas.pedirCampoDeLista(tipo, texto); } catch (err) { U.fallo('No he podido crear el dato', err); }
-          if (!r) { AsuntoSinHitos.repintar(); return; }
+          if (!r) { repintar(); return; }
           U.aviso(r.usado ? 'Dato «' + r.nombre + '» añadido a este tipo.' : 'Dato «' + r.nombre + '» creado.', 'bueno');
           nombre = r.nombre;
         } else if (!d) {
           U.aviso('Ese dato no está entre los que conoce la aplicación.', 'ambar');
-          AsuntoSinHitos.repintar();
+          repintar();
           return;
         } else if (campo === 'datos' && !d.enTipo && d.id && window.ListaNuevoListas) {   /* uno del centro que el tipo no tenía pasa a serlo */
           await ListaNuevoListas.escribirCampo(App.tipoDeAsunto(a), { nuevo: false, id: d.id, nombre: d.nombre });
         }
-        if (actual.some(function (x) { return norm(x) === norm(nombre); })) { AsuntoSinHitos.repintar(); return; }
+        if (actual.some(function (x) { return norm(x) === norm(nombre); })) { repintar(); return; }
         poner(actual.filter(function (x) { return x !== AyudasTarea.NINGUNO; }).concat([nombre]), nuevo);
       };
       var ning = panel.querySelector('[data-ay-ninguno]');
@@ -146316,7 +146357,7 @@ var AvisarPorCorreo = (function () {
   function leer() {
     if (leidas() || leyendo || !window.Plantillas || !window.App || !App.E) return;
     leyendo = true;
-    Plantillas.cargarReciente(App.E.gestor).then(function () { leyendo = false; if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); }, function () { leyendo = false; });
+    Plantillas.cargarReciente(App.E.gestor).then(function () { leyendo = false; if (window.AyudasTareaEditor) AyudasTareaEditor.repintar(); else if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); }, function () { leyendo = false; });
   }
 
   function nombreDe(id) { var p = window.Plantillas && Plantillas.porId(id); return p ? p.nombre : ''; }
@@ -149450,6 +149491,9 @@ window.EncargosDeClaudeVista = EncargosDeClaudeVista;
 
    `GuiaSinHitos.editar(tipo, pasos, opciones)` devuelve la guía entera ya normalizada, o null si se cancela.
    `opciones.aviso`: el texto de arriba («Vale para todos los asuntos de X, no solo para este.»).
+   Fila 1020 (docs/1020-ACCION-DESDE-AJUSTES.md, js/guia-sin-hitos-accion.js): la tarea elegida ofrece «+ Acción», como en el asunto con «Guía»
+   encendida (ya no el desplegable «Papel» ni la casilla de copiar, salvo en una tarea que ya los tiene), y la cabecera lleva «Guardar y llevar a
+   los asuntos abiertos» (pone `opciones.llevar` a true para quien guarda: js/guias-enganche.js).
    ============================================================ */
 var GuiaSinHitos = (function () {
 
@@ -149465,6 +149509,8 @@ var GuiaSinHitos = (function () {
     var resto = todos.filter(function (p) { return !p.listaDeTareas; });
     var tareas = ((paso && paso.guion) || []).filter(function (g) { return !g.pregunta; }).map(function (g) { return Object.assign({}, g); });
     var elegida = 0, arrastrada = null, mostrada = null;
+    var A = window.GuiaSinHitosAccion, asunto = A ? A.asuntoDe(nombreTipo) : null;   /* fila 1020 */
+    if (window.AyudasTareaEditor) { AyudasTareaEditor.olvidarEstado(); AyudasTareaEditor.alRepintar(function () { pintarTodo(); }); }
     if (window.GuiasCuando) GuiasCuando.ponerTipo(nombreTipo, { conClase: true });
     /* Fila 824: los cambios hechos en los asuntos de este tipo, para repasarlos aquí (js/cambios-asuntos-repaso.js). */
     var R = window.CambiosAsuntosRepaso && window.CambiosAsuntos ? CambiosAsuntosRepaso.crear(nombreTipo, {
@@ -149480,7 +149526,7 @@ var GuiaSinHitos = (function () {
       '<div class="gsh-cab"><h3 class="gsh-cab-titulo">Guía de ' + esc(nombreTipo) + '</h3>' +
         '<p class="nota gsh-cab-nota">Una frase por tarea, en el orden en que salen en el asunto. Un rótulo nombra el grupo de tareas que tiene debajo. Las que añadas aquí llegan también a los asuntos abiertos de este tipo; cambiar o borrar una frase no los toca.</p>' +
         '<div class="gsh-cab-herr"><button type="button" class="boton" id="gsh-cancelar">Cancelar</button>' +
-        '<button type="button" class="boton boton-principal" id="gsh-guardar">Guardar</button></div></div>' +
+        '<button type="button" class="boton boton-principal" id="gsh-guardar">Guardar</button>' + (A ? A.botonHTML() : '') + '</div></div>' +
       '<div class="gsh-dos"><div class="gsh-izq">' +
         '<div class="gsh-cambios oculto" id="gsh-cambios"></div><div id="gsh-lista" class="gsh-lista"></div>' +
         '<div class="gsh-anadir"><button type="button" class="boton" id="gsh-anadir">+ Añadir una tarea</button>' +
@@ -149488,6 +149534,7 @@ var GuiaSinHitos = (function () {
       '<div class="gsh-der-col"><div class="gsh-der" id="gsh-der"></div><div class="gsh-mapa" id="gsh-mapa"></div></div></div>',
       'Guardar');
     if (cuadro) cuadro.classList.add('cuadro-gsh');
+    if (A) A.prepararBoton(nombreTipo, cuadro, function () { opciones.llevar = true; $('cuadro-aceptar').click(); });   /* fila 1020 */
 
     function numeroDe(i) { var n = 0; for (var k = 0; k <= i; k++) if (!tareas[k].rotulo) n++; return n; }
 
@@ -149501,6 +149548,7 @@ var GuiaSinHitos = (function () {
       if (g.rotulo) return '';
       var m = [], c = window.SoloSi ? SoloSi.normalizar(g.soloSi) : null;
       if (g.papel) m.push('<span class="gsh-marca gsh-marca-papel">📄 ' + esc(g.papel) + '</span>');
+      if (A && g.ayuda) m.push(A.marcaHTML(g));   /* fila 1020: «Registrar · CERTIFICADO» */
       if (g.accion === 'copiar') {   /* fila 783: copia el papel de la tarea de encima */
         var previa = encima(tareas.indexOf(g));
         m.push(previa && previa.papel ? '<span class="gsh-marca gsh-marca-copiar">📁 Copia el papel de «' + esc(previa.texto) + '»' + (g.receta && g.receta.carpeta ? ' a ' + esc(g.receta.carpeta) : '') + '</span>'
@@ -149609,16 +149657,16 @@ var GuiaSinHitos = (function () {
       mostrada = g || null;
       if (!caja) return;
       if (!g) { caja.innerHTML = '<p class="vacio">Elige una tarea de la lista para verla entera.</p>'; return; }
-      var rot = !!g.rotulo;
+      var rot = !!g.rotulo, antigua = !A || A.conPapelAntiguo(g);   /* fila 1020: sin papel ni casilla, la tarea ofrece «+ Acción» */
       caja.innerHTML = '<h4 class="gsh-der-titulo">' + (rot ? 'Rótulo' : 'Tarea ' + numeroDe(elegida)) + '</h4>' +
         '<div class="gsh-grupo"><label class="etiqueta" for="gsh-d-frase">' + (rot ? 'Rótulo' : 'Frase') + '</label><input class="campo" id="gsh-d-frase" value="' + esc(g.texto) + '"></div>' +
-        (rot ? '' : '<div class="gsh-dos-grupos"><div class="gsh-grupo"><label class="etiqueta">Papel</label>' +
+        (rot ? '' : '<div class="gsh-dos-grupos">' + (antigua ? '<div class="gsh-grupo"><label class="etiqueta">Papel</label>' +
           (window.TareaPapelPintar ? TareaPapelPintar.selectorHTML('gsh-papel', g.papel, 'Papel de la tarea ' + numeroDe(elegida)) : '') +
-          '<div id="gsh-recorrido"></div></div><div class="gsh-grupo"><div id="gsh-cuando-sitio"></div>' +
+          '<div id="gsh-recorrido"></div></div>' : A.bloqueHTML(g, asunto)) + '<div class="gsh-grupo"><div id="gsh-cuando-sitio"></div>' +
           (window.GuiaEsperaA ? '<div class="gsh-espera">' + GuiaEsperaA.selectorHTML(g) + '</div>' : '') + '</div></div>' +   /* fila 785: «Después se espera a» */
           '<div class="gsh-grupo"><label class="etiqueta" for="gsh-d-como">Cómo se hace <span class="gsh-opcional">(opcional)</span></label>' +   /* fila 707 */
           '<textarea class="campo gsh-como" id="gsh-d-como" placeholder="Explicación, pasos, ruta de Séneca o normativa">' + esc(g.comoSeHace) + '</textarea></div>' +
-          (window.TareaCopiarEditor ? '<div class="gsh-grupo"><label class="rt-opcion"><input type="checkbox" id="gsh-d-copiar"' + (g.accion === 'copiar' ? ' checked' : '') + '> Copia a otra carpeta el papel de la tarea de encima</label>' +
+          (antigua && window.TareaCopiarEditor ? '<div class="gsh-grupo"><label class="rt-opcion"><input type="checkbox" id="gsh-d-copiar"' + (g.accion === 'copiar' ? ' checked' : '') + '> Copia a otra carpeta el papel de la tarea de encima</label>' +
             '<div id="gsh-copiar-form"></div></div>' : '')) +
         '<div class="gsh-mandos"><button type="button" class="boton" id="gsh-subir"' + (elegida === 0 ? ' disabled' : '') + '>↑ Subir</button>' +
         '<button type="button" class="boton" id="gsh-bajar"' + (elegida === tareas.length - 1 ? ' disabled' : '') + '>↓ Bajar</button>' +
@@ -149632,9 +149680,14 @@ var GuiaSinHitos = (function () {
       };
       if (!rot) {
         var papel = caja.querySelector('.gsh-papel');
-        var pintarRecorrido = function () { $('gsh-recorrido').innerHTML = window.GuiaSinHitosMapa ? GuiaSinHitosMapa.recorridoHTML(g.papel) : ''; };
+        var pintarRecorrido = function () { var r = $('gsh-recorrido'); if (r) r.innerHTML = window.GuiaSinHitosMapa ? GuiaSinHitosMapa.recorridoHTML(g.papel) : ''; };
         pintarRecorrido();
-        if (papel) papel.onchange = function () { if (papel.value) g.papel = papel.value; else delete g.papel; pintarRecorrido(); pintarLista(); };
+        if (!antigua) A.enganchar(caja, g, asunto, tareas, function () { pintarTodo(); });   /* fila 1020 */
+        if (papel) papel.onchange = function () {
+          if (papel.value) g.papel = papel.value; else delete g.papel;
+          if (A && !A.conPapelAntiguo(g)) pintarDetalle(); else pintarRecorrido();   /* sin papel, sale «+ Acción» */
+          pintarLista();
+        };
         if (window.GuiasCuando) {
           var bloque = null;
           var alCambiarCuando = function () { if (bloque) { g.soloSi = GuiasCuando.leer(bloque); pintarLista(); } };
@@ -149671,7 +149724,7 @@ var GuiaSinHitos = (function () {
       tareas.forEach(function (g) {
         g.texto = String(g.texto || '').trim();
         if (window.GuiaEsperaA) GuiaEsperaA.limpiar(g);
-        if (g.rotulo) { delete g.papel; delete g.comoSeHace; delete g.soloSi; return; }
+        if (g.rotulo) { delete g.papel; delete g.comoSeHace; delete g.soloSi; delete g.ayuda; return; }
         var como = String(g.comoSeHace || '').trim();
         if (como) g.comoSeHace = como; else delete g.comoSeHace;
         var si = window.SoloSi ? SoloSi.normalizar(g.soloSi) : null;
@@ -149690,6 +149743,8 @@ var GuiaSinHitos = (function () {
 
     return esperar.then(function (ok) {
       if (cuadro) cuadro.classList.remove('cuadro-gsh');
+      if (window.AyudasTareaEditor) { AyudasTareaEditor.alRepintar(null); AyudasTareaEditor.olvidarEstado(); }   /* fila 1020 */
+      Array.prototype.forEach.call(document.querySelectorAll('#capa .gsh-confirma'), function (c) { c.remove(); });
       if (R) R.alTerminar(!!ok);
       if (!ok) return null;
       limpias();
@@ -149703,6 +149758,132 @@ var GuiaSinHitos = (function () {
   return { editar: editar };
 })();
 window.GuiaSinHitos = GuiaSinHitos;
+
+;
+/* ---- js/guia-sin-hitos-accion.js ---- */
+/* ============================================================
+   guia-sin-hitos-accion.js — la acción de la tarea y «Guardar y llevar a los asuntos abiertos» en la pantalla grande de la guía
+   (fila 1020, docs/1020-ACCION-DESDE-AJUSTES.md; la pantalla es js/guia-sin-hitos.js).
+
+   Con la guía de un tipo «sin hitos» abierta desde Ajustes (o «⋯» › «Cambiar la guía…»), la tarea elegida enseña lo mismo que
+   en un asunto con «Guía» encendida: «+ Acción» y su panel (js/ayudas-tarea-editor.js, el mismo panel y las mismas preguntas).
+   Aquí no hay asunto y nada se guarda al momento: lo elegido cambia la lista de tareas de la pantalla y llega a la guía del
+   tipo solo con «Guardar». Una tarea que ya tiene papel o la casilla «Copia a otra carpeta…» los sigue enseñando como antes.
+
+   En la cabecera, junto a «Guardar», «Guardar y llevar a los asuntos abiertos»: antes pide confirmar (una capa dentro de la
+   propia pantalla: abrir otra ventana encima la cerraría y se perdería lo escrito). Lo que se pone al día en cada asunto es
+   lo de la fila 1018 (AsuntoGuiaEncendida.llevarALosAbiertos).
+   ============================================================ */
+var GuiaSinHitosAccion = (function () {
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+
+  /* Un asunto mínimo con el tipo (y su categoría): lo único que piden las preguntas del panel. */
+  function asuntoDe(tipo) {
+    var info = ((window.App && App.E && App.E.tipos) || []).filter(function (t) { return t.tipo === tipo; })[0];
+    var categoria = (info && info.categoria) || '';
+    return { nombre: '', leido: { tipo: tipo, categoria: categoria }, ficha: { tipo: tipo, categoria: categoria } };
+  }
+
+  /* ¿Lleva el papel de siempre o la casilla de copiar? Entonces sigue como antes y no ofrece «+ Acción». */
+  function conPapelAntiguo(g) { return !!(g.papel || g.accion === 'copiar'); }
+
+  /* La marca de la lista de la izquierda: «Registrar · CERTIFICADO». */
+  function marcaHTML(g) {
+    var d = g.ayuda && window.AyudasTarea ? AyudasTarea.de(g.ayuda.tipo) : null;
+    if (!d) return '';
+    return '<span class="gsh-marca gsh-marca-accion">' + esc(d.nombre + (g.ayuda.doc ? ' · ' + g.ayuda.doc : '')) + '</span>';
+  }
+
+  /* El bloque de la acción, a la derecha, donde antes estaba «Papel». */
+  function bloqueHTML(g, a) {
+    var E = window.AyudasTareaEditor, cuerpo;
+    if (soloLectura()) {
+      cuerpo = g.ayuda ? '<p class="suave">' + esc(AyudasTarea.resumen(g.ayuda)) + '</p>' : '<p class="suave">Sin acción.</p>';
+    } else if (g.ayuda) {
+      cuerpo = E.panelHTML(a, g, { sinHecho: true });
+    } else if (E.estaAbierta(g.id)) {
+      cuerpo = E.panelHTML(a, g);
+    } else {
+      cuerpo = '<button type="button" class="enlace ay-mas" id="gsh-mas-accion">+ Acción</button>';
+    }
+    return '<div class="gsh-grupo gsh-accion"><label class="etiqueta">Acción</label>' + cuerpo + '</div>';
+  }
+
+  /* Engancha el bloque. `tareas`: la lista de la pantalla; `repintar`: vuelve a pintar la lista y la tarea elegida. */
+  function enganchar(caja, g, a, tareas, repintar) {
+    var E = window.AyudasTareaEditor;
+    var mas = caja.querySelector('#gsh-mas-accion');
+    if (mas) mas.onclick = function () { E.abrir(g.id); repintar(); };
+    if (!caja.querySelector('.ay-panel')) return;
+    var cambia = function (aplicar) { return function () { try { aplicar.apply(null, arguments); } catch (e) { U.fallo('No he podido cambiar la acción', e); } repintar(); }; };
+    E.enganchar(caja, a, g, function (control, queNo, hacer) { try { hacer(); } catch (e) { U.fallo('No he podido ' + queNo, e); } }, {
+      poner: cambia(function (gid, tipo) { E.aplicarPoner(tareas, gid, tipo); }),
+      campo: cambia(function (gid, campo, valor) { E.aplicarCampo(tareas, gid, campo, valor); }),
+      quitar: cambia(function (gid) { E.aplicarQuitar(tareas, gid); }),
+      repintar: repintar,
+      sinVentanas: true
+    });
+  }
+
+  /* ---------- «Guardar y llevar a los asuntos abiertos» ---------- */
+
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+
+  /* Cuántos asuntos abiertos del tipo se pueden poner al día; `alTener(n)` cuando se sabe. */
+  function contar(tipo, alTener) {
+    var G = window.AsuntoGuiaEncendida;
+    if (!G || !G.clavesAbiertas) { alTener(0); return; }
+    G.clavesAbiertas(tipo).then(function (claves) { alTener(claves.length); }, function () { alTener(0); });
+  }
+
+  /* La confirmación, dentro de la pantalla grande. Resuelve true con «Guardar y llevar», false con «Ahora no». */
+  function confirmar(cuadro, tipo, n) {
+    return new Promise(function (resolver) {
+      var capa = document.createElement('div');
+      capa.className = 'gsh-confirma';
+      capa.innerHTML = '<div class="gsh-confirma-caja" role="dialog" aria-label="Guardar y llevar"><h4>Guardar y llevar</h4>' +
+        '<p>Se guardará la guía y se pondrá al día ' + (n === 1 ? 'el asunto abierto' : 'los ' + n + ' asuntos abiertos') + ' de ' + esc(tipo) + ': sus tareas sin hacer con la guía de ahora ' +
+        '(la frase, la acción, el «Cuándo se hace» y el orden). Las tareas ya hechas no se tocan, ni las que son «solo aquí» de cada asunto. Se añaden las tareas que les falten.</p>' +
+        '<div class="gsh-confirma-botones"><button type="button" class="boton" id="gsh-llevar-no">Ahora no</button>' +
+        '<button type="button" class="boton boton-principal" id="gsh-llevar-si">Guardar y llevar</button></div></div>';
+      cuadro.appendChild(capa);
+      function fin(v) { if (capa.parentNode) capa.parentNode.removeChild(capa); resolver(v); }
+      capa.querySelector('#gsh-llevar-no').onclick = function () { fin(false); };
+      capa.querySelector('#gsh-llevar-si').onclick = function () { fin(true); };
+      capa.querySelector('#gsh-llevar-si').focus();
+    });
+  }
+
+  /* El botón de la cabecera, ya pintado: se enciende si hay asuntos abiertos; si no, dice por qué no. */
+  function prepararBoton(tipo, cuadro, alElegir) {
+    var b = document.getElementById('gsh-guardar-llevar');
+    if (!b) return;
+    b.disabled = true;
+    contar(tipo, function (n) {
+      if (!document.getElementById('gsh-guardar-llevar')) return;   /* la pantalla ya se cerró */
+      if (!n) { var nota = document.getElementById('gsh-llevar-nota'); if (nota) nota.textContent = 'No hay asuntos abiertos de este tipo'; return; }
+      b.disabled = false;
+    });
+    b.onclick = function () {
+      contar(tipo, function (n) {
+        if (!n) return;
+        confirmar(cuadro, tipo, n).then(function (si) { if (si) alElegir(); });
+      });
+    };
+  }
+
+  function botonHTML() {
+    if (soloLectura()) return '';
+    return '<button type="button" class="boton boton-principal" id="gsh-guardar-llevar" disabled>Guardar y llevar a los asuntos abiertos</button>' +
+      '<span class="nota gsh-llevar-nota" id="gsh-llevar-nota"></span>';
+  }
+
+  return { asuntoDe: asuntoDe, conPapelAntiguo: conPapelAntiguo, marcaHTML: marcaHTML, bloqueHTML: bloqueHTML, enganchar: enganchar,
+           botonHTML: botonHTML, prepararBoton: prepararBoton, confirmar: confirmar, plural: plural };
+})();
+window.GuiaSinHitosAccion = GuiaSinHitosAccion;
 
 ;
 /* ---- js/generar-enviar-cabecera.js ---- */
