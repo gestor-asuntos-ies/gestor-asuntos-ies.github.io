@@ -240,7 +240,7 @@ var U = (function () {
       return;
     }
     caja.appendChild(d);
-    setTimeout(function () { d.remove(); }, clase === 'malo' ? 9000 : (accion ? 8000 : 4500));
+    setTimeout(function () { d.remove(); }, clase === 'malo' ? 9000 : (accion ? (accion.duracion || 8000) : 4500));   /* fila 1023: `duracion` (ms) para un aviso con botón que tiene que durar más */
   }
 
   /* Fila 449: quita los avisos que no se borran solos (solo hay uno a la vez, pero se quitan todos). */
@@ -20764,7 +20764,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '18-dic-2026 · 23:46';
+App.VERSION = '19-dic-2026 · 08:41';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20917,6 +20917,7 @@ App.VERSION = '18-dic-2026 · 23:46';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1023', fecha: '2026-12-19', texto: 'Al escribir una guía ya se puede deshacer el último cambio durante un minuto, por si te equivocas al pulsar: en un asunto con «Guía» encendida sale «Deshacer: …» en la línea de la nota, y en la guía de Ajustes, junto a «Cancelar» (y también tras «Guardar», en el aviso «Guía guardada.»). Solo se deshace el último cambio, y si otra persona ha cambiado esa tarea después no se pisa su cambio.' },
   { id: '1022', fecha: '2026-12-18', texto: 'Guardar la guía ya no cambia los asuntos que están abiertos, ni desde Ajustes ni desde un asunto: vale para los que se abran después. Para ponerla también en los abiertos, pulsa «Guardar y llevar a los asuntos abiertos» (en Ajustes) o «Llevar la guía a los demás asuntos abiertos» (dentro de un asunto).' },
   { id: '1021', fecha: '2026-12-18', texto: 'Dentro de un asunto, con «Guía» encendida, cada tarea de la guía se puede completar sin ir a Ajustes: bajo la frase hay ahora «Cómo se hace» (un cuadro para escribir la explicación) y «Después se espera a» (a quién se espera al hacerla), junto a «Cuándo se hace». Los rótulos se escriben en su propia franja, se suben, se bajan y se quitan, y «+ Añadir rótulo» pone uno nuevo al final.' },
   { id: '1020', fecha: '2026-12-18', texto: 'La guía de un tipo, abierta desde Ajustes (o con «Cambiar la guía…»), ya deja poner la acción de cada tarea, igual que dentro de un asunto: «+ Acción», con las mismas acciones y preguntas. Las tareas nuevas ya no llevan el desplegable «Papel» ni la casilla de copiar (las que ya los tienen, siguen igual). Y junto a «Guardar» hay un botón nuevo, «Guardar y llevar a los asuntos abiertos»: guarda la guía y la pone al día en los asuntos abiertos de ese tipo.' },
@@ -36321,10 +36322,12 @@ window.ConflictosDiferencias = ConflictosDiferencias;
       pintarGuiaNuevo();
       await window.Gestor.recargar();
       /* Fila 416: a cuántos asuntos ha llegado cada cosa y en cuántos no se ha tocado por tener ya trabajo. */
-      if (!llevar) U.aviso(avisoLista || (pasos.length
+      var textoGuardada = avisoLista || (pasos.length
         ? 'Guía de ' + nombreTipo + ' guardada: ' + pasos.filter(function (p) { return !p.listaDeTareas; }).length + ' hitos.' +
           (textoDelReparto(res) ? ' ' + textoDelReparto(res) : '')
-        : nombreTipo + ' se queda sin guía.'), 'bueno');
+        : nombreTipo + ' se queda sin guía.');
+      if (!llevar && avisoLista && window.GuiaDeshacer) GuiaDeshacer.avisarGuardada(nombreTipo, pasosAntes, pasos, AsuntoSinHitosGuia.tareasDe(pasos).length ? 'Guía guardada.' : avisoLista);   /* fila 1023: «Deshacer» un minuto */
+      else if (!llevar) U.aviso(textoGuardada, 'bueno');
     } catch (e) {
       U.accesorio('Guía guardada, pero no he podido repintar la pantalla', e);
     }
@@ -143735,6 +143738,197 @@ var AsuntoSinHitosFalta = (function () {
 window.AsuntoSinHitosFalta = AsuntoSinHitosFalta;
 
 ;
+/* ---- js/guia-deshacer.js ---- */
+/* ============================================================
+   guia-deshacer.js — «Deshacer» el último cambio de la guía, durante un minuto
+   (fila 1023, docs/1023-DESHACER-EN-LA-GUIA.md; tema 921).
+
+   Una sola pieza para las dos pantallas de la guía de un tipo «sin hitos»: la de Ajustes (js/guia-sin-hitos.js) y la del asunto con «Guía»
+   encendida (js/asunto-guia-encendida.js, `cambiarGuia`). Guarda el último cambio como dos fotos de la lista de tareas, la de antes y la
+   de después, con la frase del botón («quitar «…»», «mover «…»»…) y la hora hasta la que vale (un minuto). Un cambio nuevo sustituye al
+   anterior: solo se deshace el último.
+
+   `describir(antes, despues, idMovido)`: la frase del cambio, o null si no cambió nada.
+   `aplicar(actual, cambio)`: la lista de ahora con ese cambio deshecho, o null si otra persona ha cambiado esas tareas después
+   (nunca pisa lo suyo). `anotar(ambito, cambio)` / `vigente(ambito)` / `quitar(ambito)`: el último cambio de cada pantalla.
+   `botonHTML(ambito)`: el botón «Deshacer: …» (vacío si ya pasó el minuto); al caducar se quita solo de la pantalla.
+   `avisarGuardada(tipo, antes, despues, texto)`: tras «Guardar» en Ajustes, el aviso con «Deshacer» que deja la guía del tipo como estaba.
+   ============================================================ */
+var GuiaDeshacer = (function () {
+
+  var DURACION = 60000;   /* un minuto */
+  var ultimos = {};       /* ámbito -> { antes, despues, texto, hasta } */
+  var relojes = {};
+  var pistaMovida = null;
+
+  function copia(x) { return JSON.parse(JSON.stringify(x == null ? null : x)); }
+  function canon(x) {
+    if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';
+    if (x && typeof x === 'object') return '{' + Object.keys(x).sort().filter(function (k) { return x[k] !== undefined; }).map(function (k) { return JSON.stringify(k) + ':' + canon(x[k]); }).join(',') + '}';
+    return JSON.stringify(x === undefined ? null : x);
+  }
+  function igual(a, b) { return canon(a) === canon(b); }
+  function porId(lista) { var m = {}; (lista || []).forEach(function (g) { m[g.id] = g; }); return m; }
+  function ids(lista) { return lista.map(function (g) { return g.id; }); }
+
+  /* La frase de la tarea, entre comillas latinas y cortada a 40 caracteres. */
+  function corto(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 40 ? t.slice(0, 40).replace(/\s+$/, '') + '…' : t; }
+  function que(g) { return (g.rotulo ? 'el rótulo ' : '') + '«' + corto(g.texto) + '»'; }
+
+  function accion(g) { return { ayuda: g.ayuda, accion: g.accion, receta: g.receta }; }
+  function sinAccion(g) { return !g.ayuda && !g.accion; }
+
+  /* Qué cambió dentro de una misma tarea (la primera cosa que difiere). */
+  function describirTarea(a, d) {
+    if (String(a.texto || '') !== String(d.texto || '')) {
+      if (!String(a.texto || '').trim()) return 'escribir ' + que(d);
+      return (d.rotulo ? 'cambiar el rótulo «' : 'cambiar la frase de «') + corto(a.texto) + '»';
+    }
+    if (!igual(accion(a), accion(d))) return (sinAccion(a) ? 'poner' : sinAccion(d) ? 'quitar' : 'cambiar') + ' la acción de ' + que(d);
+    if (!igual(a.soloSi, d.soloSi)) return 'cambiar cuándo se hace ' + que(d);
+    if (!igual(a.comoSeHace, d.comoSeHace)) return 'cambiar cómo se hace ' + que(d);
+    if (!igual([a.esperaA, a.esperaAlEnviar, a.naceEsperando], [d.esperaA, d.esperaAlEnviar, d.naceEsperando])) return 'cambiar a quién se espera después de ' + que(d);
+    if (!igual(a.papel, d.papel)) return 'cambiar el papel de ' + que(d);
+    return 'cambiar ' + que(d);
+  }
+
+  function describir(antes, despues, idMovido) {
+    antes = antes || []; despues = despues || [];
+    var A = porId(antes), D = porId(despues);
+    var quitadas = antes.filter(function (g) { return !D[g.id]; }), nuevas = despues.filter(function (g) { return !A[g.id]; });
+    if (quitadas.length === 1 && !nuevas.length) return 'quitar ' + que(quitadas[0]);
+    if (nuevas.length === 1 && !quitadas.length) return String(nuevas[0].texto || '').trim() ? 'añadir ' + que(nuevas[0]) : (nuevas[0].rotulo ? 'añadir un rótulo nuevo' : 'añadir una tarea nueva');
+    if (quitadas.length || nuevas.length) return 'el último cambio';
+    var cambiadas = despues.filter(function (g) { return !igual(g, A[g.id]); });
+    if (cambiadas.length === 1) return describirTarea(A[cambiadas[0].id], cambiadas[0]);
+    if (cambiadas.length > 1) return 'el último cambio';
+    if (igual(ids(antes), ids(despues))) return null;
+    var movida = idMovido && D[idMovido] ? D[idMovido] : null;
+    if (!movida) {   /* la que más se ha movido; si empatan, la que ha subido */
+      var mejor = -1;
+      despues.forEach(function (g, i) {
+        var salto = Math.abs(i - ids(antes).indexOf(g.id));
+        if (salto > mejor || (salto === mejor && i < ids(antes).indexOf(g.id))) { mejor = salto; movida = g; }
+      });
+    }
+    return 'mover ' + que(movida);
+  }
+
+  /* La lista de ahora con el cambio deshecho, o null si otra persona ha tocado esas tareas después. */
+  function aplicar(actual, cambio) {
+    var antes = cambio.antes, despues = cambio.despues;
+    var A = porId(antes), D = porId(despues), C = porId(actual);
+    var i, g;
+    for (i = 0; i < despues.length; i++) {   /* lo añadido o cambiado tiene que seguir como quedó */
+      g = despues[i];
+      if ((!A[g.id] || !igual(g, A[g.id])) && !(C[g.id] && igual(C[g.id], g))) return null;
+    }
+    for (i = 0; i < antes.length; i++) if (!D[antes[i].id] && C[antes[i].id]) return null;   /* lo quitado tiene que seguir quitado */
+    var ordenAntes = ids(antes.filter(function (x) { return D[x.id]; })), ordenDespues = ids(despues.filter(function (x) { return A[x.id]; }));
+    var reordenado = !igual(ordenAntes, ordenDespues);
+    if (reordenado && !igual(ids(actual.filter(function (x) { return A[x.id] && D[x.id]; })), ordenDespues)) return null;
+    var lista = copia(actual).filter(function (x) { return !(D[x.id] && !A[x.id]); }).map(function (x) {
+      return (D[x.id] && A[x.id] && !igual(A[x.id], D[x.id])) ? copia(A[x.id]) : x;
+    });
+    if (reordenado) {
+      var sitios = [];
+      lista.forEach(function (x, k) { if (A[x.id] && D[x.id]) sitios.push(k); });
+      var porNombre = porId(lista);
+      ordenAntes.forEach(function (id, n) { lista[sitios[n]] = porNombre[id]; });
+    }
+    antes.forEach(function (x, k) {   /* lo quitado vuelve a su sitio: detrás de la tarea que tenía encima */
+      if (D[x.id]) return;
+      var donde = 0;
+      for (var j = k - 1; j >= 0; j--) {
+        var pos = ids(lista).indexOf(antes[j].id);
+        if (pos !== -1) { donde = pos + 1; break; }
+      }
+      lista.splice(donde, 0, copia(x));
+    });
+    return lista;
+  }
+
+  /* ---------- el último cambio de cada pantalla ---------- */
+
+  /* Una tarea o un rótulo recién metido, vacío, y lo siguiente que se hace es escribir su frase: es todo un solo cambio («añadir …»). */
+  function sumarAlAnadido(previo, cambio) {
+    if (!previo) return cambio;
+    var A = porId(previo.antes), P = porId(previo.despues);
+    var vacias = previo.despues.filter(function (g) { return !A[g.id] && !String(g.texto || '').trim(); });
+    if (vacias.length !== 1 || previo.despues.length !== previo.antes.length + 1 || !igual(ids(previo.despues), ids(cambio.despues))) return cambio;
+    var sola = cambio.despues.every(function (g) { return g.id === vacias[0].id || igual(g, P[g.id]); });
+    return sola ? { antes: previo.antes, despues: cambio.despues } : cambio;
+  }
+
+  function anotar(ambito, cambio) {
+    cambio = sumarAlAnadido(vigente(ambito), cambio);
+    var texto = describir(cambio.antes, cambio.despues, pistaMovida);
+    pistaMovida = null;
+    if (!texto) return false;
+    quitar(ambito);
+    ultimos[ambito] = { antes: copia(cambio.antes), despues: copia(cambio.despues), texto: texto, hasta: Date.now() + DURACION };
+    relojes[ambito] = setTimeout(function () { quitar(ambito); }, DURACION);
+    return true;
+  }
+  function vigente(ambito) {
+    var u = ultimos[ambito];
+    if (u && u.hasta <= Date.now()) { quitar(ambito); u = null; }
+    return u || null;
+  }
+  /* Olvida el cambio y quita su botón de la pantalla. */
+  function quitar(ambito) {
+    if (relojes[ambito]) { clearTimeout(relojes[ambito]); delete relojes[ambito]; }
+    delete ultimos[ambito];
+    Array.prototype.forEach.call(document.querySelectorAll('.gd-boton'), function (b) { if (b.dataset.ambito === ambito) b.remove(); });
+  }
+  /* El asunto o la pantalla en la que se acaba de pulsar «subir» o «bajar» una tarea: la frase dice cuál se movió. */
+  function pista(id) { pistaMovida = id || null; }
+
+  function botonHTML(ambito, clase) {
+    var u = vigente(ambito);
+    if (!u) return '';
+    var t = 'Deshacer: ' + u.texto;
+    return '<button type="button" class="' + (clase || 'enlace') + ' gd-boton" data-ambito="' + U.escapar(ambito) + '" title="' + U.escapar(t) + '">' + U.escapar(t) + '</button>';
+  }
+  function enganchar(raiz, ambito, alPulsar) {
+    Array.prototype.forEach.call(raiz.querySelectorAll('.gd-boton'), function (b) {
+      if (b.dataset.ambito === ambito) b.onclick = function () { alPulsar(vigente(ambito)); };
+    });
+  }
+
+  /* ---------- tras «Guardar» en Ajustes ---------- */
+
+  function guionDe(pasos) {
+    var p = (pasos || []).filter(function (x) { return x && x.listaDeTareas; })[0];
+    return p && p.guion ? p.guion : [];
+  }
+
+  async function deshacerGuardado(tipo, antes, despues) {
+    var conflicto = false;
+    try {
+      await GuiasDelCentro.cambiarPasos(tipo, function (lista) {
+        if (!igual(guionDe(lista), guionDe(despues))) { conflicto = true; return false; }
+        lista.length = 0;
+        copia(antes).forEach(function (p) { lista.push(p); });
+      }, { sinLlevar: true });
+    } catch (e) { U.fallo('No he podido deshacerlo', e); return; }
+    if (conflicto) U.accesorio('No lo he deshecho: otra persona ha cambiado la guía después');
+    else U.aviso('He dejado la guía como estaba.', 'bueno');
+  }
+
+  /* El aviso verde de después de guardar la guía de un tipo «sin hitos», con «Deshacer» un minuto si guardar cambió algo. */
+  function avisarGuardada(tipo, antes, despues, texto) {
+    if (igual(guionDe(antes), guionDe(despues))) { U.aviso(texto, 'bueno'); return; }
+    var guardado = copia(despues), previo = copia(antes);
+    U.aviso(texto, 'bueno', { boton: 'Deshacer', duracion: DURACION, alPulsar: function () { deshacerGuardado(tipo, previo, guardado); } });
+  }
+
+  return { describir: describir, aplicar: aplicar, anotar: anotar, vigente: vigente, quitar: quitar, pista: pista, botonHTML: botonHTML, enganchar: enganchar,
+           avisarGuardada: avisarGuardada, copia: copia, igual: igual, DURACION: DURACION };
+})();
+window.GuiaDeshacer = GuiaDeshacer;
+
+;
 /* ---- js/asunto-guia-encendida.js ---- */
 /* ============================================================
    asunto-guia-encendida.js — el interruptor «Guía» en el asunto de una lista de tareas
@@ -143800,7 +143994,8 @@ var AsuntoGuiaEncendida = (function () {
     if (!disponible(a, abierto)) return '';
     return '<p class="nota agi-nota">' + (encendida(a, abierto)
       ? 'Guía encendida: ves la guía entera de ' + esc(tipoDe(a)) + ' y lo que escribas vale para este asunto y para los que nazcan después. Las tareas de otros casos salen en gris.'
-      : 'Guía apagada: ves solo las tareas de este asunto. Lo que añadas se queda en este asunto («solo aquí»).') + '</p>' + llevarHTML(a, abierto);
+      : 'Guía apagada: ves solo las tareas de este asunto. Lo que añadas se queda en este asunto («solo aquí»).') +
+      (encendida(a, abierto) && window.GuiaDeshacer ? ' ' + GuiaDeshacer.botonHTML(ambitoDe(a)) : '') + '</p>' + llevarHTML(a, abierto);   /* fila 1023: «Deshacer: …» un minuto */
   }
 
   /* Fila 1018: con la guía encendida, un botón que la lleva a los demás asuntos abiertos del tipo (solo a petición de la persona). */
@@ -143902,16 +144097,22 @@ var AsuntoGuiaEncendida = (function () {
     return Gestor.asuntos().filter(function (x) { return x.nombre !== propia && (App.tipoDeAsunto ? App.tipoDeAsunto(x) : tipoDe(x)) === tipo; }).map(function (x) { return x.nombre; });
   }
 
-  /* Cambia la guía del tipo con `mutar(guion)` (devuelve false para no guardar) y pone al día este asunto. Los demás no se tocan. */
-  async function cambiarGuia(a, mutar) {
-    var tipo = tipoDe(a), nuevas = [];
+  /* Fila 1023: el último cambio de la guía de cada asunto, para «Deshacer» (js/guia-deshacer.js). */
+  function ambitoDe(a) { return 'asunto:' + (a && a.nombre); }
+
+  /* Cambia la guía del tipo con `mutar(guion)` (devuelve false para no guardar) y pone al día este asunto. Los demás no se tocan.
+     `opciones.sinRegistrar`: es el propio «Deshacer», que no se puede deshacer. */
+  async function cambiarGuia(a, mutar, opciones) {
+    var tipo = tipoDe(a), nuevas = [], registro = null, D = window.GuiaDeshacer;
     var hecho = await GuiasDelCentro.cambiarPasos(tipo, function (lista) {
       var p = AsuntoSinHitosGuia.pasoLista(lista);
       if (!p) { p = { id: Guias.nuevoId(), titulo: 'Tareas', cuerpo: '', opciones: [], listaDeTareas: true, guion: [] }; lista.push(p); }
+      var antes = D ? D.copia(p.guion) : null;
       if (mutar(p.guion, nuevas) === false) return false;
       var norm = Guias.normalizar(lista);
       lista.length = 0;
       norm.forEach(function (x) { lista.push(x); });
+      if (antes) { var p2 = AsuntoSinHitosGuia.pasoLista(lista); registro = { antes: antes, despues: D.copia(p2 ? p2.guion : []) }; }
     }, { sinLlevar: true });
     if (!hecho) return;
     var tareas = AsuntoSinHitosGuia.tareasDe(GuiasDelCentro.pasosDe(tipo));
@@ -143925,6 +144126,22 @@ var AsuntoGuiaEncendida = (function () {
       });
       return d;
     });
+    if (registro && a && a.nombre && !(opciones && opciones.sinRegistrar)) D.anotar(ambitoDe(a), registro);   /* fila 1023 */
+  }
+
+  /* Fila 1023: «Deshacer»: la guía vuelve a como estaba antes del último cambio (solo las tareas que ese cambio tocó) y este asunto se pone al día.
+     Si otra persona ha cambiado esas tareas después, no se pisa: aviso ámbar. */
+  async function deshacerElUltimo(a, ultimo) {
+    var ambito = ambitoDe(a), D = window.GuiaDeshacer, conflicto = false;
+    if (!ultimo) { D.quitar(ambito); return; }
+    await cambiarGuia(a, function (guion) {
+      var nueva = D.aplicar(guion, ultimo);
+      if (!nueva) { conflicto = true; return false; }
+      guion.length = 0;
+      nueva.forEach(function (x) { guion.push(x); });
+    }, { sinRegistrar: true });
+    D.quitar(ambito);
+    if (conflicto) U.accesorio('No lo he deshecho: otra persona ha cambiado esa tarea después');
   }
 
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
@@ -143986,6 +144203,9 @@ var AsuntoGuiaEncendida = (function () {
     var llevar = caja.querySelector('.agi-llevar-btn');
     if (llevar) llevar.onclick = function () { AsuntoSinHitos.guardar(llevar, 'llevar la guía a los demás asuntos', function () { return llevarALosAbiertos(a); }); };
     var guardar = AsuntoSinHitos.guardar;
+    if (window.GuiaDeshacer) GuiaDeshacer.enganchar(caja, ambitoDe(a), function (ultimo) {   /* fila 1023 */
+      guardar(caja.querySelector('.gd-boton'), 'deshacer el cambio', function () { return deshacerElUltimo(a, ultimo); });
+    });
     Array.prototype.forEach.call(caja.querySelectorAll('.agi-frase'), function (campo) {
       campo.onchange = function () {
         var id = campo.dataset.guia, texto = campo.value.trim();
@@ -144002,6 +144222,7 @@ var AsuntoGuiaEncendida = (function () {
       var id = f.dataset.guia;
       function mover(delta) {
         return function () {
+          if (window.GuiaDeshacer) GuiaDeshacer.pista(id);   /* fila 1023: la frase del «Deshacer» dice cuál se movió */
           guardar(el.querySelector('.agi-mandos'), 'mover la tarea', function () {
             return cambiarGuia(a, function (guion) {
               var k = indiceDe(guion, id), j = k + delta;
@@ -148091,6 +148312,7 @@ var AsuntoGuiaMas = (function () {
     campo.onkeydown = function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); repintar(); } };
     function mover(delta) {
       return function () {
+        if (window.GuiaDeshacer) GuiaDeshacer.pista(id);   /* fila 1023 */
         guardar(el.querySelector('.agi-mandos'), 'mover el rótulo', function () {
           return GE().cambiarGuia(a, function (guion) {   /* se mueve solo él: las tareas de debajo cambian de grupo, como en Ajustes */
             var k = GE().indiceDe(guion, id), j = k + delta;
@@ -149703,6 +149925,8 @@ window.EncargosDeClaudeVista = EncargosDeClaudeVista;
    Fila 1020 (docs/1020-ACCION-DESDE-AJUSTES.md, js/guia-sin-hitos-accion.js): la tarea elegida ofrece «+ Acción», como en el asunto con «Guía»
    encendida (ya no el desplegable «Papel» ni la casilla de copiar, salvo en una tarea que ya los tiene), y la cabecera lleva «Guardar y llevar a
    los asuntos abiertos» (pone `opciones.llevar` a true para quien guarda: js/guias-enganche.js).
+   Fila 1023 (docs/1023-DESHACER-EN-LA-GUIA.md, js/guia-deshacer.js): junto a «Cancelar», «Deshacer: …» deja la lista de tareas como estaba antes del
+   último cambio, durante un minuto (`cambio()` compara la lista con la última foto cada vez que se pinta o se sale de un campo).
    ============================================================ */
 var GuiaSinHitos = (function () {
 
@@ -149718,6 +149942,7 @@ var GuiaSinHitos = (function () {
     var resto = todos.filter(function (p) { return !p.listaDeTareas; });
     var tareas = ((paso && paso.guion) || []).filter(function (g) { return !g.pregunta; }).map(function (g) { return Object.assign({}, g); });
     var elegida = 0, arrastrada = null, mostrada = null;
+    var D = window.GuiaDeshacer, ambito = 'ajustes:' + nombreTipo, base = D ? D.copia(tareas) : null;   /* fila 1023: la última foto de la lista, para saber qué cambió */
     var A = window.GuiaSinHitosAccion, asunto = A ? A.asuntoDe(nombreTipo) : null;   /* fila 1020 */
     if (window.AyudasTareaEditor) { AyudasTareaEditor.olvidarEstado(); AyudasTareaEditor.alRepintar(function () { pintarTodo(); }); }
     if (window.GuiasCuando) GuiasCuando.ponerTipo(nombreTipo, { conClase: true });
@@ -149734,7 +149959,7 @@ var GuiaSinHitos = (function () {
       (opciones.aviso ? '<p class="nota guia-aviso">' + esc(opciones.aviso) + '</p>' : '') +
       '<div class="gsh-cab"><h3 class="gsh-cab-titulo">Guía de ' + esc(nombreTipo) + '</h3>' +
         '<p class="nota gsh-cab-nota">Una frase por tarea, en el orden en que salen en el asunto. Un rótulo nombra el grupo de tareas que tiene debajo. Lo que guardes aquí vale para los asuntos que nazcan después. Para ponerlo también en los asuntos abiertos de este tipo, pulsa «Guardar y llevar a los asuntos abiertos».</p>' +
-        '<div class="gsh-cab-herr"><button type="button" class="boton" id="gsh-cancelar">Cancelar</button>' +
+        '<div class="gsh-cab-herr"><span id="gsh-deshacer"></span><button type="button" class="boton" id="gsh-cancelar">Cancelar</button>' +
         '<button type="button" class="boton boton-principal" id="gsh-guardar">Guardar</button>' + (A ? A.botonHTML() : '') + '</div></div>' +
       '<div class="gsh-dos"><div class="gsh-izq">' +
         '<div class="gsh-cambios oculto" id="gsh-cambios"></div><div id="gsh-lista" class="gsh-lista"></div>' +
@@ -149744,6 +149969,30 @@ var GuiaSinHitos = (function () {
       'Guardar');
     if (cuadro) cuadro.classList.add('cuadro-gsh');
     if (A) A.prepararBoton(nombreTipo, cuadro, function () { opciones.llevar = true; $('cuadro-aceptar').click(); });   /* fila 1020 */
+
+    /* Fila 1023: si la lista ya no es como la última foto, eso es un cambio: se apunta con su frase y se enseña «Deshacer». */
+    function pintarDeshacer() {
+      var sitio = $('gsh-deshacer');
+      if (!sitio) return;
+      sitio.innerHTML = D.botonHTML(ambito, 'boton');
+      D.enganchar(sitio, ambito, function (ultimo) { deshacerAqui(ultimo); });
+    }
+    function cambio() {
+      if (!D || D.igual(tareas, base)) return;
+      var antes = base;
+      base = D.copia(tareas);
+      if (D.anotar(ambito, { antes: antes, despues: base })) pintarDeshacer();
+    }
+    function deshacerAqui(ultimo) {
+      if (!ultimo) return;
+      tareas.length = 0;
+      ultimo.antes.forEach(function (g) { tareas.push(D.copia(g)); });
+      base = D.copia(tareas);
+      D.quitar(ambito);
+      if (R) R.deja();
+      elegida = Math.max(0, Math.min(elegida, tareas.length - 1));
+      pintarTodo();
+    }
 
     function numeroDe(i) { var n = 0; for (var k = 0; k <= i; k++) if (!tareas[k].rotulo) n++; return n; }
 
@@ -149784,12 +150033,15 @@ var GuiaSinHitos = (function () {
     }
 
     function meter(pos, rotulo) {
+      cambio();
       tareas.splice(pos, 0, rotulo ? { id: GuiasGuion.nuevoId(), texto: '', rotulo: true } : { id: GuiasGuion.nuevoId(), texto: '' });
       elegida = pos;
       pintarTodo(pos);
     }
     function mover(desde, destino) {   /* `destino`: el sitio, contando la tarea aún en su lugar */
       if (desde < 0 || desde >= tareas.length) return;
+      cambio();
+      if (D && tareas[desde]) D.pista(tareas[desde].id);
       var g = tareas.splice(desde, 1)[0];
       if (destino > desde) destino--;
       destino = Math.max(0, Math.min(tareas.length, destino));
@@ -149807,6 +150059,7 @@ var GuiaSinHitos = (function () {
     }
 
     function pintarLista(foco) {
+      cambio();
       pintarMapa();
       var caja = $('gsh-lista');
       if (!caja) return;
@@ -149827,9 +150080,10 @@ var GuiaSinHitos = (function () {
         f.addEventListener('click', function (e) { if (!e.target.classList.contains('gsh-meter')) elegir(i); });
         caja2.addEventListener('focus', function () { elegir(i); });
         caja2.addEventListener('input', function () { g.texto = caja2.value; var d = $('gsh-d-frase'); if (d && elegida === i) d.value = caja2.value; pintarMapa(); });
+        caja2.addEventListener('change', cambio);   /* fila 1023: todo lo escrito hasta salir del campo es un solo cambio */
         caja2.addEventListener('keydown', function (e) {
           if (e.key === 'Enter') { e.preventDefault(); meter(i + 1, false); }
-          else if (e.key === 'Backspace' && !caja2.value && tareas.length > 1) { e.preventDefault(); tareas.splice(i, 1); elegida = Math.max(0, i - 1); pintarTodo(elegida); }
+          else if (e.key === 'Backspace' && !caja2.value && tareas.length > 1) { e.preventDefault(); cambio(); tareas.splice(i, 1); elegida = Math.max(0, i - 1); pintarTodo(elegida); }
         });
         f.querySelector('.gsh-meter').addEventListener('click', function (e) { e.stopPropagation(); meter(i + 1, false); });
         f.addEventListener('dragstart', function (e) { arrastrada = i; f.classList.add('arrastrando'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
@@ -149861,6 +150115,7 @@ var GuiaSinHitos = (function () {
 
     function pintarDetalle() {
       guardarCopiaMostrada();
+      cambio();
       var caja = $('gsh-der'), g = tareas[elegida];
       if (R && R.mostrando && caja) { mostrada = null; R.pintarDetalle(caja); return; }
       mostrada = g || null;
@@ -149887,6 +150142,7 @@ var GuiaSinHitos = (function () {
         if (c) c.value = this.value;
         pintarMapa();
       };
+      $('gsh-d-frase').addEventListener('change', cambio);   /* fila 1023 */
       if (!rot) {
         var papel = caja.querySelector('.gsh-papel');
         var pintarRecorrido = function () { var r = $('gsh-recorrido'); if (r) r.innerHTML = window.GuiaSinHitosMapa ? GuiaSinHitosMapa.recorridoHTML(g.papel) : ''; };
@@ -149919,10 +150175,11 @@ var GuiaSinHitos = (function () {
           };
         }
         $('gsh-d-como').oninput = function () { var tenia = !!String(g.comoSeHace || '').trim(); g.comoSeHace = this.value; if (tenia !== !!this.value.trim()) pintarLista(); };
+        $('gsh-d-como').addEventListener('change', cambio);   /* fila 1023 */
       }
       $('gsh-subir').onclick = function () { mover(pos, pos - 1); };
       $('gsh-bajar').onclick = function () { mover(pos, pos + 2); };
-      $('gsh-quitar').onclick = function () { tareas.splice(pos, 1); elegida = Math.max(0, Math.min(pos, tareas.length - 1)); pintarTodo(); };
+      $('gsh-quitar').onclick = function () { cambio(); tareas.splice(pos, 1); elegida = Math.max(0, Math.min(pos, tareas.length - 1)); pintarTodo(); };
     }
 
     function pintarTodo(foco) { pintarLista(foco); pintarDetalle(); }
@@ -149952,6 +150209,7 @@ var GuiaSinHitos = (function () {
 
     return esperar.then(function (ok) {
       if (cuadro) cuadro.classList.remove('cuadro-gsh');
+      if (D) D.quitar(ambito);   /* fila 1023: al cerrar la pantalla no queda nada que deshacer aquí */
       if (window.AyudasTareaEditor) { AyudasTareaEditor.alRepintar(null); AyudasTareaEditor.olvidarEstado(); }   /* fila 1020 */
       Array.prototype.forEach.call(document.querySelectorAll('#capa .gsh-confirma'), function (c) { c.remove(); });
       if (R) R.alTerminar(!!ok);
