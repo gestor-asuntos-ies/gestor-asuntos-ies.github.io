@@ -8007,6 +8007,13 @@ textarea.gsh-como { min-height: 40vh; resize: vertical; line-height: 1.45; displ
 .lp-tarea-sub { font-size: 0.9em; color: #555; margin-top: 2px; }
 .lp-doc-fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
+/* Fila 1034 (docs/1034-APUNTAR-LA-TRANSFERENCIA-AITE.md): la ventana «Apuntar la transferencia» (js/listado-pago-transferencia-ventana.js). */
+.lpt-lab { display: block; margin: 10px 0 4px; font-weight: 600; }
+.lpt-lin { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #e2e2e2; }
+.lpt-lin > span:first-child { flex: 1; }
+.lpt-lin.lpt-dev { border-bottom: 0; }
+.lpt-lin.lpt-dev select { flex: 1; }
+
 /* ---- css/aula-aviso.css ---- */
 /* Fila 724: «Crear varios desde una lista» (js/aula-aviso-pantalla.js). */
 .aa-sitio { margin: 0 0 12px; }
