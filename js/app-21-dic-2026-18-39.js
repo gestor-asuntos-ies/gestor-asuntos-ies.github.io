@@ -20809,7 +20809,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '21-dic-2026 · 18:34';
+App.VERSION = '21-dic-2026 · 18:39';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20962,6 +20962,7 @@ App.VERSION = '21-dic-2026 · 18:34';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1039', fecha: '2026-12-21', texto: 'En «Buscar cambios de nombre anteriores» ya no salen las carpetas que llevan el nombre de hoy de la persona acortado como lo acorta la aplicación (cuando el nombre de pila pasa de 40 caracteres): están bien y no hay nada que decidir.' },
   { id: '1038', fecha: '2026-12-21', texto: 'Con «Guía» encendida dentro de un asunto, decir dónde se hace una tarea es ahora un botón más de su línea, «Dónde se hace: Ninguno», «Séneca» o «Página de internet», que al pulsarlo abre las opciones debajo; ya no ocupa cuatro renglones. Además, «Cómo se hace» ya no sale escrito dos veces si habías desplegado la ⓘ antes de encender «Guía».' },
   { id: '1037', fecha: '2026-12-21', texto: 'Cuando llega a «Ha llegado» un correo de Jefatura con alumnos del aula de convivencia, su tarjeta lleva «Crear los asuntos del aula (N)»: se abre la pantalla con el correo a la izquierda y una fila por alumno, y al crear queda en el Registro de cada asunto quién lo comunicó, cuándo y solo la frase de ese alumno, con «Abrir en Gmail». El PDF del correo no se copia a la carpeta de nadie, porque nombra a los demás. Si se crean los tres, el correo sale de «Ha llegado» y queda leído en Gmail; si se crean dos, la tarjeta sigue con «Ya creados 2 asuntos por…». Si el mismo correo lo repartió un compañero, sale en gris con «Quitar de mi bandeja», y una respuesta del mismo hilo no propone el asunto de ningún alumno.' },
   { id: '1036', fecha: '2026-12-21', texto: 'En «Crear varios desde una lista» del aula de convivencia ya no importa cómo escriba Jefatura el mensaje: la aplicación busca en el texto a los alumnos que conoce y lee las fechas y los días de cada uno. La pantalla ocupa todo el ancho: a la izquierda el texto entero con los nombres señalados y a la derecha una fila por alumno, con la frase de la que sale. Lo dudoso sale en amarillo («Aquí puede faltar un alumno», nombres a medias, días no seguidos, alumnos que ya tienen otro asunto cercano con «Cambiar sus fechas»), y si el texto dice cuántos son y no salen todos, lo avisa.' },
@@ -157442,7 +157443,12 @@ var CambiosAnteriores = (function () {
     if (mismoNombre(antes, p.nombre)) return null;
     /* Fila 1024: un asunto abierto del formato antiguo lleva el grupo o un texto libre DELANTE del tercero («ESO E Pérez García, Juan 1234567»):
        si, quitado eso, es el nombre y el número de hoy, el nombre está bien y no sale. En las carpetas del ARCHIVO sí sale. */
-    if (donde === 'asunto' && terminaEn(texto, App.textoTercero(Object.assign({ categoria: clase }, p)))) return null;
+    var entero = App.textoTercero(Object.assign({ categoria: clase }, p));
+    if (donde === 'asunto' && terminaEn(texto, entero)) return null;
+    /* Fila 1039: la app escribe en las carpetas el nombre acortado cuando el de pila pasa de 40 caracteres (docs/NOMBRES-DE-PILA-LARGOS.md): esa carpeta
+       está bien, no es un cambio de nombre. Se compara por igualdad con el acortado de hoy, no por comienzo: al acortado al que le falta una inicial sí se le avisa. */
+    var corto = window.Nombres ? Nombres.acortarNombrePila(entero) : entero;
+    if (corto !== entero && (sinComa(texto) === sinComa(corto) || (donde === 'asunto' && terminaEn(texto, corto)))) return null;
     /* Personal: el número son solo cuatro caracteres, así que además se pide que compartan algún apellido. */
     if (clase === 'PERSONAL') {
       var a = norm(apellidosDe(antes)).split(' '), b = norm(apellidosDe(p.nombre)).split(' ');
