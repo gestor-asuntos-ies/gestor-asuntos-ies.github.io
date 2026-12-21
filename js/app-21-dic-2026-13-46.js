@@ -20809,7 +20809,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '21-dic-2026 · 12:09';
+App.VERSION = '21-dic-2026 · 13:46';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20962,6 +20962,7 @@ App.VERSION = '21-dic-2026 · 12:09';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1033', fecha: '2026-12-21', texto: 'La ayuda de transporte (AITE) ya tiene su listado para el pago: el asunto «AITE - JUSTIFICACIÓN» pasa a llamarse «AITE - PAGO Y JUSTIFICACIÓN» y pide el curso al crearlo. Su primera tarea, «Preparar el listado», abre una tabla con los alumnos del curso, su cuenta y su importe (se pueden escribir ahí mismo) y saca un PDF para Secretaría con los que marques. «Enviar» abre el correo con el PDF y «Anular el listado» lo deshace. Nadie queda en dos listados, y los datos que usa el listado ya no se pueden quitar.' },
   { id: '1032', fecha: '2026-12-21', texto: 'Hay una clase de dato nueva, «Cuenta bancaria (IBAN)»: al escribir la cuenta en un asunto, la app comprueba que está completa y que sus dígitos cuadran, y si no, avisa ahí mismo («Cuenta mal copiada…») y no la guarda. Se escribe con o sin espacios y se ve en grupos de cuatro. «AITE - Cuenta bancaria» pasa a esta clase sola; una cuenta que ya estuviera mal escrita se enseña en ámbar para corregirla.' },
   { id: '1023', fecha: '2026-12-19', texto: 'Al escribir una guía ya se puede deshacer el último cambio durante un minuto, por si te equivocas al pulsar: en un asunto con «Guía» encendida sale «Deshacer: …» en la línea de la nota, y en la guía de Ajustes, junto a «Cancelar» (y también tras «Guardar», en el aviso «Guía guardada.»). Solo se deshace el último cambio, y si otra persona ha cambiado esa tarea después no se pisa su cambio.' },
   { id: '1022', fecha: '2026-12-18', texto: 'Guardar la guía ya no cambia los asuntos que están abiertos, ni desde Ajustes ni desde un asunto: vale para los que se abran después. Para ponerla también en los abiertos, pulsa «Guardar y llevar a los asuntos abiertos» (en Ajustes) o «Llevar la guía a los demás asuntos abiertos» (dentro de un asunto).' },
@@ -23497,6 +23498,8 @@ $('btn-recargar').onclick = function () { App.verAbiertos(); };
   }
 
   async function unirAsuntos(grupo) {
+    var noSePuede = window.ListadoPagoProtege ? ListadoPagoProtege.motivoDeBorrarOUnir(grupo) : '';   /* fila 1033 */
+    if (noSePuede) { await U.preguntar('No se pueden unir', '<p>' + U.escapar(noSePuede) + '</p>', 'Entendido', true); return; }
     var seQueda = await elegirQuienSeQueda(grupo);
     if (!seQueda) return;
     var demas = grupo.filter(function (a) { return a.nombre !== seQueda.nombre; });
@@ -30444,6 +30447,12 @@ var TiposNombre = (function () {
     var apuntan = (App.E.tipos || []).filter(function (t) { return t.repartirTipo === viejo; });
     if (apuntan.length) {
       apuntan.forEach(function (t) { t.repartirTipo = nuevo; });
+      try { await App.enFila(App.FICHERO_TIPOS, function () { return App.guardarTipos(); }); } catch (e) { /* se guarda con el nombre */ }
+    }
+    /* Fila 1033: el listado para el pago de la AITE sigue al tipo de los beneficiarios. */
+    var conListado = (App.E.tipos || []).filter(function (t) { return t.listadoPago && t.listadoPago.tipoBeneficiario === viejo; });
+    if (conListado.length) {
+      conListado.forEach(function (t) { t.listadoPago.tipoBeneficiario = nuevo; });
       try { await App.enFila(App.FICHERO_TIPOS, function () { return App.guardarTipos(); }); } catch (e) { /* se guarda con el nombre */ }
     }
     return r;
@@ -53405,9 +53414,19 @@ var FichaDocumentosFila = (function () {
       enMenu.push(aPrevias);
     }
 
+    /* Fila 1033: el PDF de un listado de pago no se borra: se anula (pregunta antes), y «Borrar» abre esa misma pregunta. */
+    var deListado = !!(window.ListadoPagoHacer && ListadoPagoHacer.esListado(a, f.nombre));
+    if (deListado) {
+      enMenu.push(entrada('Anular el listado', 'ficha-documento-anular-listado', 'Anular este listado de pago', function () {
+        var l = ListadoPagoHacer.listaDelDocumento(a, f.nombre);
+        if (l) ListadoPagoHacer.anular(a, l.id).then(function () { I.pintar(a); });
+      }));
+    }
+
     /* Borrar, con papelera (11-sep-2026): siempre el último del menú. */
     if (window.Papelera) {
       var borrar = window.Papelera.botonBorrar(async function () {
+        if (deListado) { var lis = ListadoPagoHacer.listaDelDocumento(a, f.nombre); if (lis) { await ListadoPagoHacer.anular(a, lis.id); I.pintar(a); } return; }   /* fila 1033 */
         var enTarea = window.TareaDocumentoBorrar ? await TareaDocumentoBorrar.preparar(a, f.nombre) : null;   /* fila 832 */
         var ok = await window.Papelera.preguntarBorrar(f.nombre, enTarea && enTarea.nota);
         if (!ok) return;
@@ -73350,6 +73369,7 @@ window.Destinatarios = Destinatarios;
     I.papelesPara = (extra && extra.papelesPara) || null;   /* fila 705: a quién va (papeles de js/correo-para.js), manda sobre la plantilla */
     I.avisoTarea = (extra && extra.avisoTarea) || null;   /* fila 963: el botón «Avisar» de una tarea de la guía (solo este envío marca su tarea si es «Se elige en cada asunto») */
     I.avisoActividad = (extra && extra.avisoActividad) || null;   /* fila 309: al enviarse, se apunta el aviso en el asunto */
+    I.avisoListadoPago = (extra && extra.avisoListadoPago) || null;   /* fila 1033: al enviarse, el listado de pago queda «enviado» */
     I.grupoInicial = (extra && extra.grupoInicial) || '';   /* fila 309: el id de un grupo propio, ya en la copia oculta */
     I.personasCopiaOculta = (extra && extra.personasCopiaOculta) || null;   /* fila 352: personas [{nombre, persona}] ya en la copia oculta */
     I.copiaOcultaDocentes = !!(extra && extra.copiaOcultaDocentes);   /* fila 352: la línea de «sin correo» sale en ámbar y habla de docentes */
@@ -94272,6 +94292,7 @@ var CorreoCuadro = (function () {
       if (n().marcarEnvioRealizado) n().marcarEnvioRealizado();
       if (n().apuntarElRastro) n().apuntarElRastro(a);
       if (interno && interno.avisoActividad && window.ActividadesInforme) { var av = interno.avisoActividad; interno.avisoActividad = null; await ActividadesInforme.alEnviar(a, av); }   /* fila 309 */
+      if (interno && interno.avisoListadoPago && window.ListadoPagoHacer) { var avl = interno.avisoListadoPago; interno.avisoListadoPago = null; try { await ListadoPagoHacer.alEnviar(a, avl); } catch (e) { /* accesorio: el correo ya ha salido */ } }   /* fila 1033 */
       /* Fila 236 (docs/CORREO-ENVIADO-EN-PDF.md): el correo enviado, como PDF en el asunto. */
       if (window.CorreoEnviadoPdf) await CorreoEnviadoPdf.alEnviar(a, datos, respuesta);
       /* Fila 963: todo correo guarda con qué plantilla salió y marca la tarea «Avisar por correo» que toque. */
@@ -108703,6 +108724,7 @@ var Papelera = (function () {
      el apunte y se lanza el error (lo principal). Quitar la ficha y los
      hitos de su sitio es accesorio: si falla, ámbar, y no se lanza. */
   async function mandarAsunto(a) {
+    if (window.ListadoPagoProtege && ListadoPagoProtege.motivoDeBorrarOUnir([a])) throw new Error(ListadoPagoProtege.motivoDeBorrarOUnir([a]));   /* fila 1033: «Tiene listados de pago» */
     var pap = await carpetaPapelera();
     var nombreSub = marcaDeTiempo() + ' ' + a.nombre;
 
@@ -108796,7 +108818,11 @@ var Papelera = (function () {
 
   /* ---------- borrar un documento (de un asunto o suelto) ---------- */
 
-  async function mandarDocumentoDeAsunto(a, nombreFichero) {
+  async function mandarDocumentoDeAsunto(a, nombreFichero, opciones) {
+    /* Fila 1033: el PDF de un listado de pago solo se manda a la papelera anulándolo (js/listado-pago-hacer.js). */
+    if (!(opciones && opciones.anulacion) && window.ListadoPagoHacer && ListadoPagoHacer.esListado(a, nombreFichero)) {
+      throw new Error('Este documento es un listado de pago: se anula desde «Documentos de la carpeta» (⋯ › Anular el listado).');
+    }
     await mandarFichero(a.handle, nombreFichero, 'documento', { asunto: a.nombre });
     if (window.Notas) {
       try {
@@ -114502,6 +114528,7 @@ var CamposCatalogo = (function () {
         try {
           if (existente) {
             /* Fila 244: cambiar la clase de un campo ya creado convierte sus valores. */
+            if ((existente.clase || 'texto') !== clase && window.ListadoPagoProtege && ListadoPagoProtege.usaListado(existente.id)) { U.aviso('No se puede cambiar la clase: lo usa el listado para el pago.', 'ambar'); return; }   /* fila 1033 */
             if ((existente.clase || 'texto') !== clase) {
               var seguir = await cambiarClase(existente, clase, valores);
               if (!seguir) return;
@@ -114566,6 +114593,7 @@ var CamposCatalogo = (function () {
   }
 
   async function borrarPropio(p, tipo, lista, opciones, cuerpo) {
+    if (window.ListadoPagoProtege && ListadoPagoProtege.usaListado(p.id)) { U.aviso(ListadoPagoProtege.MOTIVO + '.', 'ambar'); return; }   /* fila 1033 */
     var otros = Campos.tiposQueUsanPropio(App.E.campos, p.id).filter(function (t) { return t !== tipo.tipo; });
     var texto = otros.length
       ? 'Se usa en ' + otros.length + (otros.length === 1 ? ' tipo más' : ' tipos más') + ' (' + otros.join(', ') +
@@ -114933,6 +114961,7 @@ var CamposLista = (function () {
       }
       c.enTipos = c.dondeSePide.length;
       c.dondeSePide.forEach(function (t) { c.usos.push('Tipo de asunto «' + t + '»'); });
+      if (c.propioId && window.ListadoPagoProtege && ListadoPagoProtege.usaListado(c.propioId)) c.usos.push(ListadoPagoProtege.USO);   /* fila 1033: lo usa el listado para el pago */
     });
     /* Los calculados que dependen de otro campo cuentan como uso de ese campo. */
     ((config.calculados) || []).forEach(function (c) {
@@ -115963,7 +115992,7 @@ var CamposListaDetalle = (function () {
       : '<p class="suave pequeno" id="cl-usos">Todavía no se usa.</p>') + '</div>';
     if (campo.propioId || campo.calculadoId) {
       h += CamposLista.sePuedeQuitar(campo) ? '<div><button type="button" class="boton boton-peligro" id="cl-quitar">Quitar el campo</button></div>'
-        : '<p class="suave pequeno" id="cl-no-quitar">No se puede quitar mientras se use.</p>';
+        : '<p class="suave pequeno" id="cl-no-quitar">' + (window.ListadoPagoProtege && ListadoPagoProtege.usaListado(campo.propioId) ? ListadoPagoProtege.MOTIVO + '.' : 'No se puede quitar mientras se use.') + '</p>';   /* fila 1033 */
     }
     caja.innerHTML = h;
     var q = caja.querySelector('#cl-quitar');
@@ -116787,6 +116816,7 @@ var CamposCambiarAplicar = (function () {
       await Copias.guardar(App.E.gestor, Campos.FICHERO, nuevo);
       return nuevo;
     });
+    if (window.ListadoPagoProtege) { try { await ListadoPagoProtege.alUnirCampos(queda, va); } catch (e) { U.accesorio('Los campos están unidos, pero no he podido poner al día el listado para el pago', e); } }   /* fila 1033 */
     /* 3. Las plantillas, los textos y los «Solo si» pasan a nombrar el que se queda. */
     var r = await CamposCambiarTextos.aplicar(CamposUnirPlan.planDeMarcas(queda, va));
     return { pendientes: r.pendientes, pasan: resumen.pasan, losDos: resumen.losDos, kq: kq };
@@ -116890,6 +116920,7 @@ var CamposCambiarPanel = (function () {
       var nombre = $('ced-nombre').value.trim(), que = $('ced-que').value.trim(), grupo = $('ced-grupo').value;
       var fallo = CamposManualNuevo.validar(nombre, ctx.lista().filter(function (x) { return x.id !== campo.id; }), campo.nombre) || (!que ? CamposManualNuevo.QUE_FALTA : '');
       var clase = campo.propioId ? $('ced-clase').value : '', op = { error: '', valores: [], cambiadas: [], quitadas: [] };
+      if (!fallo && clase && clase !== campo.clase && window.ListadoPagoProtege && ListadoPagoProtege.usaListado(campo.propioId)) fallo = 'No se puede cambiar la clase: lo usa el listado para el pago.';   /* fila 1033 */
       if (!fallo && clase === 'lista') {
         var filas = Array.prototype.map.call($('ced-opciones').querySelectorAll('.ced-opcion'), function (f) {
           return { orig: f.hasAttribute('data-orig') ? f.getAttribute('data-orig') : null, texto: f.querySelector('.ced-op-texto').value };
@@ -119480,6 +119511,8 @@ var AjustesTipoDatos = (function () {
     }
 
     async function alQuitar(fila) {
+      var motivo = window.ListadoPagoProtege ? ListadoPagoProtege.motivoDeQuitar(tipo.tipo, fila.entrada) : '';   /* fila 1033: lo usa el listado para el pago */
+      if (motivo) { U.aviso(motivo + '.', 'ambar'); return; }
       try {
         await DatosDelTipoGuardar.cambiar(tipo.tipo, function (est) { return DatosDelTipo.quitar(est, fila); });
         U.aviso('Quitado del tipo. Los asuntos que ya lo tienen lo conservan.', 'bueno');
@@ -131415,6 +131448,1138 @@ var CuentaBancariaClase = (function () {
 window.CuentaBancariaClase = CuentaBancariaClase;
 
 ;
+/* ---- js/listado-pago-datos.js ---- */
+/* ============================================================
+   listado-pago-datos.js — qué alumnos entran en el listado para el pago de la AITE
+   (21-dic-2026, fila 1033, docs/1033-LISTADO-PARA-EL-PAGO-AITE.md).
+
+   El tipo colectivo («AITE - PAGO Y JUSTIFICACIÓN») lleva en su ficha de `tipos.json`
+       listadoPago: { tipoBeneficiario, curso, cuenta, importe, km, fecha, tareaPasar }
+   (los datos, por su id de campo propio; el tipo de los beneficiarios, por su nombre; `tareaPasar`, el id de la frase de la
+   guía de los beneficiarios que se marca al entrar en un listado). Nada se busca por el nombre del dato.
+
+   Cada listado hecho se guarda en la ficha del asunto colectivo, con una foto de cada fila:
+       listadosPago: [{ id, fecha, numeroDoc, doc, enviadoEl, filas: [{ clave, asunto, nombre, idEscolar, dni, unidad, cuenta, km,
+                                                                          importe, pagadoEl, noPagado }] }]
+   «Ya está en un listado» se decide SIEMPRE mirando `listadosPago` de los asuntos colectivos del curso (abiertos y cerrados),
+   por nº de identificación escolar (por el número de asunto si falta), nunca por una marca en la ficha del alumno.
+
+   Aquí: la parte pura (`construir`, `situacion`, `contar`, importes y fechas) y la lectura del registro (`leer`).
+   La tabla está en js/listado-pago-tabla.js; el PDF, en js/listado-pago-pdf.js.
+   ============================================================ */
+var ListadoPagoDatos = (function () {
+
+  /* Los nombres con que los datos llegan al centro (solo la primera vez: después se usan sus id). */
+  var NOMBRES = { curso: 'Curso Abono AITE', cuenta: 'AITE - Cuenta bancaria', importe: 'AITE - Importe (€)', km: 'AITE - Kms reconocidos', fecha: 'AITE - Fecha Transferencia' };
+  var CLAVES = ['curso', 'cuenta', 'importe', 'km', 'fecha'];
+
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function registro() { return (window.App && App.E && App.E.registro && App.E.registro.asuntos) || {}; }
+  function fichaDe(clave) { return registro()[clave] || {}; }
+
+  /* La configuración del listado de un tipo (el colectivo), o null. */
+  function configDe(nombreTipo) {
+    var t = ((window.App && App.E && App.E.tipos) || []).filter(function (x) { return x.tipo === nombreTipo; })[0];
+    return t && t.listadoPago && t.listadoPago.tipoBeneficiario ? t.listadoPago : null;
+  }
+  /* Los tipos que llevan un listado (en el centro, uno). */
+  function tiposConListado() { return ((window.App && App.E && App.E.tipos) || []).filter(function (t) { return t.listadoPago && t.listadoPago.tipoBeneficiario; }); }
+  /* Los id de dato que usa el listado, de todos los tipos (para no dejar quitarlos). */
+  function idsEnUso() {
+    var r = {};
+    tiposConListado().forEach(function (t) { CLAVES.forEach(function (k) { if (t.listadoPago[k]) r[t.listadoPago[k]] = true; }); });
+    return r;
+  }
+
+  function valor(ficha, id) {
+    var c = ficha && ficha.campos, g = (c && !Array.isArray(c) && id) ? c['propio:' + id] : null;
+    return g && g.valor != null ? String(g.valor).trim() : '';
+  }
+
+  /* ---------- importes, fechas y nombres ---------- */
+
+  function importeDe(texto) { var x = Number(String(texto == null ? '' : texto).replace(',', '.')); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : null; }
+  function eur(x) { return (Math.round(x * 100) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €'; }
+  function fechaCorta(iso) { var p = String(iso || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : String(iso || ''); }
+  function idDe(tercero) { var t = String(tercero || '').trim().split(/\s+/); var u = (t[t.length - 1] || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); return /\d/.test(u) ? u : ''; }
+  function nombreDe(tercero) { return String(tercero || '').replace(/\s+\S*\d\S*\s*$/, '').trim(); }
+  function numeroDe(ficha, clave) { return String(ficha.numero || ((/\bA\d{2}-\d{3,}\b/.exec(clave) || [''])[0]) || ''); }
+  function plural(k, uno, varios) { return k + ' ' + (k === 1 ? uno : varios); }
+
+  /* ---------- las filas ---------- */
+
+  function listasDe(e, curso) {
+    var r = [];
+    (e.colectivos || []).forEach(function (c) {
+      if (n(valor(c.ficha, e.cfg.curso)) !== n(curso)) return;
+      (c.ficha.listadosPago || []).forEach(function (l) { r.push(Object.assign({}, l, { colectivo: c.clave })); });
+    });
+    return r;
+  }
+
+  function enListadoDe(listas, r) {
+    for (var i = 0; i < listas.length; i++) {
+      var filas = listas[i].filas || [];
+      for (var k = 0; k < filas.length; k++) {
+        var f = filas[k];
+        if ((r.idEscolar && f.idEscolar === r.idEscolar) || (!r.idEscolar && ((f.clave && f.clave === r.clave) || (f.asunto && f.asunto === r.numero)))) return { lista: listas[i], fila: f };
+      }
+    }
+    return null;
+  }
+
+  /* Lo que dice la fila en «Situación»: [{ texto, tono }] (tono: '', 'verde' o 'rojo'). */
+  function situacion(r) {
+    var s = [];
+    if (r.enListado) {
+      s.push({ texto: 'Ya está en el listado del ' + fechaCorta(r.enListado.fecha), tono: '' });
+      if (r.cambioCuenta) s.push({ texto: 'La cuenta ha cambiado después del listado del ' + fechaCorta(r.enListado.fecha), tono: 'rojo' });
+      if (r.cambioImporte) s.push({ texto: 'El importe ha cambiado después del listado del ' + fechaCorta(r.enListado.fecha), tono: 'rojo' });
+      return s;
+    }
+    if (r.faltan.length) s.push({ texto: 'Falta ' + r.faltan.join(' y '), tono: 'rojo' });
+    if (r.motivoCuenta) s.push({ texto: r.motivoCuenta, tono: 'rojo' });
+    if (r.cerrado) s.push({ texto: 'Su asunto está cerrado y no consta el pago', tono: 'rojo' });
+    if (r.dos) s.push({ texto: 'Tiene dos asuntos de este curso', tono: 'rojo' });
+    if (!s.length) s.push({ texto: 'Completo', tono: 'verde' });
+    return s;
+  }
+
+  /* PURA. `e` = { cfg, curso, asuntos: [{ clave, ficha }], colectivos: [{ clave, ficha }], persona(ficha) → { nombre, unidad, dni } | null }.
+     Devuelve { filas, todos, sinCurso, pagados }: `filas` lo que enseña la tabla; `todos` lo que cuenta para «N de M». */
+  function construir(e) {
+    var cfg = e.cfg, curso = e.curso, listas = listasDe(e, curso), todos = [], sinCurso = [], pagados = 0;
+    (e.asuntos || []).forEach(function (a) {
+      var f = a.ficha || {};
+      if (f.tipo !== cfg.tipoBeneficiario || f.estado === 'papelera') return;
+      var cerrado = f.estado === 'cerrado';
+      var delCurso = valor(f, cfg.curso);
+      if (!delCurso) { if (!cerrado) sinCurso.push(nombreDe(f.tercero) || a.clave); return; }
+      if (n(delCurso) !== n(curso)) return;
+      var p = (e.persona && e.persona(f)) || {};
+      var cuenta = valor(f, cfg.cuenta), imp = importeDe(valor(f, cfg.importe));
+      var r = { clave: a.clave, numero: numeroDe(f, a.clave), nombre: nombreDe(f.tercero) || p.nombre || a.clave, idEscolar: idDe(f.tercero), dni: p.dni || '', unidad: p.unidad || '',
+        cuenta: cuenta, importe: imp, km: valor(f, cfg.km), pagadoEl: valor(f, cfg.fecha), cerrado: cerrado, faltan: [], motivoCuenta: '',
+        reservado: !!(e.reservado && e.reservado(f, a.clave)) };   /* tapado en pantalla, como en Inicio; en el PDF sale con su nombre */
+      if (!cuenta) r.faltan.push('la cuenta'); else r.motivoCuenta = window.CamposClases ? CamposClases.motivoIban(cuenta) : '';
+      if (imp == null) r.faltan.push('el importe');
+      var en = enListadoDe(listas, r);
+      if (en) {
+        r.enListado = { id: en.lista.id, fecha: en.lista.fecha, colectivo: en.lista.colectivo };
+        r.cambioCuenta = String(en.fila.cuenta || '') !== cuenta;
+        r.cambioImporte = (en.fila.importe == null ? null : Number(en.fila.importe)) !== imp;
+      }
+      todos.push(r);
+    });
+    /* Dos asuntos de la misma persona en este curso (por su nº escolar). */
+    var porId = {};
+    todos.forEach(function (r) { if (r.idEscolar) porId[r.idEscolar] = (porId[r.idEscolar] || 0) + 1; });
+    todos.forEach(function (r) { r.dos = !!(r.idEscolar && porId[r.idEscolar] > 1); });
+    todos.forEach(function (r) {
+      r.completo = !r.faltan.length && !r.motivoCuenta;
+      r.marcable = r.completo && !r.enListado && !r.cerrado;
+      r.situacion = situacion(r);
+    });
+    /* Los pagados (con la fecha de la transferencia) no salen; el resto sí: también un asunto cerrado sin que conste el pago, sin casilla. */
+    var filas = todos.filter(function (r) { if (r.pagadoEl) { if (!r.enListado) pagados++; return false; } return true; });
+    var apellidos = function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); };
+    filas.sort(apellidos);
+    return { filas: filas, todos: todos, sinCurso: sinCurso, pagados: pagados };
+  }
+
+  /* PURA. «N de M alumnos en un listado»: M, los asuntos abiertos del curso más los que estén en algún listado. */
+  function contar(res) {
+    var m = res.todos.filter(function (r) { return !r.cerrado || r.enListado; });
+    return { n: m.filter(function (r) { return r.enListado; }).length, m: m.length, hay: m.length > 0 };
+  }
+
+  function totalDe(filas) { return Math.round(filas.reduce(function (s, r) { return s + (Number(r.importe) || 0); }, 0) * 100) / 100; }
+
+  /* ---------- lectura del registro ---------- */
+
+  async function alumnado() {
+    try { if (!App.E.datos) return []; return (await Datos.cargar(App.E.datos, 'ALUMNADO')).lista || []; } catch (e) { return []; }
+  }
+  function personaDeLista(lista) {
+    return function (ficha) {
+      var quien = String(ficha.tercero || '').trim();
+      if (!quien) return null;
+      var h = Datos.porNumeroDelTexto(lista, quien);
+      if (!h.length) h = Datos.buscar(lista, nombreDe(quien), 1);
+      var p = h[0];
+      return p ? { nombre: p.nombre, unidad: p.unidad || '', dni: window.Dni ? (Dni.de(p) || '') : '' } : null;
+    };
+  }
+
+  /* Un asunto reservado se tapa en pantalla para quien no ha pedido «Mostrar reservados» (js/reservados.js), como en Inicio. */
+  function tapado(ficha, clave) { return !!(window.Reservados && Reservados.tapar({ nombre: clave, ficha: ficha, leido: { tipo: ficha.tipo } })); }
+
+  /* Todo lo que el listado del asunto colectivo `clave` necesita, ya construido. null si el asunto no es de un tipo con listado. */
+  async function leer(clave, opciones) {
+    /* `opciones.registro`: el registro leído del disco (justo antes de hacer un listado); sin él, el de memoria. */
+    var reg = (opciones && opciones.registro && opciones.registro.asuntos) || registro();
+    var fc = reg[clave] || {}, cfg = configDe(fc.tipo);
+    if (!cfg) return null;
+    var lista = (opciones && opciones.sinPersonas) ? [] : await alumnado();
+    var asuntos = [], colectivos = [];
+    Object.keys(reg).forEach(function (k) {
+      var f = reg[k] || {};
+      if (f.tipo === cfg.tipoBeneficiario) asuntos.push({ clave: k, ficha: f });
+      if (f.tipo === fc.tipo) colectivos.push({ clave: k, ficha: f });
+    });
+    var curso = valor(fc, cfg.curso);
+    var res = construir({ cfg: cfg, curso: curso, asuntos: asuntos, colectivos: colectivos, persona: personaDeLista(lista), reservado: tapado });
+    return Object.assign(res, { cfg: cfg, curso: curso, clave: clave, ficha: fc, numero: numeroDe(fc, clave),
+      listas: (fc.listadosPago || []).slice() });
+  }
+
+  /* Sin esperar a nada (para pintar la línea de la tarea): { n, m } del asunto colectivo, o null. */
+  function contarDe(clave) {
+    var fc = fichaDe(clave), cfg = configDe(fc.tipo);
+    if (!cfg) return null;
+    var reg = registro(), asuntos = [], colectivos = [];
+    Object.keys(reg).forEach(function (k) {
+      var f = reg[k] || {};
+      if (f.tipo === cfg.tipoBeneficiario) asuntos.push({ clave: k, ficha: f });
+      if (f.tipo === fc.tipo) colectivos.push({ clave: k, ficha: f });
+    });
+    var c = contar(construir({ cfg: cfg, curso: valor(fc, cfg.curso), asuntos: asuntos, colectivos: colectivos, persona: null }));
+    var sinEnviar = (fc.listadosPago || []).filter(function (l) { return !l.enviadoEl; });
+    return Object.assign(c, { listados: (fc.listadosPago || []).length, sinEnviar: sinEnviar, ultimoEnviado: (fc.listadosPago || []).filter(function (l) { return l.enviadoEl; }).slice(-1)[0] || null });
+  }
+
+  /* PURA. Quien está en dos listados vivos a la vez (dos ordenadores que hicieron un listado cada uno): [{ nombre, fechas }]. */
+  function repetidos(listas) {
+    var visto = {};
+    (listas || []).forEach(function (l) {
+      (l.filas || []).forEach(function (f) {
+        var k = f.idEscolar || f.asunto || f.clave;
+        if (!k) return;
+        (visto[k] = visto[k] || { nombre: f.nombre, listas: [] }).listas.push(l.fecha);
+      });
+    });
+    return Object.keys(visto).filter(function (k) { return visto[k].listas.length > 1; }).map(function (k) { return { nombre: visto[k].nombre, fechas: visto[k].listas }; });
+  }
+
+  return { NOMBRES: NOMBRES, CLAVES: CLAVES, configDe: configDe, tiposConListado: tiposConListado, idsEnUso: idsEnUso, valor: valor, importeDe: importeDe, eur: eur, fechaCorta: fechaCorta,
+    idDe: idDe, nombreDe: nombreDe, numeroDe: numeroDe, plural: plural, construir: construir, contar: contar, situacion: situacion, totalDe: totalDe, leer: leer, contarDe: contarDe,
+    enListadoDe: enListadoDe, repetidos: repetidos, fichaDe: fichaDe, n: n };
+})();
+window.ListadoPagoDatos = ListadoPagoDatos;
+
+;
+/* ---- js/listado-pago-pdf.js ---- */
+/* ============================================================
+   listado-pago-pdf.js — el PDF del listado para el pago de la AITE (fila 1033, docs/1033-LISTADO-PARA-EL-PAGO-AITE.md).
+
+   Un PDF apaisado con el membrete del centro: título, curso de la ayuda, fecha y número del asunto; una tabla con nº,
+   beneficiario, DNI, unidad, cuenta, kilómetros e importe (con salto de página y la cabecera repetida); y el total con el número
+   de transferencias. Se guarda SOLO en la carpeta del asunto colectivo, como `AAMMDD LISTADO DE PAGO D26-….pdf` (tipo de
+   documento LISTADO DE PAGO, creado solo si no existe, sin firma ni registro). pdf-lib viene de js/pdf-herramientas.js.
+   Nada de esto va a «Medidas», ni a «Soporte», ni a la consola: lleva cuentas de otras familias.
+   ============================================================ */
+var ListadoPagoPdf = (function () {
+
+  var TIPO_DOCUMENTO = 'LISTADO DE PAGO';
+  var CORTO = 'LISTADO DE PAGO';
+
+  /* Helvetica de pdf-lib solo sabe escribir WinAnsi: lo que no cabe se cambia por «?» en vez de romper. */
+  var EXTRA_WINANSI = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+  function limpio(t) {
+    return String(t || '').normalize('NFC').split('').map(function (c) {
+      var k = c.charCodeAt(0);
+      if (k === 9) return ' ';
+      if ((k >= 32 && k <= 126) || (k >= 160 && k <= 255) || EXTRA_WINANSI.indexOf(c) !== -1) return c;
+      return '?';
+    }).join('');
+  }
+
+  function cuentaEnGrupos(c) { return window.CamposClases ? CamposClases.ibanEnGrupos(c) : String(c || ''); }
+
+  /* `d` = { centro, curso, fecha, numero, filas: [{ nombre, dni, unidad, cuenta, km, importe }] }. Devuelve los bytes. */
+  async function pdfDe(d) {
+    var PDFLib = await PdfHerramientas.cargarPdfLib();
+    var doc = await PDFLib.PDFDocument.create();
+    var normal = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+    var negrita = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    var gris = PDFLib.rgb(0.35, 0.35, 0.35), negro = PDFLib.rgb(0, 0, 0);
+    var ANCHO = 841.89, ALTO = 595.28, M = 40, SALTO = 15;
+    var COL = { n: M, nombre: M + 26, dni: 250, unidad: 332, cuenta: 408, km: 640, importe: ANCHO - M };   /* x de cada columna; km e importe, alineados a la derecha */
+    var pagina, y, imagen = null;
+
+    if (window.Membrete && Membrete.montar) {
+      try { var m = await Membrete.montar({ conLogoCentro: true }); if (m && m.bytes) imagen = await doc.embedPng(m.bytes); }
+      catch (e) { imagen = null; }   /* sin membrete, como el resto de documentos */
+    }
+
+    function texto(t, x, yy, tam, fuente, color) { pagina.drawText(limpio(t), { x: x, y: yy, size: tam, font: fuente || normal, color: color || negro }); }
+    function derecha(t, xDer, yy, tam, fuente) { var f = fuente || normal, s = limpio(t); pagina.drawText(s, { x: xDer - f.widthOfTextAtSize(s, tam), y: yy, size: tam, font: f, color: negro }); }
+    function cabeceraTabla() {
+      texto('Nº', COL.n, y, 9, negrita); texto('Beneficiario', COL.nombre, y, 9, negrita); texto('DNI', COL.dni, y, 9, negrita);
+      texto('Unidad', COL.unidad, y, 9, negrita); texto('Cuenta (IBAN)', COL.cuenta, y, 9, negrita);
+      derecha('Km', COL.km, y, 9, negrita); derecha('Importe', COL.importe, y, 9, negrita);
+      y -= 6;
+      pagina.drawLine({ start: { x: M, y: y }, end: { x: ANCHO - M, y: y }, thickness: 0.6, color: gris });
+      y -= SALTO;
+    }
+    function nuevaPagina(conCabecera) { pagina = doc.addPage([ANCHO, ALTO]); y = ALTO - M; if (conCabecera) cabeceraTabla(); }
+    function corta(t, ancho, tam) {
+      var s = limpio(t);
+      while (s.length > 3 && normal.widthOfTextAtSize(s, tam) > ancho) s = s.slice(0, -2);
+      return s !== limpio(t) ? s + '…' : s;
+    }
+
+    nuevaPagina(false);
+    if (imagen) {
+      var escala = Math.min((ANCHO - 2 * M) / imagen.width, 60 / imagen.height, 1);
+      pagina.drawImage(imagen, { x: M, y: y - imagen.height * escala, width: imagen.width * escala, height: imagen.height * escala });
+      y -= imagen.height * escala + 12;
+    } else if (d.centro) { texto(d.centro, M, y, 11, negrita); y -= SALTO + 6; }
+    texto('Ayuda Individualizada para el Transporte Escolar (AITE): listado para el pago', M, y, 14, negrita); y -= 20;
+    texto('Curso de la ayuda: ' + d.curso + '   ·   Fecha: ' + ListadoPagoDatos.fechaCorta(d.fecha).replace(/-/g, '/') + (d.numero ? '   ·   Asunto ' + d.numero : ''), M, y, 10.5, normal);
+    y -= SALTO + 10;
+    cabeceraTabla();
+
+    d.filas.forEach(function (f, i) {
+      if (y < M + 50) nuevaPagina(true);
+      texto(String(i + 1), COL.n, y, 9);
+      texto(corta(f.nombre, COL.dni - COL.nombre - 6, 9), COL.nombre, y, 9);
+      texto(f.dni || 'No consta', COL.dni, y, 9);
+      texto(corta(f.unidad || '', COL.cuenta - COL.unidad - 6, 9), COL.unidad, y, 9);
+      texto(cuentaEnGrupos(f.cuenta), COL.cuenta, y, 9);
+      derecha(f.km || '', COL.km, y, 9);
+      derecha(ListadoPagoDatos.eur(f.importe), COL.importe, y, 9);
+      y -= SALTO;
+    });
+
+    if (y < M + 50) nuevaPagina(false);
+    y -= 4;
+    pagina.drawLine({ start: { x: COL.cuenta, y: y + 11 }, end: { x: ANCHO - M, y: y + 11 }, thickness: 0.6, color: gris });
+    var k = d.filas.length;
+    texto('Total (' + ListadoPagoDatos.plural(k, 'transferencia', 'transferencias') + ')', COL.cuenta, y, 10.5, negrita);
+    derecha(ListadoPagoDatos.eur(ListadoPagoDatos.totalDe(d.filas)), COL.importe, y, 10.5, negrita);
+
+    var paginas = doc.getPages();
+    paginas.forEach(function (p, i) {
+      pagina = p;
+      var num = 'Página ' + (i + 1) + ' de ' + paginas.length;
+      texto(num, ANCHO - M - normal.widthOfTextAtSize(num, 8), 24, 8, normal, gris);
+    });
+    doc.setTitle(limpio('Listado para el pago de la AITE ' + d.curso));
+    return doc.save();
+  }
+
+  /* ---------- guardarlo en el asunto colectivo ---------- */
+
+  async function asegurarTipoDeDocumento() {
+    if (!window.App || !App.E || !Array.isArray(App.E.tiposDocumento)) return;
+    if (App.E.tiposDocumento.indexOf(TIPO_DOCUMENTO) === -1) {
+      if (window.Borrados && Borrados.revivir) await Borrados.revivir(App.E.gestor, 'tiposDocumento', TIPO_DOCUMENTO);
+      App.E.tiposDocumento.push(TIPO_DOCUMENTO);
+      await App.guardarTiposDocumento();
+    }
+    if (window.TiposDocumentoCortos && !TiposDocumentoCortos.de(TIPO_DOCUMENTO)) {
+      try { await TiposDocumentoCortos.poner(TIPO_DOCUMENTO, CORTO); } catch (e) { /* sin nombre corto, sale el entero */ }
+    }
+  }
+
+  /* El asunto colectivo (con su carpeta) por su clave. */
+  function asuntoDe(clave) {
+    return ((App.E.listaAbiertos || []).filter(function (x) { return x.nombre === clave; })[0]) || null;
+  }
+
+  /* Escribe el PDF en la carpeta del asunto y lo apunta en su ficha. Devuelve { nombre, numeroDoc }. */
+  async function guardar(a, bytes, fecha) {
+    if (!a || !a.handle) throw new Error('No encuentro la carpeta del asunto.');
+    await asegurarTipoDeDocumento();
+    var numeroDoc = (await Numeros.reservar('documentos', '')).numero;
+    var nombre = Nombres.montarDocumento({ fecha: fecha, tipo: TIPO_DOCUMENTO, extension: 'pdf', numeroDoc: numeroDoc });
+    await Carpetas.escribirBytes(a.handle, nombre, bytes, 'application/pdf');
+    try { await DocumentosDatos.anotar(a.nombre, numeroDoc, { tipo: TIPO_DOCUMENTO, fecha: fecha, registros: [], campos: [], texto: '', listadoPago: true }); }
+    catch (e) { U.accesorio('El listado está guardado, pero no he podido apuntar sus datos en la ficha', e); }
+    return { nombre: nombre, numeroDoc: numeroDoc };
+  }
+
+  return { pdfDe: pdfDe, guardar: guardar, asuntoDe: asuntoDe, limpio: limpio, TIPO_DOCUMENTO: TIPO_DOCUMENTO };
+})();
+window.ListadoPagoPdf = ListadoPagoPdf;
+
+;
+/* ---- js/listado-pago-hacer.js ---- */
+/* ============================================================
+   listado-pago-hacer.js — hacer, enviar y anular el listado para el pago de la AITE
+   (fila 1033, docs/1033-LISTADO-PARA-EL-PAGO-AITE.md).
+
+   hacer: justo antes, vuelve a leer las fichas del DISCO (otro ordenador pudo hacer un listado o cambiar una cuenta); si alguien
+   marcado ya está en otro listado o ha cambiado su cuenta o su importe, no se hace y se dice. Después, en este orden: el PDF, el
+   documento apuntado, la ficha del colectivo (`listadosPago`) y, al final, la marca de cada alumno («Pasar la documentación recibida
+   a Secretaría…»: accesorio; si falla una, ámbar con el nombre y se reintenta al abrir la tabla).
+   enviar: abre el cuadro de Correo con el PDF y a Secretaría; `alEnviar` apunta `enviadoEl` cuando el correo sale de verdad.
+   anular: pregunta, el PDF va a la papelera (como «ANULADO …») y se quita de la ficha; sus alumnos vuelven a la tabla.
+   Cada tarea del colectivo («Preparar el listado», «Enviar el listado a Secretaría») se pone al día con `sincronizarTareas`.
+   ============================================================ */
+var ListadoPagoHacer = (function () {
+
+  function D() { return window.ListadoPagoDatos; }
+  function quien() { return (window.App && App.E && App.E.usuario) || ''; }
+  function nuevoId() { return 'l' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+  function abiertoDe(clave) {
+    return ((App.E.listaAbiertos || []).filter(function (x) { return x.nombre === clave; })[0]) || { nombre: clave, ficha: D().fichaDe(clave), leido: { tipo: D().fichaDe(clave).tipo } };
+  }
+  function repintar() { if (window.AsuntoSinHitos) AsuntoSinHitos.repintar(); if (window.FichaDocumentos && window.ListadoPagoPdf) { /* la lista de documentos se repinta al volver */ } }
+
+  /* ---------- lo que se ve en el asunto del alumno ---------- */
+
+  async function tareaDe(claveAlumno, idFrase) {
+    if (!window.Hitos || !window.AsuntoSinHitos || !idFrase) return null;
+    var hitos = await Hitos.hitosDe(claveAlumno), h = AsuntoSinHitos.hitoDe(hitos);
+    if (!h) return null;
+    var a = abiertoDe(claveAlumno);
+    var g = Hitos.guionDe(a, h).filter(function (x) { return !x.pregunta && x.origenGuia === idFrase; })[0];
+    return g ? { a: a, h: h, g: g } : null;
+  }
+
+  /* Marca «Pasar la documentación…» del alumno con «en el listado del <fecha>». '' si todo bien (o si no hay nada que tocar), si no, el motivo. */
+  async function marcarAlumno(claveAlumno, cfg, lista) {
+    try {
+      var t = await tareaDe(claveAlumno, cfg.tareaPasar);
+      if (!t || t.g.hecho || t.g.noaplica) return '';   /* no está, o ya estaba hecha: ni se toca ni se avisa */
+      await Hitos.marcarConDatos(claveAlumno, t.h.id, t.g.id, { fecha: lista.fecha, listadoPago: lista.id, texto: 'en el listado del ' + D().fechaCorta(lista.fecha) });
+      if (window.PorLiquidar) { try { await PorLiquidar.alMarcarTarea(t.a, t.h, t.g, true); } catch (e) { /* accesorio */ } }
+      return '';
+    } catch (e) { return U.mensajeDeError(e); }
+  }
+
+  /* Quita la marca que puso ESTE listado (y solo esa). */
+  async function desmarcarAlumno(claveAlumno, cfg, lista) {
+    try {
+      var t = await tareaDe(claveAlumno, cfg.tareaPasar);
+      if (!t || !t.g.hecho || !t.g.hechoCon || t.g.hechoCon.listadoPago !== lista.id) return '';
+      await Hitos.deshacerGuion(claveAlumno, t.h.id, t.g.id);
+      return '';
+    } catch (e) { return U.mensajeDeError(e); }
+  }
+
+  /* ---------- las tareas del asunto colectivo ---------- */
+
+  async function sincronizarTareas(clave) {
+    try {
+      var c = D().contarDe(clave), fc = D().fichaDe(clave);
+      if (!c || !window.Hitos || !window.AsuntoSinHitos) return;
+      var hitos = await Hitos.hitosDe(clave), h = AsuntoSinHitos.hitoDe(hitos);
+      if (!h) return;
+      var a = abiertoDe(clave), tareas = Hitos.guionDe(a, h).filter(function (x) { return !x.pregunta && x.ayuda; });
+      for (var i = 0; i < tareas.length; i++) {
+        var g = tareas[i], tipo = g.ayuda.tipo, quiere = null, texto = '';
+        if (tipo === 'listadoPago') {
+          quiere = c.hay && c.n === c.m; texto = D().plural(c.n, 'alumno', 'alumnos') + ' en un listado';
+          if (c.hay) texto = c.n + ' de ' + c.m + ' alumnos en un listado';
+        } else if (tipo === 'enviarListado') {
+          quiere = c.listados > 0 && !c.sinEnviar.length;
+          texto = quiere && c.ultimoEnviado ? 'Enviado el ' + D().fechaCorta(c.ultimoEnviado.enviadoEl) : '';
+        }
+        if (quiere === null || g.noaplica) continue;
+        if (quiere && !g.hecho) await Hitos.marcarConDatos(clave, h.id, g.id, { fecha: U.hoyIso(), listadoPago: 'tarea', texto: texto });
+        else if (!quiere && g.hecho) await Hitos.deshacerGuion(clave, h.id, g.id);
+      }
+      void fc;
+    } catch (e) { U.accesorio('El listado está al día, pero no he podido poner al día las tareas del asunto', e); }
+  }
+
+  /* ---------- hacer ---------- */
+
+  /* ¿Se puede hacer con lo que hay en el disco? → { res, motivos: [texto] }. `vistos`: { clave: { cuenta, importe } } lo que enseñaba la tabla. */
+  async function repasar(clave, marcadas, vistos) {
+    var disco = await App.leerRegistroDelDisco();
+    var res = await D().leer(clave, { registro: disco });
+    var motivos = [];
+    if (!res) return { res: null, motivos: ['Este asunto ya no lleva listado de pago.'] };
+    var nombres = {};
+    marcadas.forEach(function (k) {
+      var r = res.todos.filter(function (x) { return x.clave === k; })[0];
+      if (!r) { motivos.push('Un asunto marcado ya no está en este curso.'); return; }
+      if (r.enListado) { motivos.push(r.nombre + ' ya está en el listado del ' + D().fechaCorta(r.enListado.fecha) + '.'); return; }
+      if (!r.marcable) { motivos.push(r.nombre + ' ya no se puede incluir en un listado.'); return; }
+      var v = vistos && vistos[k];
+      if (v && (String(v.cuenta || '') !== r.cuenta || (v.importe == null ? null : Number(v.importe)) !== r.importe)) motivos.push('La cuenta o el importe de ' + r.nombre + ' han cambiado.');
+      if (r.idEscolar) { if (nombres[r.idEscolar]) motivos.push(r.nombre + ' tiene dos asuntos marcados: elige solo uno.'); nombres[r.idEscolar] = true; }
+    });
+    return { res: res, motivos: motivos };
+  }
+
+  /* El listado con los alumnos de `marcadas` (claves de sus asuntos). → { ok, motivos } o { ok: true, lista, fallos } */
+  async function hacer(clave, marcadas, vistos) {
+    var a = window.ListadoPagoPdf && ListadoPagoPdf.asuntoDe(clave);
+    if (!a) return { ok: false, motivos: ['No encuentro la carpeta de este asunto entre los abiertos.'] };
+    var rev = await repasar(clave, marcadas, vistos);
+    if (rev.motivos.length) return { ok: false, motivos: rev.motivos };
+    var res = rev.res, filas = res.filas.filter(function (r) { return marcadas.indexOf(r.clave) !== -1; });
+    if (!filas.length) return { ok: false, motivos: ['No hay nadie marcado.'] };
+    var fecha = U.hoyIso(), valores = {};
+    try { valores = await Plantillas.valoresDeAsunto(a, { fecha: fecha, conLoQueFalta: false }); } catch (e1) { valores = {}; }
+    var bytes = await ListadoPagoPdf.pdfDe({ centro: valores.centro || '', curso: res.curso, fecha: fecha, numero: res.numero, filas: filas });
+    var doc = await ListadoPagoPdf.guardar(a, bytes, fecha);
+    var lista = { id: nuevoId(), fecha: fecha, numeroDoc: doc.numeroDoc, doc: doc.nombre, enviadoEl: '', por: quien(), filas: filas.map(function (r) {
+      return { clave: r.clave, asunto: r.numero, nombre: r.nombre, idEscolar: r.idEscolar, dni: r.dni, unidad: r.unidad, cuenta: r.cuenta, km: r.km, importe: r.importe, pagadoEl: '', noPagado: false, marcado: false };
+    }) };
+    try {
+      await App.guardarRegistroFresco(async function (registro) {
+        await App.comprobarNoCerrado(clave);
+        var f = registro.asuntos[clave] || (registro.asuntos[clave] = {});
+        f.listadosPago = (Array.isArray(f.listadosPago) ? f.listadosPago : []).concat([lista]);
+      });
+    } catch (e2) {
+      try { await a.handle.removeEntry(doc.nombre); } catch (e3) { /* si no se puede quitar, el PDF se queda suelto */ }
+      throw e2;
+    }
+    var fallos = await marcarAlumnos(clave, res.cfg, lista);
+    if (window.RegistroAsunto) { try { await RegistroAsunto.auto(a, 'Listado de pago hecho: ' + D().plural(filas.length, 'persona', 'personas') + ' (sin cifras)'); } catch (e4) { /* accesorio */ } }
+    await sincronizarTareas(clave);
+    repintar();
+    return { ok: true, lista: lista, doc: doc.nombre, fallos: fallos };
+  }
+
+  /* Marca a cada alumno de un listado; apunta en el listado quién quedó marcado. Devuelve los nombres que fallaron. */
+  async function marcarAlumnos(clave, cfg, lista) {
+    var fallos = [], hechos = [];
+    for (var i = 0; i < lista.filas.length; i++) {
+      var f = lista.filas[i];
+      if (f.marcado) continue;
+      var m = await marcarAlumno(f.clave, cfg, lista);
+      if (m) fallos.push(f.nombre); else hechos.push(f.clave);
+    }
+    if (hechos.length) {
+      try {
+        await App.guardarRegistroFresco(async function (registro) {
+          var l = ((registro.asuntos[clave] || {}).listadosPago || []).filter(function (x) { return x.id === lista.id; })[0];
+          if (l) (l.filas || []).forEach(function (f) { if (hechos.indexOf(f.clave) !== -1) f.marcado = true; });
+        });
+      } catch (e) { /* accesorio: al abrir la tabla se vuelve a mirar */ }
+    }
+    return fallos;
+  }
+
+  /* Al abrir la tabla: los alumnos de un listado que no quedaron marcados, otra vez. */
+  async function reintentarMarcas(res) {
+    if (!res || !res.cfg) return [];
+    var fallos = [];
+    for (var i = 0; i < res.listas.length; i++) {
+      var l = res.listas[i];
+      if ((l.filas || []).some(function (f) { return !f.marcado && !f.pagadoEl; })) fallos = fallos.concat(await marcarAlumnos(res.clave, res.cfg, l));
+    }
+    return fallos;
+  }
+
+  /* ---------- enviar ---------- */
+
+  async function correoDeSecretaria() {
+    try {
+      if (!window.Cargos || !App.E.datos) return '';
+      var s = await Cargos.vigente('secretaria');
+      if (!s || !s.persona) return '';
+      var lista = (await Datos.cargar(App.E.datos, 'PERSONAL')).lista || [];
+      var p = lista.filter(function (x) { return D().n(x.nombre) === D().n(s.persona); })[0];
+      if (!p) return '';
+      var c = p.campos || {};
+      var k = Object.keys(c).filter(function (x) { return /correo/i.test(x) && /@/.test(c[x]); })[0];
+      return (k && c[k]) || (/@/.test(p.correo || '') ? p.correo : '') || '';
+    } catch (e) { return ''; }
+  }
+
+  /* Abre el correo con el listado sin enviar. */
+  async function enviar(a) {
+    if (window.SoloConsulta && SoloConsulta.activo()) return;
+    var res = await D().leer(a.nombre, { sinPersonas: true });
+    if (!res) return;
+    var sin = res.listas.filter(function (l) { return !l.enviadoEl; });
+    if (!sin.length) { U.aviso('No hay ningún listado sin enviar.', 'ambar'); return; }
+    var rep = D().repetidos(res.listas);
+    if (rep.length) { await U.preguntar('Alguien está en dos listados', '<p class="aviso aviso-rojo">' + U.escapar(rep.map(function (r) { return r.nombre; }).join(', ')) + ' está en dos listados a la vez. Anula uno de ellos antes de enviar.</p>', 'Entendido', true); return; }
+    var l = sin[sin.length - 1], total = D().totalDe(l.filas), k = l.filas.length;
+    var texto = 'Adjunto el listado para hacer las transferencias de la ayuda de transporte (AITE) del curso ' + res.curso + ': ' + D().plural(k, 'persona', 'personas') + ', ' + D().eur(total) + ' en total.';
+    await CorreoNucleo.abrirCuadro(a, false, {
+      adjuntosMarcados: [l.doc], correoPreferente: await correoDeSecretaria(),
+      asuntoListo: 'Listado para el pago de la ayuda de transporte (AITE) ' + res.curso, medioListo: texto, saludo: 'Buenas:',
+      avisoListadoPago: { lista: l.id }
+    });
+  }
+
+  /* Lo llama js/correo-cuadro.js cuando el correo sale de verdad. */
+  async function alEnviar(a, aviso) {
+    if (!aviso || !aviso.lista) return;
+    var hoy = U.hoyIso();
+    await App.guardarRegistroFresco(async function (registro) {
+      var l = ((registro.asuntos[a.nombre] || {}).listadosPago || []).filter(function (x) { return x.id === aviso.lista; })[0];
+      if (l && !l.enviadoEl) l.enviadoEl = hoy;
+    });
+    if (window.RegistroAsunto) { try { await RegistroAsunto.auto(a, 'Listado de pago enviado a Secretaría'); } catch (e) { /* accesorio */ } }
+    await sincronizarTareas(a.nombre);
+    repintar();
+  }
+
+  /* ---------- anular ---------- */
+
+  function listaDelDocumento(a, nombreFichero) {
+    var f = D().fichaDe(a.nombre);
+    return (Array.isArray(f.listadosPago) ? f.listadosPago : []).filter(function (l) { return l.doc === nombreFichero; })[0] || null;
+  }
+
+  /* ¿Es el PDF de un listado de pago? (para no dejar borrarlo por otro camino) */
+  function esListado(a, nombreFichero) { return !!(a && nombreFichero && listaDelDocumento(a, nombreFichero)); }
+
+  /* Anula un listado: pregunta antes. Devuelve true si se anuló. */
+  async function anular(a, listaId) {
+    if (window.SoloConsulta && SoloConsulta.activo()) return false;
+    var f = D().fichaDe(a.nombre), cfg = D().configDe(f.tipo);
+    var lista = (f.listadosPago || []).filter(function (l) { return l.id === listaId; })[0];
+    if (!lista || !cfg) return false;
+    var res = await D().leer(a.nombre, { sinPersonas: true });
+    var conPago = (lista.filas || []).filter(function (x) {
+      var r = res && res.todos.filter(function (y) { return y.clave === x.clave; })[0];
+      return x.pagadoEl || x.noPagado || (r && r.pagadoEl);
+    });
+    if (conPago.length) {
+      await U.preguntar('No se puede anular este listado', '<p>' + U.escapar(conPago.map(function (x) { return x.nombre; }).join(', ')) + ' ya tiene el pago apuntado. Primero hay que quitar esa fecha.</p>', 'Entendido', true);
+      return false;
+    }
+    var cuerpo = '<p>Se anula el listado del ' + D().fechaCorta(lista.fecha) + ' (' + D().plural(lista.filas.length, 'persona', 'personas') + '). El PDF va a la papelera y esas personas vuelven a la tabla para otro listado.</p>' +
+      (lista.enviadoEl ? '<p class="aviso aviso-rojo"><strong>Ya se envió a Secretaría: avísales de que no lo paguen.</strong></p>' : '');
+    var ok = await U.preguntar('Anular el listado del ' + D().fechaCorta(lista.fecha), cuerpo, 'Anular el listado');
+    if (!ok) return false;
+    try {
+      var anulado = 'ANULADO ' + lista.doc;
+      try { await Carpetas.renombrarFichero(a.handle, lista.doc, anulado); } catch (e0) { anulado = lista.doc; }
+      await Papelera.mandarDocumentoDeAsunto(a, anulado, { anulacion: true });
+      await App.guardarRegistroFresco(async function (registro) {
+        var fi = registro.asuntos[a.nombre] || {};
+        fi.listadosPago = (fi.listadosPago || []).filter(function (l) { return l.id !== lista.id; });
+        if (fi.documentos && lista.numeroDoc) delete fi.documentos[lista.numeroDoc];
+      });
+      var fallos = [];
+      for (var i = 0; i < lista.filas.length; i++) { var m = await desmarcarAlumno(lista.filas[i].clave, cfg, lista); if (m) fallos.push(lista.filas[i].nombre); }
+      if (window.RegistroAsunto) { try { await RegistroAsunto.auto(a, 'Listado de pago anulado (sin cifras)'); } catch (e1) { /* accesorio */ } }
+      await sincronizarTareas(a.nombre);
+      if (window.FichaDocumentos) { try { FichaDocumentos.pintar(a); } catch (e2) { /* solo pintar */ } }
+      repintar();
+      if (fallos.length) U.aviso('Listado anulado, pero no he podido quitar la marca a ' + fallos.join(', ') + '.', 'ambar');
+      else U.aviso('Listado anulado.', 'bueno');
+      return true;
+    } catch (e) { U.fallo('No he podido anular el listado', e); return false; }
+  }
+
+  return { repasar: repasar, hacer: hacer, enviar: enviar, alEnviar: alEnviar, anular: anular, esListado: esListado, listaDelDocumento: listaDelDocumento,
+    sincronizarTareas: sincronizarTareas, reintentarMarcas: reintentarMarcas, correoDeSecretaria: correoDeSecretaria, marcarAlumno: marcarAlumno };
+})();
+window.ListadoPagoHacer = ListadoPagoHacer;
+
+;
+/* ---- js/listado-pago-tabla.js ---- */
+/* ============================================================
+   listado-pago-tabla.js — la tabla para preparar el listado de pago de la AITE
+   (fila 1033, docs/1033-LISTADO-PARA-EL-PAGO-AITE.md; pantalla de prueba docs/pantallas/1029.html).
+
+   Botón «Preparar el listado» de la primera tarea del asunto colectivo. Una fila por alumno con asunto de beneficiario del mismo curso
+   (js/listado-pago-datos.js): casilla, beneficiario con su unidad, DNI (el del alumno; «No consta» si no hay), cuenta, km, importe y
+   situación. La cuenta y el importe se escriben aquí y se guardan al momento en el asunto del alumno (`DatosDelAsunto.guardar`): es
+   el mismo dato visto desde los dos sitios; lo que no encaja se queda en su celda en rojo, sin guardar. Solo se marca a quien está
+   completo y no está ya en un listado; al abrir salen marcados todos los que se pueden, y quien se completa aquí se marca solo.
+   «Hacer el listado con N personas» lo hace js/listado-pago-hacer.js y abre el PDF.
+   ============================================================ */
+var ListadoPagoTabla = (function () {
+
+  function D() { return window.ListadoPagoDatos; }
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+  var estado = null;   /* { a, res, marcas: { clave: bool }, vistos, turno } */
+
+  function cuentaEnGrupos(c) { return window.CamposClases ? CamposClases.ibanEnGrupos(c) : String(c || ''); }
+  function importeEscrito(x) { return x == null ? '' : x.toFixed(2).replace('.', ','); }
+
+  function filaHTML(r) {
+    var puedeEscribir = !r.cerrado && !r.enListado && !r.pagadoEl && !r.reservado;
+    var tapa = r.reservado;   /* fila 135: un asunto reservado sale tapado, como en Inicio */
+    var dis = puedeEscribir ? '' : ' disabled';
+    var sit = r.situacion.map(function (s) { return '<span class="' + (s.tono === 'rojo' ? 'lp-rojo' : s.tono === 'verde' ? 'lp-verde' : '') + '">' + esc(s.texto) + '</span>'; }).join('<br>');
+    return '<tr data-clave="' + esc(r.clave) + '" class="' + (r.marcable ? '' : 'lp-no') + '">' +
+      '<td><input type="checkbox" class="lp-marca" aria-label="Incluir a ' + (tapa ? 'un asunto reservado' : esc(r.nombre)) + '"' + (r.marcable ? '' : ' disabled') + '></td>' +
+      '<td style="white-space:nowrap"><b>' + (tapa ? '🔒 Asunto reservado' : esc(r.nombre)) + '</b>' + (r.unidad && !tapa ? '<span class="lp-unidad">' + esc(r.unidad) + '</span>' : '') + '</td>' +
+      '<td class="' + (r.dni && !tapa ? '' : 'lp-suave') + '" style="white-space:nowrap">' + (tapa ? '—' : esc(r.dni || 'No consta')) + '</td>' +
+      '<td><input type="text" class="lp-cuenta" aria-label="Cuenta de ' + (tapa ? 'un asunto reservado' : esc(r.nombre)) + '" placeholder="ES00 0000 0000 0000 0000 0000" value="' + (tapa ? '' : esc(cuentaEnGrupos(r.cuenta))) + '"' + dis + '></td>' +
+      '<td class="lp-d">' + (tapa ? '' : esc(r.km || '')) + '</td>' +
+      '<td class="lp-d"><input type="text" class="lp-importe" aria-label="Importe de ' + (tapa ? 'un asunto reservado' : esc(r.nombre)) + '" value="' + (tapa ? '' : esc(importeEscrito(r.importe))) + '"' + dis + '> €</td>' +
+      '<td class="lp-sit" style="min-width:190px">' + sit + '</td></tr>';
+  }
+
+  function cuerpoHTML(res) {
+    var aviso = '';
+    if (res.sinCurso.length) aviso += '<p class="lp-aviso lp-suave">' + esc(D().plural(res.sinCurso.length, 'asunto no tiene curso y no sale aquí', 'asuntos no tienen curso y no salen aquí')) + ': ' + esc(res.sinCurso.join('; ')) + '.</p>';
+    if (res.pagados) aviso += '<p class="lp-aviso lp-suave">No ' + (res.pagados === 1 ? 'sale 1 ya pagado' : 'salen ' + res.pagados + ' ya pagados') + '.</p>';
+    var rep = D().repetidos(res.listas);
+    if (rep.length) aviso += '<p class="lp-aviso lp-rojo" id="lp-repetidos">' + esc(rep.map(function (x) { return x.nombre; }).join(', ')) + ' está en dos listados a la vez. Anula uno de ellos.</p>';
+    if (!res.filas.length) return aviso + '<p>No hay ningún alumno con un asunto abierto de «' + esc(res.cfg.tipoBeneficiario) + '» del curso ' + esc(res.curso) + '.</p>';
+    return '<p class="lp-suave">Lo que escribes aquí se guarda al momento en el asunto del alumno. En el listado entran los que estén marcados.</p>' + aviso +
+      '<div id="lp-fallo"></div>' +
+      '<table class="lp-tabla"><thead><tr><th></th><th>Beneficiario</th><th>DNI</th><th>Cuenta (IBAN)</th><th class="lp-d">Km</th><th class="lp-d">Importe</th><th>Situación</th></tr></thead>' +
+      '<tbody>' + res.filas.map(filaHTML).join('') + '</tbody></table><div class="lp-pie" id="lp-pie"></div>';
+  }
+
+  function porClave(clave) { return estado.res.filas.filter(function (r) { return r.clave === clave; })[0]; }
+
+  function totales() {
+    var sel = estado.res.filas.filter(function (r) { return estado.marcas[r.clave]; });
+    var pie = document.getElementById('lp-pie'), ok = document.getElementById('cuadro-aceptar');
+    var total = D().totalDe(sel);
+    if (pie) pie.textContent = D().plural(sel.length, 'marcado', 'marcados') + ' · Total: ' + D().eur(total);
+    if (ok) { ok.textContent = sel.length === 1 ? 'Hacer el listado con 1 persona' : 'Hacer el listado con ' + sel.length + ' personas'; ok.disabled = !sel.length; }
+  }
+
+  /* Pone una fila al día con los datos nuevos, sin tocar lo que se escribe en las demás (ni el foco de esta). */
+  function pintarFila(tr, r) {
+    var m = tr.querySelector('.lp-marca');
+    m.disabled = !r.marcable; m.checked = !!estado.marcas[r.clave] && r.marcable;
+    tr.className = r.marcable ? '' : 'lp-no';
+    var c = tr.querySelector('.lp-cuenta'), i = tr.querySelector('.lp-importe');
+    c.classList.toggle('lp-vacio', !r.cuenta); c.classList.toggle('lp-mal', !!r.motivoCuenta);
+    i.classList.toggle('lp-vacio', r.importe == null);
+    tr.querySelector('.lp-sit').innerHTML = r.situacion.map(function (s) { return '<span class="' + (s.tono === 'rojo' ? 'lp-rojo' : s.tono === 'verde' ? 'lp-verde' : '') + '">' + esc(s.texto) + '</span>'; }).join('<br>');
+  }
+
+  function marcarInicial() {
+    estado.marcas = {};
+    estado.res.filas.forEach(function (r) { estado.marcas[r.clave] = !!r.marcable && !r.dos; });   /* con dos asuntos del curso, no se marca solo */
+    estado.vistos = {};
+    estado.res.filas.forEach(function (r) { estado.vistos[r.clave] = { cuenta: r.cuenta, importe: r.importe }; });
+  }
+
+  async function volverALeer() {
+    var res = await D().leer(estado.a.nombre);
+    if (!res) return null;
+    var antes = estado.marcas || {};
+    estado.res = res;
+    marcarInicial();
+    res.filas.forEach(function (r) { if (r.clave in antes && !antes[r.clave]) estado.marcas[r.clave] = false; });
+    return res;
+  }
+
+  /* El nombre actual del dato (los datos se guardan por su id; el nombre solo sirve para llegar a `DatosDelAsunto.guardar`). */
+  function nombreDe(id) { var p = Campos.propioDe(id, App.E.campos); return p ? p.nombre : ''; }
+
+  async function guardarCelda(tr, cual, texto) {
+    var r = porClave(tr.dataset.clave), campo = estado.res.cfg[cual], nombre = nombreDe(campo);
+    var el = tr.querySelector(cual === 'cuenta' ? '.lp-cuenta' : '.lp-importe');
+    if (!nombre) { U.aviso('No encuentro el dato «' + (cual === 'cuenta' ? 'cuenta bancaria' : 'importe') + '» del tipo.', 'ambar'); return; }
+    var a = ((App.E.listaAbiertos || []).filter(function (x) { return x.nombre === r.clave; })[0]);
+    if (!a) return;
+    var antes = r.marcable;
+    try {
+      var g = await DatosDelAsunto.guardar(a, nombre, texto);
+      if (!g.ok) { el.classList.add('lp-mal'); el.title = g.aviso || ''; return; }
+      el.classList.remove('lp-mal'); el.title = '';
+      var res = await volverALeer();
+      if (!res) return;
+      var n = porClave(r.clave);
+      if (n) { if (!antes && n.marcable) estado.marcas[n.clave] = true; pintarFila(tr, n); if (cual === 'cuenta') el.value = cuentaEnGrupos(n.cuenta); else el.value = importeEscrito(n.importe); }
+      totales();
+    } catch (e) { U.fallo('No he podido guardar el dato en el asunto', e); }
+  }
+
+  function enganchar(cuerpo) {
+    Array.prototype.forEach.call(cuerpo.querySelectorAll('tbody tr'), function (tr) {
+      var r = porClave(tr.dataset.clave);
+      if (!r) return;
+      pintarFila(tr, r);
+      tr.querySelector('.lp-marca').onchange = function () { estado.marcas[r.clave] = this.checked; totales(); };
+      tr.querySelector('.lp-cuenta').onchange = function () { guardarCelda(tr, 'cuenta', this.value); };
+      tr.querySelector('.lp-importe').onchange = function () { guardarCelda(tr, 'importe', this.value); };
+    });
+    totales();
+  }
+
+  async function pulsarHacer() {
+    var ok = document.getElementById('cuadro-aceptar'), a = estado.a;   /* `estado` se vacía al cerrarse el cuadro */
+    var marcadas = estado.res.filas.filter(function (r) { return estado.marcas[r.clave] && r.marcable; }).map(function (r) { return r.clave; });
+    if (!marcadas.length) return;
+    ok.disabled = true;
+    try {
+      var r = await ListadoPagoHacer.hacer(a.nombre, marcadas, estado.vistos);
+      if (!r.ok) {
+        await volverALeer();
+        var cuerpo = document.getElementById('cuadro-cuerpo');
+        if (cuerpo) {
+          cuerpo.innerHTML = cuerpoHTML(estado.res); enganchar(cuerpo);
+          var f2 = document.getElementById('lp-fallo');
+          if (f2) f2.innerHTML = '<p class="lp-rojo">No se ha hecho el listado: ' + esc(r.motivos.join(' ')) + ' La tabla está al día.</p>';
+        }
+        ok.disabled = false; ok.onclick = pulsarHacer; totales();
+        return;
+      }
+      var cerrar = document.getElementById('cuadro-cancelar');
+      if (cerrar) cerrar.click();
+      U.aviso('Listado hecho y guardado en este asunto.', 'bueno');
+      if (window.FichaDocumentos) { try { FichaDocumentos.pintar(a); } catch (e1) { /* solo pintar */ } }   /* que la carpeta ya lo enseñe */
+      if (r.fallos && r.fallos.length) U.aviso('No he podido marcar la tarea de ' + r.fallos.join(', ') + '. Se vuelve a intentar al abrir la tabla.', 'ambar');
+      try { var h = await a.handle.getFileHandle(r.doc); if (window.Visor) Visor.abrir(h, r.doc, { asunto: a, carpeta: a.handle }); }
+      catch (e2) { U.accesorio('El listado está guardado, pero no he podido abrirlo', e2); }
+    } catch (e) { U.fallo('No he podido hacer el listado', e); ok.disabled = false; }
+  }
+
+  /* Abre la tabla del asunto colectivo `a`. */
+  async function abrir(a) {
+    if (window.SoloConsulta && SoloConsulta.activo()) { U.aviso('Solo consulta: no se puede preparar el listado.', 'ambar'); return; }
+    var res = await D().leer(a.nombre);
+    if (!res) return;
+    if (!res.curso) { await U.preguntar('Falta el curso', '<p>Este asunto no tiene «Curso Abono AITE». Ponlo en «Datos» y vuelve a abrir la tabla.</p>', 'Entendido', true); return; }
+    estado = { a: a, res: res };
+    marcarInicial();
+    var fallos = [];
+    try { fallos = await ListadoPagoHacer.reintentarMarcas(res); } catch (e) { fallos = []; }
+    if (fallos.length) U.aviso('No he podido marcar la tarea de ' + fallos.join(', ') + '.', 'ambar');
+    var espera = U.preguntar('Listado para el pago · curso ' + res.curso, cuerpoHTML(res), 'Hacer el listado', false, 'Cerrar');
+    var cuadro = document.querySelector('#capa .cuadro');
+    if (cuadro) cuadro.classList.add('cuadro-ancho');
+    var ok = document.getElementById('cuadro-aceptar');
+    if (!res.filas.length) { ok.classList.add('oculto'); } else { ok.classList.remove('oculto'); ok.onclick = pulsarHacer; }
+    enganchar(document.getElementById('cuadro-cuerpo'));
+    await espera;
+    if (cuadro) cuadro.classList.remove('cuadro-ancho');
+    ok.classList.remove('oculto'); ok.disabled = false;
+    estado = null;
+    if (window.AsuntoSinHitos) AsuntoSinHitos.repintar();
+  }
+
+  return { abrir: abrir, _estado: function () { return estado; } };
+})();
+window.ListadoPagoTabla = ListadoPagoTabla;
+
+;
+/* ---- js/listado-pago-tarea.js ---- */
+/* ============================================================
+   listado-pago-tarea.js — las dos tareas del asunto colectivo de la AITE, en el asunto (fila 1033,
+   docs/1033-LISTADO-PARA-EL-PAGO-AITE.md) y lo que dice la del alumno.
+
+   «Preparar el listado para el pago» (acción `listadoPago`): botón «Preparar el listado» y debajo «N de M alumnos en un listado»;
+   queda hecha al llegar a todos. «Enviar el listado a Secretaría» (acción `enviarListado`): botón «Enviar» y debajo «Sin enviar: el
+   listado del <fecha>»; al hacer otro listado vuelve a quedar pendiente. En el asunto del alumno, la tarea «Pasar la documentación
+   recibida a Secretaría…» dice «en el listado del <fecha>» cuando la marcó un listado.
+   Se engancha en js/ayudas-tarea-asunto.js (`ofertaDe`, `accion` y `debajoHTML`).
+   ============================================================ */
+var ListadoPagoTarea = (function () {
+
+  function esc(t) { return U.escapar(t == null ? '' : String(t)); }
+  function D() { return window.ListadoPagoDatos; }
+
+  /* Lo que ofrece la tarea a la derecha: { k, texto } (botón), { nota } o null. `d`, la acción de js/ayudas-tarea.js. */
+  function oferta(ay, a, d) {
+    var c = D().contarDe(a.nombre);
+    if (!c) return { nota: 'Este tipo de asunto no lleva listado de pago.' };
+    if (ay.tipo === 'enviarListado') return c.sinEnviar.length ? { k: ay.tipo, texto: d.boton } : null;
+    return { k: ay.tipo, texto: d.boton };
+  }
+
+  function abrir(a, tipo) {
+    if (window.SoloConsulta && SoloConsulta.activo()) return;
+    if (tipo === 'listadoPago') ListadoPagoTabla.abrir(a);
+    else ListadoPagoHacer.enviar(a).catch(function (e) { U.fallo('No he podido preparar el correo', e); });
+  }
+
+  function subHTML(texto, rojo) { return '<div class="lp-tarea-sub' + (rojo ? ' lp-rojo' : '') + '">' + esc(texto) + '</div>'; }
+
+  /* Lo que va bajo la tarea `g` del asunto `a`. */
+  function lineaHTML(g, a) {
+    if (!g) return '';
+    if (g.hecho && g.hechoCon && g.hechoCon.listadoPago && g.hechoCon.listadoPago !== 'tarea' && g.hechoCon.texto) {
+      return '<div class="guion-hecha-linea ay-hecha-linea">' + esc(g.hechoCon.texto) + '</div>';   /* la tarea del alumno */
+    }
+    var tipo = g.ayuda && g.ayuda.tipo;
+    if ((tipo !== 'listadoPago' && tipo !== 'enviarListado') || !a || !D()) return '';
+    var c = D().contarDe(a.nombre);
+    if (!c) return '';
+    if (tipo === 'listadoPago') return subHTML(c.hay ? c.n + ' de ' + c.m + ' alumnos en un listado' : 'Todavía no hay ningún alumno con asunto de este curso');
+    if (c.sinEnviar.length) return subHTML('Sin enviar: el listado del ' + D().fechaCorta(c.sinEnviar[0].fecha), true);
+    if (c.ultimoEnviado) return subHTML('Enviado el ' + D().fechaCorta(c.ultimoEnviado.enviadoEl));
+    return subHTML('Todavía no hay ningún listado');
+  }
+
+  return { oferta: oferta, abrir: abrir, lineaHTML: lineaHTML };
+})();
+window.ListadoPagoTarea = ListadoPagoTarea;
+
+;
+/* ---- js/listado-pago-protege.js ---- */
+/* ============================================================
+   listado-pago-protege.js — lo que el listado para el pago de la AITE no deja romper (fila 1033,
+   docs/1033-LISTADO-PARA-EL-PAGO-AITE.md).
+
+   - Quitar un dato que usa el listado (curso, cuenta, importe, kilómetros y fecha de la transferencia): la app no deja, ni en los
+     ajustes del tipo ni en la lista de campos del centro, y dice el motivo. Cambiarle el nombre sí se puede y el listado sigue
+     funcionando (todo se guarda por id de campo, nunca por el nombre).
+   - Un asunto colectivo con algún listado no se puede borrar ni unir a otro («Tiene listados de pago»).
+   - Si dos campos se unen, el listado pasa a usar el que se queda (si se renombra el tipo de los beneficiarios, el listado le sigue: js/tipos-nombre.js).
+   Se engancha en js/ajustes-tipo-datos.js, js/campos-lista.js (`usos`), js/campos-lista-detalle.js, js/campos-catalogo.js,
+   js/campos-cambiar-aplicar.js, js/papelera.js, js/unir-asuntos-unir.js y js/tipos-nombre.js.
+   ============================================================ */
+var ListadoPagoProtege = (function () {
+
+  var MOTIVO = 'No se puede quitar: lo usa el listado para el pago';
+  var USO = 'Listado para el pago';
+
+  function D() { return window.ListadoPagoDatos; }
+
+  /* ¿Este dato (por su id de campo propio) lo usa el listado? */
+  function usaListado(idPropio) { return !!(idPropio && D() && D().idsEnUso()[idPropio]); }
+
+  /* El motivo por el que no se puede quitar `entrada` ({ origen, id }) del tipo `tipo`, o ''. Vale para el colectivo y para el de los beneficiarios. */
+  function motivoDeQuitar(tipo, entrada) {
+    if (!D() || !entrada || entrada.origen !== 'propio') return '';
+    var tipos = D().tiposConListado().filter(function (t) { return t.tipo === tipo || t.listadoPago.tipoBeneficiario === tipo; });
+    return tipos.some(function (t) { return D().CLAVES.some(function (k) { return t.listadoPago[k] === entrada.id; }); }) ? MOTIVO : '';
+  }
+
+  /* El asunto tiene listados de pago hechos. */
+  function tieneListados(ficha) { return !!(ficha && Array.isArray(ficha.listadosPago) && ficha.listadosPago.length); }
+  function fichaDeAsunto(a) { return (a && a.nombre && App.E.registro && App.E.registro.asuntos && App.E.registro.asuntos[a.nombre]) || (a && a.ficha) || {}; }
+
+  /* Para borrar o unir: el texto que lo impide, o ''. `lista`: asuntos. */
+  function motivoDeBorrarOUnir(lista) {
+    return (lista || []).some(function (a) { return tieneListados(fichaDeAsunto(a)); }) ? 'Tiene listados de pago: no se puede borrar ni unir a otro asunto mientras los tenga.' : '';
+  }
+
+  /* Dos campos se han unido: el listado usa el que se queda. `queda` y `va`: los campos como los entrega «Unir» (propioId o origen/id). */
+  function idDe(c) { return c ? (c.propioId || (c.origen === 'propio' ? c.id : '') || '') : ''; }
+  async function alUnirCampos(queda, va) {
+    var q = idDe(queda), v = idDe(va);
+    if (!q || !v || !D()) return;
+    var cambia = false;
+    D().tiposConListado().forEach(function (t) { D().CLAVES.forEach(function (k) { if (t.listadoPago[k] === v) { t.listadoPago[k] = q; cambia = true; } }); });
+    if (cambia) await App.guardarTipos();
+  }
+
+  return { MOTIVO: MOTIVO, USO: USO, usaListado: usaListado, motivoDeQuitar: motivoDeQuitar, tieneListados: tieneListados, motivoDeBorrarOUnir: motivoDeBorrarOUnir,
+    alUnirCampos: alUnirCampos };
+})();
+window.ListadoPagoProtege = ListadoPagoProtege;
+
+;
+/* ---- js/listado-pago-llegada.js ---- */
+/* ============================================================
+   listado-pago-llegada.js — el listado para el pago de la AITE llega solo al centro
+   (21-dic-2026, fila 1033, docs/1033-LISTADO-PARA-EL-PAGO-AITE.md).
+
+   Una pasada, una sola vez por centro, al entrar (o al montar la copia de pruebas), con el patrón de js/baja-matricula.js (marca
+   `listado-pago.json` en `_GESTOR`; nunca con solo consulta ni con un guardado en marcha). Si no están los dos tipos, no hace nada:
+   1. El tipo «AITE - JUSTIFICACIÓN» pasa a llamarse «AITE - PAGO Y JUSTIFICACIÓN» (`App.aplicarNombreDeTipo`: sus carpetas y fichas
+      abiertas lo siguen; el nombre de antes queda de alias y «AITE - PAGO Y JUSTIFICACIÓN» sale de los alias).
+   2. Pide «Curso Abono AITE» al crearlo.
+   3. Su guía: delante de las cuatro tareas que ya tiene, el rótulo «Pago» con «Preparar el listado para el pago» y «Enviar el listado
+      a Secretaría» y el rótulo «Justificación» (las cuatro de antes, sin tocar). Hay guías viejas con los nombres antiguos: la buena es
+      la del nombre de antes; las viejas van a la papelera y se borran sin pasar por `conservarLista`.
+   4. En la ficha del tipo, `listadoPago` (qué datos usa el listado, por id) y, en los asuntos abiertos del tipo, las dos tareas nuevas.
+   ============================================================ */
+var ListadoPagoLlegada = (function () {
+
+  var VERSION = 1;
+  var MARCA = 'listado-pago.json';
+  var NUEVO = 'AITE - PAGO Y JUSTIFICACIÓN';
+  var ANTES = ['AITE - JUSTIFICACIÓN', 'AITE - JUSTIFICACION', 'AITE - PAGO Y JUSTIFICACION'];
+  var BENEFICIARIO = ['AITE - PAGO AL BENEFICIARIO', 'AITE - PAGO AL BENEFICIARIO', 'PAGO AYUDA TRANSPORTE'];
+  var GUIAS_VIEJAS = ['AITE - PAGO Y JUSTIFICACIÓN', 'AITE - PAGO BENEFICIARIOS', 'PAGO AYUDA TRANSPORTE'];
+  var TAREAS = [
+    { texto: 'Preparar el listado para el pago', ayuda: 'listadoPago' },
+    { texto: 'Enviar el listado a Secretaría', ayuda: 'enviarListado' }
+  ];
+  var corriendo = false;
+
+  function n(t) { return U.normalizar(String(t || '')).trim(); }
+  function gestor() { return window.Gestor && window.Gestor.carpetaGestor(); }
+  function copia(x) { return JSON.parse(JSON.stringify(x)); }
+
+  function buscarTipo(nombres) {
+    var k = nombres.map(n);
+    return (App.E.tipos || []).filter(function (t) {
+      return [t.tipo, t.nombreCorto].concat(t.alias || []).map(n).some(function (x) { return k.indexOf(x) !== -1; });
+    }).sort(function (a, b) { return (k.indexOf(n(b.tipo)) !== -1 ? 1 : 0) - (k.indexOf(n(a.tipo)) !== -1 ? 1 : 0); })[0] || null;
+  }
+
+  /* ---------- los datos ---------- */
+
+  var CLASES = { curso: 'texto', cuenta: 'iban', importe: 'importe', km: 'numero', fecha: 'fecha' };
+
+  /* El id del dato propio con ese nombre; si no existe, se crea con su clase (sin cambiar la clase de uno que ya está). */
+  async function asegurarPropio(nombre, clase) {
+    var campos = await Campos.leer(App.E.gestor);
+    var p = (campos.propios || []).filter(function (x) { return n(x.nombre) === n(nombre); })[0];
+    if (p) return p.id;
+    p = { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), nombre: nombre, clase: clase, valores: [] };
+    await Campos.guardarPropios(App.E.gestor, function (lista) { lista.push(p); return lista; });
+    return p.id;
+  }
+
+  /* Pone el dato propio en el tipo si no estaba. `alCrear`: false = «sin pedirlo al crear». */
+  async function ponerEnTipo(tipo, id, opciones) {
+    var campos = await Campos.leer(App.E.gestor);
+    var lista = ((campos.porTipo || {})[tipo.tipo] || []).slice();
+    if (lista.some(function (x) { return x.origen === 'propio' && x.id === id; })) { App.E.campos = campos; return false; }
+    var e = { origen: 'propio', id: id, obligatorio: !!(opciones && opciones.obligatorio), enNombre: false };
+    if (opciones && opciones.sinPedir) e.sinPedirAlCrear = true;
+    lista.push(e);
+    App.E.campos = await Campos.guardarConfigDeTipo(App.E.gestor, tipo.tipo, lista);
+    return true;
+  }
+
+  /* ---------- la guía ---------- */
+
+  function nuevoId() { return (window.GuiasGuion && GuiasGuion.nuevoId) ? GuiasGuion.nuevoId() : U.nuevoId('g'); }
+
+  function tareasDelListado(pasos) {
+    var p = AsuntoSinHitosGuia.pasoLista(pasos);
+    return p ? (p.guion || []).filter(function (g) { return g && g.ayuda && (g.ayuda.tipo === 'listadoPago' || g.ayuda.tipo === 'enviarListado'); }) : [];
+  }
+
+  /* La guía del tipo con «Pago» (con sus dos tareas) delante y «Justificación» antes de las que ya había. Devuelve los pasos nuevos o null si ya está. */
+  function pasosConListado(pasos) {
+    var lista = copia(pasos || []), p = AsuntoSinHitosGuia.pasoLista(lista);
+    if (!p) { p = { id: nuevoId(), titulo: 'Tareas', cuerpo: '', opciones: [], listaDeTareas: true, guion: [] }; lista.push(p); }
+    if (tareasDelListado(lista).length) return null;
+    var antes = (p.guion || []).filter(function (g) { return g && !g.pregunta; });
+    var nuevas = [{ id: nuevoId(), texto: 'Pago', rotulo: true }].concat(TAREAS.map(function (t) { return { id: nuevoId(), texto: t.texto, ayuda: { tipo: t.ayuda } }; }));
+    var hayJustificacion = antes.some(function (g) { return g.rotulo && n(g.texto) === n('Justificación'); });
+    if (!hayJustificacion) nuevas.push({ id: nuevoId(), texto: 'Justificación', rotulo: true });
+    p.guion = nuevas.concat(antes);
+    return lista;
+  }
+
+  /* Las guías con los nombres viejos van a la papelera y se borran (la buena ya se guardó aparte). */
+  async function quitarGuiasViejas(buenoNombre) {
+    var todas = GuiasDelCentro.todas();
+    for (var i = 0; i < GUIAS_VIEJAS.length; i++) {
+      var k = GUIAS_VIEJAS[i];
+      if (n(k) === n(buenoNombre) || !(todas[k] && todas[k].length)) continue;
+      if (window.Papelera) await Papelera.mandarDato('guia', k, null, { tipo: k, pasos: todas[k] });
+      await GuiasDelCentro._guardarTipo(k, []);
+    }
+  }
+
+  /* Los asuntos abiertos del tipo reciben las dos tareas, delante, con su rótulo «Justificación» sobre las de antes. */
+  async function darTareasEnAbiertos(tipoNombre, pasosNuevos) {
+    var nuevas = AsuntoSinHitosGuia.tareasDe(pasosNuevos).filter(function (g) { return g.ayuda && (g.ayuda.tipo === 'listadoPago' || g.ayuda.tipo === 'enviarListado'); });
+    var claves = (App.E.listaAbiertos || []).filter(function (a) { return a.leido && a.leido.tipo === tipoNombre; }).map(function (a) { return a.nombre; });
+    if (!claves.length || !nuevas.length) return 0;
+    var tocados = 0;
+    await Hitos.cambiar(function (d) {
+      claves.forEach(function (clave) {
+        var e = d.porAsunto[clave], h = e && AsuntoSinHitos.hitoDe(e.hitos);
+        if (!h) return;
+        var previas = (h.guionPropio || []).length;
+        var dadas = AsuntoSinHitosGuia.darTareas(h, nuevas);
+        if (!dadas) return;
+        var puestas = h.guionPropio.splice(previas);
+        h.guionPropio.forEach(function (x) { if (!x.grupo) x.grupo = 'Justificación'; });
+        h.guionPropio = puestas.concat(h.guionPropio);
+        tocados++;
+      });
+      return d;
+    });
+    return tocados;
+  }
+
+  /* ---------- la pasada ---------- */
+
+  async function leerMarca() {
+    try { var m = await Carpetas.leerJson(gestor(), MARCA); return (m && m.version >= VERSION) ? m : null; }
+    catch (e) { return null; }
+  }
+
+  /* El id de la frase «Pasar la documentación recibida a Secretaría…» de la guía de los beneficiarios, o ''. */
+  function fraseDePasar(tipoNombre) {
+    var p = AsuntoSinHitosGuia.pasoLista(GuiasDelCentro.pasosDe(tipoNombre));
+    var g = p && (p.guion || []).filter(function (x) { return x && !x.rotulo && /pasar la documentacion recibida a secretaria/.test(n(x.texto)); })[0];
+    return g ? g.id : '';
+  }
+
+  /* La pasada entera. `forzar`: aunque la marca esté puesta. Devuelve el resumen, o null si no ha corrido. */
+  async function pasada(opciones) {
+    var forzar = !!(opciones && opciones.forzar);
+    if (corriendo) return null;
+    if (window.SoloConsulta && SoloConsulta.activo()) return null;
+    if (window.ColaGuardado && ColaGuardado.hayGuardado()) return null;
+    if (!gestor() || !App.E || !App.E.tipos) return null;
+    corriendo = true;
+    try {
+      if (!forzar && await leerMarca()) return null;
+      var colectivo = buscarTipo(ANTES), beneficiario = buscarTipo(BENEFICIARIO);
+      if (!colectivo || !beneficiario || colectivo === beneficiario) return { nada: true };
+      var r = { renombrado: false, tareas: 0, abiertos: 0 };
+      try { await GuiasDelCentro.recargar(); } catch (e0) { /* se sigue con la que hay */ }
+
+      /* 1. El nombre. La guía buena se guarda aparte antes: `TiposNombre.mover` se quedaría con la vieja y mandaría la buena a la papelera. */
+      var nombreAntes = colectivo.tipo, buena = copia(GuiasDelCentro.todas()[nombreAntes] || []);
+      if (n(colectivo.tipo) !== n(NUEVO)) {
+        var ocupado = (App.E.tipos || []).filter(function (t) { return t !== colectivo && n(t.tipo) === n(NUEVO); })[0];
+        if (ocupado) throw new Error('Ya hay otro tipo llamado «' + NUEVO + '».');
+        await quitarGuiasViejas(nombreAntes);
+        await App.aplicarNombreDeTipo(colectivo, NUEVO, '', []);
+        colectivo.alias = (colectivo.alias || []).filter(function (a) { return n(a) !== n(NUEVO); });
+        await App.guardarTipos();
+        await GuiasDelCentro._guardarTipo(nombreAntes, []);   /* la vieja se borra sin pasar por `conservarLista` */
+        if (buena.length && !(GuiasDelCentro.todas()[NUEVO] || []).length) await GuiasDelCentro.guardarPasos(NUEVO, buena, { sinLlevar: true });
+        r.renombrado = true;
+      } else { await quitarGuiasViejas(colectivo.tipo); }
+
+      /* 2. Los datos: cada uno por su id, y «Curso Abono AITE» se pide al crear el colectivo. */
+      var ids = {};
+      for (var i = 0; i < ListadoPagoDatos.CLAVES.length; i++) {
+        var k = ListadoPagoDatos.CLAVES[i];
+        ids[k] = await asegurarPropio(ListadoPagoDatos.NOMBRES[k], CLASES[k]);
+      }
+      await ponerEnTipo(colectivo, ids.curso, { obligatorio: true });
+      for (var j = 0; j < ListadoPagoDatos.CLAVES.length; j++) await ponerEnTipo(beneficiario, ids[ListadoPagoDatos.CLAVES[j]], { sinPedir: true });
+
+      /* 3. La guía y las tareas de los asuntos abiertos. */
+      var nuevos = pasosConListado(GuiasDelCentro.pasosDe(colectivo.tipo));
+      if (nuevos) {
+        nuevos = Guias.normalizar(nuevos);
+        await GuiasDelCentro.guardarPasos(colectivo.tipo, nuevos, { sinLlevar: true });
+        r.tareas = TAREAS.length;
+        r.abiertos = await darTareasEnAbiertos(colectivo.tipo, GuiasDelCentro.pasosDe(colectivo.tipo));
+      }
+
+      /* 4. Qué usa el listado, por id, en la ficha del tipo. */
+      colectivo.listadoPago = { tipoBeneficiario: beneficiario.tipo, curso: ids.curso, cuenta: ids.cuenta, importe: ids.importe, km: ids.km, fecha: ids.fecha, tareaPasar: fraseDePasar(beneficiario.tipo) };
+      await App.guardarTipos();
+      await Copias.guardar(gestor(), MARCA, { version: VERSION, aplicado: new Date().toISOString() });
+      if (window.Gestor && Gestor.recargar) { try { await Gestor.recargar(); } catch (e1) { /* se verá al volver a entrar */ } }
+      return r;
+    } finally {
+      corriendo = false;
+    }
+  }
+
+  /* Al entrar: en segundo plano, nunca con un guardado en marcha; si falla, solo ámbar. */
+  var yaMirado = false;
+  function alEntrar() {
+    if (yaMirado || !window.App || !App.E || !App.E.gestor || !window.Gestor || !Gestor.carpetaGestor()) return;
+    yaMirado = true;
+    var intentos = 0;
+    (function turno() {
+      setTimeout(async function () {
+        if (window.ColaGuardado && ColaGuardado.hayGuardado() && ++intentos < 10) return turno();
+        if (window.Demo && Demo.montando) return;
+        /* La copia de pruebas y los navegadores automáticos solo la llevan con ?pago=1 (su demostración hace su propia pasada al acabar de montar). */
+        if ((/[?&]demo=1/.test(location.search) || navigator.webdriver) && !/[?&]pago=1/.test(location.search)) return;
+        try {
+          var r = await pasada();
+          if (r && !r.nada) U.aviso('El tipo «' + NUEVO + '» ya tiene su listado para el pago.', 'bueno');
+        } catch (e) { U.accesorio('No he podido poner al día el tipo «' + NUEVO + '»', e); }
+      }, 6000);
+    })();
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alEntrar);
+
+  return { VERSION: VERSION, MARCA: MARCA, NUEVO: NUEVO, pasada: pasada, buscarTipo: buscarTipo, pasosConListado: pasosConListado, fraseDePasar: fraseDePasar,
+    _alEntrar: function () { yaMirado = false; alEntrar(); } };
+})();
+window.ListadoPagoLlegada = ListadoPagoLlegada;
+
+;
 /* ---- js/recorrido-tipo-ventana.js ---- */
 /* ============================================================
    recorrido-tipo-ventana.js — la ventana «Recorrido» de un tipo de
@@ -139880,7 +141045,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-listado-pago.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -144569,10 +145734,18 @@ var AyudasTarea = (function () {
     { id: 'publicar', bloque: 'sin', ventana: 'publicar', nombre: 'Publicar', linea: 'Apunta cuándo se publica y hasta cuándo está expuesto; ese día avisa en Inicio.', preguntas: [], boton: 'Publicado', paso: '' },
     { id: 'cobrar', bloque: 'sin', ventana: 'cobrado', nombre: 'Cobrar', linea: 'Propone el precio del concepto y apunta el cobro; se marca al pulsar «Cobrado».', preguntas: ['concepto'], boton: 'Cobrado', paso: '' },
     { id: 'pagar', bloque: 'sin', ventana: 'pagar', nombre: 'Pagar', linea: 'Apunta el importe pagado y cómo.', preguntas: [], boton: 'Pagado', paso: '' },
+    { id: 'listadoPago', bloque: 'sin', soloTipo: 'listadoPago', nombre: 'Preparar el listado de pago', linea: 'Abre la tabla de los beneficiarios para hacer un listado en PDF; se marca al llegar a todos.', preguntas: [], boton: 'Preparar el listado', paso: '' },   /* fila 1033: solo en un tipo con `listadoPago` (js/listado-pago-datos.js) */
+    { id: 'enviarListado', bloque: 'sin', soloTipo: 'listadoPago', nombre: 'Enviar el listado a Secretaría', linea: 'Abre el correo con el listado sin enviar; se marca al salir.', preguntas: [], boton: 'Enviar', paso: '' },   /* fila 1033 */
     { id: 'archivar', bloque: 'sin', ventana: 'archivar', nombre: 'Archivar', linea: 'Apunta dónde queda el papel original.', preguntas: ['donde'], boton: 'Archivado', paso: '' }
   ];
 
   function de(id) { return AYUDAS.filter(function (a) { return a.id === id; })[0] || null; }
+  /* Fila 1033: las acciones que se ofrecen en «+ Acción» de ese asunto o tipo (las del listado de pago, solo en un tipo que lo lleva). */
+  function disponibles(a) {
+    var tipo = (a && ((a.leido && a.leido.tipo) || (a.ficha && a.ficha.tipo))) || '';
+    var lleva = !!(window.ListadoPagoDatos && tipo && ListadoPagoDatos.configDe(tipo));
+    return AYUDAS.filter(function (d) { return !d.soloTipo || (d.soloTipo === 'listadoPago' && lleva); });
+  }
   function pregunta(campo) { return PREGUNTAS[campo] || null; }
   function tituloDe(campo, tipo) { var p = PREGUNTAS[campo]; return typeof p.titulo === 'function' ? p.titulo(tipo) : p.titulo; }
 
@@ -144715,7 +145888,7 @@ var AyudasTarea = (function () {
   function tiposDeDocumento() { return ((window.App && App.E && App.E.tiposDocumento) || []).slice().sort(function (x, y) { return x.localeCompare(y, 'es'); }); }
 
   return {
-    CADA: CADA, NINGUNO: NINGUNO, datosDe: datosDe, AYUDAS: AYUDAS, PREGUNTAS: PREGUNTAS, PERSONAS_VENTANA: PERSONAS_VENTANA, ventanaDe: ventanaDe, valorGuardado: valorGuardado, textoDeRespuesta: textoDeRespuesta,
+    CADA: CADA, NINGUNO: NINGUNO, datosDe: datosDe, AYUDAS: AYUDAS, disponibles: disponibles, PREGUNTAS: PREGUNTAS, PERSONAS_VENTANA: PERSONAS_VENTANA, ventanaDe: ventanaDe, valorGuardado: valorGuardado, textoDeRespuesta: textoDeRespuesta,
     viaAvisoDe: viaAvisoDe, lleno: lleno, igualRespuesta: igualRespuesta, de: de, pregunta: pregunta, tituloDe: tituloDe, nueva: nueva, falta: falta, resumen: resumen,
     conDocumento: conDocumento, efectiva: efectiva, porElegir: porElegir, recorridoDe: recorridoDe, documentoDe: documentoDe, papelDocDe: papelDocDe,
     documentosDe: documentosDe, anotarBase: anotarBase, yaEstaba: yaEstaba, sinBase: sinBase, huella: huella, docDeAgrupar: docDeAgrupar, plantillasDe: plantillasDe, tiposDeDocumento: tiposDeDocumento
@@ -144785,12 +145958,12 @@ var AyudasTareaEditor = (function () {
 
   /* ---------- lo que se ve ---------- */
 
-  function listaHTML() {
+  function listaHTML(a) {
     function boton(d) {
       return '<button type="button" class="ay-eleccion" data-ay-pon="' + esc(d.id) + '"><b>' + esc(d.nombre) + '</b><small>' + esc(d.linea) + '</small></button>';
     }
     function bloque(clave, rotulo) {
-      return '<div class="ay-bloque-rotulo">' + rotulo + '</div>' + AyudasTarea.AYUDAS.filter(function (d) { return d.bloque === clave; }).map(boton).join('');
+      return '<div class="ay-bloque-rotulo">' + rotulo + '</div>' + AyudasTarea.disponibles(a).filter(function (d) { return d.bloque === clave; }).map(boton).join('');
     }
     return '<div class="ay-cabecera"><h4>¿Qué acción lleva esta tarea?</h4><button type="button" class="boton boton-chico" data-ay-cerrar="1">Cerrar</button></div><div class="ay-ayudas">' + bloque('doc', 'Con un documento') + bloque('sin', 'Sin documento') +
       '<button type="button" class="ay-eleccion" data-ay-noesta="1"><b>No encuentro la acción que necesito</b>' +
@@ -144834,7 +146007,7 @@ var AyudasTareaEditor = (function () {
   function panelHTML(a, t, opciones) {
     opciones = opciones || {};
     var ay = t.ayuda, d = ay && AyudasTarea.de(ay.tipo);
-    if (!d || eligiendo[t.id]) return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '">' + listaHTML() +
+    if (!d || eligiendo[t.id]) return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '">' + listaHTML(a) +
       (avisados[t.id] ? '<p class="suave ay-aviso">Lo que has pedido: «Falta una acción para: ' + esc(t.texto) + ' (' + esc(tipoDe(a)) + ')».</p>' : '') + '</div>';
     return '<div class="ay-panel" data-ay-guia="' + esc(t.id) + '"><div class="ay-cabecera"><h4>' + esc(d.nombre) + '</h4><button type="button" class="boton boton-chico" data-ay-cambiar="1">Cambiar de acción</button></div><p class="suave">' + esc(d.linea) + '</p>' +
       d.preguntas.map(function (q) { return preguntaHTML(t.id, q, ay, a); }).join('') +
@@ -144987,6 +146160,7 @@ var AyudasTareaAsunto = (function () {
     var botonAvisar = ay.tipo === 'avisar' && window.AvisarPorCorreo ? AvisarPorCorreo.textoBoton(ay) : d.boton;   /* fila 971: «Avisar por correo», «Avisar por Séneca» o «Avisar ▾» */
     if (window.TareaGrupo && TareaGrupo.cuenta(a, g)) { var sg = TareaGrupo.situacion(a, g); return sg ? { k: ay.tipo, texto: TareaGrupoAcciones.textoBoton(a, g, botonAvisar) } : null; }   /* fila 966: en un grupo, los botones trabajan con las que faltan */
     if (AyudasTarea.datosDe(ay)) return null;   /* fila 944: Rellenar y Comprobar llevan sus controles bajo la frase (js/acciones-datos.js) */
+    if (ay.tipo === 'listadoPago' || ay.tipo === 'enviarListado') return window.ListadoPagoTarea ? ListadoPagoTarea.oferta(ay, a, d) : null;   /* fila 1033 */
     if (ay.tipo === 'llamar' || ay.tipo === 'avisar' || ay.tipo === 'abrirAsunto' || AyudasTarea.ventanaDe(ay)) return { k: ay.tipo, texto: botonAvisar };   /* fila 963: Avisar */   /* fila 942: Grabado, Entregado, Recogido, Publicado, Pagado, Archivado */
     var doc = AyudasTarea.documentoDe(a, g);
     if (ay.tipo === 'copiar') return doc.numero || doc.varios.length ? { k: 'copiar', texto: d.boton } : { espera: ay.doc };
@@ -145053,6 +146227,7 @@ var AyudasTareaAsunto = (function () {
     if (window.AccionesSinDocumento) h += AccionesSinDocumento.lineaHTML(g);   /* fila 942: lo apuntado, en verde */
     if (window.AvisarPorCorreo) h += AvisarPorCorreo.lineaHTML(g);   /* fila 963: «Avisado · fecha · quién» */
     if (window.AbrirAsunto) h += AbrirAsunto.lineaHTML(g);   /* fila 964: «Abierto <TIPO> <nº> · fecha · quién» */
+    if (window.ListadoPagoTarea) h += ListadoPagoTarea.lineaHTML(g, a);   /* fila 1033: «N de M alumnos en un listado», «en el listado del…» */
     if (window.AccionesDatos && g.ayuda) h += AccionesDatos.cajaHTML(g, a);   /* fila 944: Rellenar datos del asunto y Comprobar */
     var guiaT = editable ? AyudasTareaEditor.tareaDeGuia(a, gf.id) : null;
     var ay = guiaT ? guiaT.ayuda : g.ayuda;   /* encendida, manda la guía (la copia de una tarea hecha no se pone al día) */
@@ -145127,6 +146302,7 @@ var AyudasTareaAsunto = (function () {
     if (ay.tipo === 'llamar') { if (window.Llamadas) Llamadas.abrirDeTarea(a, h, g); return; }
     if (ay.tipo === 'avisar') { if (window.AvisarPorCorreo) AvisarPorCorreo.abrir(a, h, g, via); return; }   /* fila 963 */
     if (ay.tipo === 'abrirAsunto') { if (window.AbrirAsunto) AbrirAsunto.abrir(a, h, g); return; }   /* fila 964 */
+    if (ay.tipo === 'listadoPago' || ay.tipo === 'enviarListado') { if (window.ListadoPagoTarea) ListadoPagoTarea.abrir(a, ay.tipo); return; }   /* fila 1033 */
     if (AyudasTarea.ventanaDe(ay)) { AccionesSinDocumento.abrir(a, h, g, boton, guardar); return; }   /* fila 942 */
     await fijarDoc(a, h, gp);
     var doc = gp.papelDoc && gp.papelDoc.numero;
