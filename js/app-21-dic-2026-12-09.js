@@ -15172,7 +15172,9 @@ window.Genero = Genero;
    - Número: igual, con decimales y negativos, sin ceros de sobra. Se guarda
      `1234.5` y se ve `1.234,5`.
    - Fecha: se guarda `AAAA-MM-DD` y se ve `01/10/2026`.
-   - Vacío vale en las tres.
+   - Cuenta bancaria (IBAN) (21-dic-2026, fila 1032): largo y dígitos de control comprobados; se guarda
+     sin espacios y en mayúsculas (`ES0000000000000000000000`) y se ve en grupos de cuatro.
+   - Vacío vale en todas.
 
    Un valor que no encaja con su clase (por ejemplo «unos 30 euros» en un
    campo que antes era texto) NO se borra: se queda tal cual y se enseña en
@@ -15186,11 +15188,12 @@ var CamposClases = (function () {
     { id: 'importe', nombre: 'Importe en euros' },
     { id: 'numero', nombre: 'Número' },
     { id: 'fecha', nombre: 'Fecha' },
+    { id: 'iban', nombre: 'Cuenta bancaria (IBAN)' },   /* fila 1032 */
     { id: 'personaAsunto', nombre: 'Una persona del asunto' }   /* fila 747, js/persona-del-asunto.js */
   ];
 
   function esValida(clase) { return CLASES.some(function (c) { return c.id === clase; }); }
-  function esNueva(clase) { return clase === 'importe' || clase === 'numero' || clase === 'fecha'; }
+  function esNueva(clase) { return clase === 'importe' || clase === 'numero' || clase === 'fecha' || clase === 'iban'; }
   function nombreDe(clase) {
     var c = CLASES.filter(function (x) { return x.id === clase; })[0];
     return c ? c.nombre : 'Texto libre';
@@ -15209,6 +15212,34 @@ var CamposClases = (function () {
     var v = parseFloat(n);
     return isFinite(v) ? v : null;
   }
+
+  /* ---------- Cuenta bancaria (IBAN), fila 1032 (la usan también las filas 1033 y 1034) ---------- */
+
+  /* Sin espacios ni signos, en mayúsculas. */
+  function ibanLimpio(texto) {
+    return String(texto === null || texto === undefined ? '' : texto).toUpperCase().replace(/[^0-9A-Z]/g, '');
+  }
+  /* El resto de dividir entre 97 las letras pasadas a cifras (A=10 … Z=35), sin números enormes. */
+  function resto97(s) {
+    var r = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      var d = c >= 65 ? String(c - 55) : s.charAt(i);
+      for (var j = 0; j < d.length; j++) r = (r * 10 + (+d.charAt(j))) % 97;
+    }
+    return r;
+  }
+  /* '' si la cuenta está bien; si no, el motivo exacto, ya escrito para la persona. Vacío vale: ''. */
+  function motivoIban(texto) {
+    var s = ibanLimpio(texto);
+    if (!s) return '';
+    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return 'No es un IBAN completo';
+    if (s.indexOf('ES') === 0 && s.length !== 24) return 'Un IBAN español tiene 24 caracteres; este tiene ' + s.length;
+    if (resto97(s.slice(4) + s.slice(0, 4)) !== 1) return 'Cuenta mal copiada: no cuadran sus dígitos de control';
+    return '';
+  }
+  /* En grupos de cuatro: «ES00 0000 0000 0000 0000 0000». */
+  function ibanEnGrupos(texto) { return ibanLimpio(texto).replace(/(.{4})(?=.)/g, '$1 '); }
 
   function dos(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -15244,6 +15275,7 @@ var CamposClases = (function () {
       var iso = fechaDe(t);
       return iso ? { ok: true, valor: iso } : { ok: false, valor: t };
     }
+    if (clase === 'iban') return motivoIban(t) ? { ok: false, valor: t } : { ok: true, valor: ibanLimpio(t) };
     var n = numeroDe(t);
     if (n === null) return { ok: false, valor: t };
     return { ok: true, valor: clase === 'importe' ? n.toFixed(2) : String(+n.toFixed(10)) };
@@ -15255,6 +15287,7 @@ var CamposClases = (function () {
     var r = leer(clase, t);
     if (!esNueva(clase) || !t || !r.ok) return t;
     if (clase === 'fecha') { var p = r.valor.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+    if (clase === 'iban') return ibanEnGrupos(r.valor);
     return clase === 'importe' ? formatoEs(parseFloat(r.valor), 2) + ' €' : formatoEs(parseFloat(r.valor), null);
   }
 
@@ -15265,13 +15298,15 @@ var CamposClases = (function () {
   }
 
   /* El aviso en ámbar y su ayuda al pasar el ratón. */
-  function avisoDeAmbar(clase) {
+  function avisoDeAmbar(clase, texto) {
+    if (clase === 'iban') return motivoIban(texto) || 'Escribe una cuenta bancaria completa, por ejemplo ES00 0000 0000 0000 0000 0000';
     if (clase === 'fecha') return 'Escribe una fecha, por ejemplo 01/10/2026';
     return 'Escribe solo la cifra, por ejemplo 125,50';
   }
   function ayudaDeAmbar(clase) {
     if (clase === 'importe') return 'No es un importe: corrígelo';
     if (clase === 'numero') return 'No es un número: corrígelo';
+    if (clase === 'iban') return 'No es una cuenta bancaria válida: corrígela';
     return 'No es una fecha: corrígela';
   }
 
@@ -15305,7 +15340,7 @@ var CamposClases = (function () {
       return '<input id="' + id + '" type="date" class="campo" value="' + (iso || '') + '">';
     }
     var visto = esNueva(clase) ? mostrar(clase, t) : t;
-    return '<input id="' + id + '" class="campo" autocomplete="off"' + (esNueva(clase) ? ' inputmode="decimal"' : '') +
+    return '<input id="' + id + '" class="campo" autocomplete="off"' + (clase === 'importe' || clase === 'numero' ? ' inputmode="decimal"' : '') + (clase === 'iban' ? ' spellcheck="false" autocapitalize="characters"' : '') +
       ' value="' + U.escapar(visto) + '">';
   }
 
@@ -15323,7 +15358,7 @@ var CamposClases = (function () {
   /* Importe y número: al salir de la caja se reescribe ya formateada; si no se entiende, la
      caja se pone en ámbar con su aviso. `alCambiar` (opcional) se llama tras cada cambio. */
   function engancharControl(el, clase, alCambiar) {
-    if (!el || (clase !== 'importe' && clase !== 'numero')) return;
+    if (!el || (clase !== 'importe' && clase !== 'numero' && clase !== 'iban')) return;
     function aviso() {
       var a = el.nextElementSibling;
       return (a && a.classList.contains('campo-aviso-ambar')) ? a : null;
@@ -15336,10 +15371,12 @@ var CamposClases = (function () {
         if (alSalir && r.valor) el.value = mostrar(clase, r.valor);
       } else {
         el.classList.add('campo-ambar'); el.title = ayudaDeAmbar(clase);
-        if (!aviso()) {
+        var av = aviso();
+        if (av) av.textContent = avisoDeAmbar(clase, el.value);   /* el motivo cambia con lo escrito */
+        else {
           var s = document.createElement('div');
           s.className = 'campo-aviso-ambar';
-          s.textContent = avisoDeAmbar(clase);
+          s.textContent = avisoDeAmbar(clase, el.value);
           el.parentNode.insertBefore(s, el.nextSibling);
         }
       }
@@ -15356,7 +15393,8 @@ var CamposClases = (function () {
     CLASES: CLASES, esValida: esValida, esNueva: esNueva, nombreDe: nombreDe,
     numeroDe: numeroDe, fechaDe: fechaDe, formatoEs: formatoEs,
     leer: leer, mostrar: mostrar, noEncaja: noEncaja,
-    avisoDeAmbar: avisoDeAmbar, ayudaDeAmbar: ayudaDeAmbar, convertir: convertir
+    avisoDeAmbar: avisoDeAmbar, ayudaDeAmbar: ayudaDeAmbar,
+    motivoIban: motivoIban, ibanLimpio: ibanLimpio, ibanEnGrupos: ibanEnGrupos, convertir: convertir
   };
 })();
 window.CamposClases = CamposClases;
@@ -18756,9 +18794,16 @@ window.IndiceArchivo = IndiceArchivo;
      (`_ficha.json`) y no en `asuntos.json`, se guarda aquí, tomada de
      la ficha en el momento de archivar o releída de `_ficha.json` al
      reconstruir el índice. */
+  function esCuenta(clave) {
+    var m = /^propio:(.+)$/.exec(String(clave));
+    var propios = (window.App && App.E && App.E.campos && App.E.campos.propios) || [];
+    var p = m ? propios.filter(function (x) { return x && x.id === m[1]; })[0] : null;
+    return !!p && p.clase === 'iban';
+  }
   function camposDeFicha(ficha) {
     var campos = (ficha && ficha.campos) || {};
-    return Object.keys(campos).map(function (c) { return campos[c] && campos[c].valor; })
+    /* Fila 1032: una cuenta bancaria no entra en lo que se busca. */
+    return Object.keys(campos).filter(function (c) { return !esCuenta(c); }).map(function (c) { return campos[c] && campos[c].valor; })
       .filter(Boolean).join(' ');
   }
 
@@ -20764,7 +20809,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '19-dic-2026 · 08:41';
+App.VERSION = '21-dic-2026 · 12:09';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20917,6 +20962,7 @@ App.VERSION = '19-dic-2026 · 08:41';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1032', fecha: '2026-12-21', texto: 'Hay una clase de dato nueva, «Cuenta bancaria (IBAN)»: al escribir la cuenta en un asunto, la app comprueba que está completa y que sus dígitos cuadran, y si no, avisa ahí mismo («Cuenta mal copiada…») y no la guarda. Se escribe con o sin espacios y se ve en grupos de cuatro. «AITE - Cuenta bancaria» pasa a esta clase sola; una cuenta que ya estuviera mal escrita se enseña en ámbar para corregirla.' },
   { id: '1023', fecha: '2026-12-19', texto: 'Al escribir una guía ya se puede deshacer el último cambio durante un minuto, por si te equivocas al pulsar: en un asunto con «Guía» encendida sale «Deshacer: …» en la línea de la nota, y en la guía de Ajustes, junto a «Cancelar» (y también tras «Guardar», en el aviso «Guía guardada.»). Solo se deshace el último cambio, y si otra persona ha cambiado esa tarea después no se pisa su cambio.' },
   { id: '1022', fecha: '2026-12-18', texto: 'Guardar la guía ya no cambia los asuntos que están abiertos, ni desde Ajustes ni desde un asunto: vale para los que se abran después. Para ponerla también en los abiertos, pulsa «Guardar y llevar a los asuntos abiertos» (en Ajustes) o «Llevar la guía a los demás asuntos abiertos» (dentro de un asunto).' },
   { id: '1021', fecha: '2026-12-18', texto: 'Dentro de un asunto, con «Guía» encendida, cada tarea de la guía se puede completar sin ir a Ajustes: bajo la frase hay ahora «Cómo se hace» (un cuadro para escribir la explicación) y «Después se espera a» (a quién se espera al hacerla), junto a «Cuándo se hace». Los rótulos se escriben en su propia franja, se suben, se bajan y se quitan, y «+ Añadir rótulo» pone uno nuevo al final.' },
@@ -23907,7 +23953,7 @@ async function abrirCuadroDeEdicion(a, p, base) {
   /* Fila 244: un importe, número o fecha que no se entiende no se guarda hasta corregirlo. */
   for (var j = 0; j < itemsCampos.length; j++) {
     if (!CamposClases.leerControl($('ed-campo-' + j), itemsCampos[j].clase).ok) {
-      U.aviso('Revisa "' + itemsCampos[j].nombre + '": ' + CamposClases.avisoDeAmbar(itemsCampos[j].clase) + '.', 'malo');
+      U.aviso('Revisa "' + itemsCampos[j].nombre + '": ' + CamposClases.avisoDeAmbar(itemsCampos[j].clase, CamposClases.leerControl($('ed-campo-' + j), itemsCampos[j].clase).texto) + '.', 'malo');
       return { ok: false };
     }
   }
@@ -27034,7 +27080,7 @@ App.validarCamposObligatorios = function () {
     var item = items[i];
     /* Fila 244: un importe, número o fecha que no se entiende no se guarda hasta corregirlo. */
     if (!CamposClases.leerControl(item.entradaEl, item.clase || 'texto').ok) {
-      U.aviso('Revisa "' + item.nombre + '": ' + CamposClases.avisoDeAmbar(item.clase) + '.', 'malo');
+      U.aviso('Revisa "' + item.nombre + '": ' + CamposClases.avisoDeAmbar(item.clase, CamposClases.leerControl(item.entradaEl, item.clase || 'texto').texto) + '.', 'malo');
       item.entradaEl.focus();
       return false;
     }
@@ -51465,7 +51511,7 @@ window.RepartirFicheros = RepartirFicheros;
       var clase = Campos.claseDeCampo(cfg, App.E.campos);
       var visto = (g && g.valor) ? Campos.mostrarValor(clase, g.valor) : '';
       var ambar = !!(g && g.valor && window.CamposClases && CamposClases.noEncaja(clase, g.valor));
-      var ayuda = ambar ? CamposClases.ayudaDeAmbar(clase) : '';
+      var ayuda = ambar ? CamposClases.ayudaDeAmbar(clase) : '';   /* fila 1032: una cuenta mal guardada sale en ámbar como cualquier dato */
       /* Fila 859: un valor de una lista que ya no es una de sus opciones (al cambiar la clase de un campo) sale igual en ámbar. */
       var deLista = (clase === 'lista' && cfg.origen === 'propio' && g && g.valor && window.CamposCambiarPlan) ? Campos.propioDe(cfg.id, App.E.campos) : null;
       if (deLista && CamposCambiarPlan.noEncaja('lista', g.valor, deLista.valores)) { ambar = true; ayuda = 'No es una de las opciones: corrígelo'; }
@@ -116209,7 +116255,7 @@ var CamposCambiarPlan = (function () {
     return salida;
   }
 
-  var NOMBRE_DE_CLASE = { fecha: 'una fecha', importe: 'un importe', numero: 'un número' };
+  var NOMBRE_DE_CLASE = { fecha: 'una fecha', importe: 'un importe', numero: 'un número', iban: 'una cuenta bancaria válida' };
 
   function textoNoEncaja(clase, valor, op) {
     var t = String(valor === undefined || valor === null ? '' : valor).trim();
@@ -116315,7 +116361,10 @@ var CamposUnirPlan = (function () {
     return (va.opciones || []).filter(function (o) { return !tiene[norm(o)]; });
   }
 
-  function textoDelRegistro(nombre, valor) { return 'Al unir los campos, «' + nombre + '» tenía: ' + valor; }
+  function textoDelRegistro(nombre, valor, clase) {
+    if (clase === 'iban') return 'Al unir los campos, «' + nombre + '» tenía una cuenta bancaria (no se copia al Registro)';   /* fila 1032 */
+    return 'Al unir los campos, «' + nombre + '» tenía: ' + valor;
+  }
 
   /* Pasa el valor del que desaparece a la ficha. `o`: { quien, cuando }. Cambia la ficha en su sitio. */
   function unirEnFicha(ficha, queda, va, o) {
@@ -116339,7 +116388,7 @@ var CamposUnirPlan = (function () {
       } else {
         salida.apartado = String(g.valor);
         ficha.notas = (Array.isArray(ficha.notas) ? ficha.notas : []).concat([
-          { texto: textoDelRegistro(va.nombre, salida.apartado), quien: o.quien || '', cuando: o.cuando || '', auto: true }]);
+          { texto: textoDelRegistro(va.nombre, salida.apartado, va.clase), quien: o.quien || '', cuando: o.cuando || '', auto: true }]);
       }
     }
     /* Los datos «solo aquí» del asunto: el que desaparece pasa a ser el que se queda (si ese ya estaba, se quita). */
@@ -117305,7 +117354,7 @@ window.CamposDeHito = (function () {
     var leido = CamposClases.leerControl(el, f.clase);
     if (!leido.ok) {
       el.classList.add('campo-ambar');
-      U.aviso('Revisa «' + f.nombre + '»: ' + CamposClases.avisoDeAmbar(f.clase) + '.', 'ambar');
+      U.aviso('Revisa «' + f.nombre + '»: ' + CamposClases.avisoDeAmbar(f.clase, leido.texto) + '.', 'ambar');
       return;
     }
     el.classList.remove('campo-ambar');
@@ -118080,7 +118129,7 @@ window.CampoDesdeElAsunto = (function () {
     var donde = conPregunta && DondeSeGuarda.elegido() === 'guia' ? 'tipo' : 'aqui';
     if (!leido.ok) {
       /* Un importe, número o fecha que no se entiende no se guarda: se vuelve a pedir, con lo escrito. */
-      U.aviso('Revisa «' + nombre + '»: ' + CamposClases.avisoDeAmbar(clase) + '.', 'ambar');
+      U.aviso('Revisa «' + nombre + '»: ' + CamposClases.avisoDeAmbar(clase, leido.texto) + '.', 'ambar');
       return pedirValorYDonde(a, tipo, cfg, categoria, leido.texto, hito, soloValor);
     }
     return { valor: leido.valor, donde: donde };
@@ -118451,7 +118500,7 @@ var DatosDelAsunto = (function () {
       return rp;
     }
     var leido = CamposClases.leer(clase, texto);
-    if (!leido.ok) return { ok: false, aviso: 'Revisa «' + nombre + '»: ' + CamposClases.avisoDeAmbar(clase) + '.' };
+    if (!leido.ok) return { ok: false, aviso: 'Revisa «' + nombre + '»: ' + CamposClases.avisoDeAmbar(clase, texto) + '.' };
     var clave = Campos.claveDeCampo(r.entrada);
     if (!leido.valor && !valorGuardado(a, clave)) return { ok: true, valor: '', sinCambio: true };
     await CampoDesdeElAsuntoEscribir.escribirEnAsunto(a, clave, { valor: leido.valor, anadir: r.delAsunto ? undefined : r.entrada });
@@ -119307,7 +119356,7 @@ var AsuntoDatosFilas = (function () {
     if (r.sinCambio) return true;
     U.aviso('Guardado en el asunto.', 'bueno');
     if (window.Notas && r.valor) {
-      try { await Notas.anadirAuto(a, nombre + ': ' + r.valor); }
+      try { await Notas.anadirAuto(a, el.dataset.clase === 'iban' ? 'Cuenta bancaria cambiada' : nombre + ': ' + r.valor); }   /* fila 1032: sin las cifras */
       catch (e2) { U.accesorio('Guardado, pero no he podido anotarlo en el registro', e2); }
     }
     if (window.DatosDelAsuntoVista) DatosDelAsuntoVista.alGuardarAlgo(a);
@@ -130790,7 +130839,7 @@ window.FichaCamposListaVacia = FichaCamposListaVacia;
    cambiar-dato.js — «Cambiar» un dato ya escrito en un asunto (fila 837, 3-dic-2026,
    docs/837-CAMBIAR-UN-DATO-DEL-ASUNTO.md; tema 823).
 
-   En «Campos de este asunto» de un asunto ABIERTO, cada dato con valor de fecha, número, importe o texto
+   En «Campos de este asunto» de un asunto ABIERTO, cada dato con valor de fecha, número, importe, cuenta bancaria o texto
    (de origen «propio»: no los de la ficha de la persona ni los calculados) lleva «Cambiar». Abre una ventana
    pequeña con el dato y su casilla (calendario si es fecha) con el valor de ahora; «Guardar» se apaga si la
    casilla está vacía. Al guardar (`DatosDelAsunto.guardar`, como la fila 738): la ficha se repinta, la lista de
@@ -130807,7 +130856,7 @@ window.FichaCamposListaVacia = FichaCamposListaVacia;
    ============================================================ */
 var CambiarDato = (function () {
 
-  var CLASES = { fecha: true, numero: true, importe: true, texto: true };
+  var CLASES = { fecha: true, numero: true, importe: true, texto: true, iban: true };   /* fila 1032: la cuenta bancaria también */
 
   function norm(t) { return U.normalizar(String(t === undefined || t === null ? '' : t).trim()); }
   function abierto() { var N = window.FichaNucleo; return !N || N.modoActual === 'abierto'; }
@@ -130944,7 +130993,7 @@ var CambiarDato = (function () {
     var escrito = await preguntar(nombre, clase, crudo);
     if (escrito === null) return false;
     var leido = CamposClases.leer(clase, escrito);
-    if (!leido.ok) { U.aviso('Revisa «' + nombre + '»: ' + CamposClases.avisoDeAmbar(clase) + '.', 'ambar'); return false; }
+    if (!leido.ok) { U.aviso('Revisa «' + nombre + '»: ' + CamposClases.avisoDeAmbar(clase, escrito) + '.', 'ambar'); return false; }
     if (!leido.valor) return false;
     if (leido.valor === CamposClases.leer(clase, crudo).valor) return false;   /* el mismo valor: nada que guardar */
     var r;
@@ -130952,7 +131001,9 @@ var CambiarDato = (function () {
     catch (e) { U.fallo('No he podido guardar «' + nombre + '»', e); return false; }
     if (!r.ok) { U.aviso(r.aviso, 'ambar'); return false; }
     if (window.Notas) {
-      try { await Notas.anadirAuto(a, nombre + ': de ' + (CamposClases.mostrar(clase, crudo) || crudo) + ' a ' + CamposClases.mostrar(clase, leido.valor)); }
+      /* Fila 1032: una cuenta bancaria no se copia al Registro, solo que cambió. */
+      var textoRegistro = clase === 'iban' ? 'Cuenta bancaria cambiada' : nombre + ': de ' + (CamposClases.mostrar(clase, crudo) || crudo) + ' a ' + CamposClases.mostrar(clase, leido.valor);
+      try { await Notas.anadirAuto(a, textoRegistro); }
       catch (e2) { U.accesorio('Guardado, pero no he podido anotarlo en el registro', e2); }
     }
     if (window.DatosDelAsuntoVista) DatosDelAsuntoVista.alGuardarAlgo(a);
@@ -131271,6 +131322,97 @@ var BajaMatricula = (function () {
   };
 })();
 window.BajaMatricula = BajaMatricula;
+
+;
+/* ---- js/cuenta-bancaria-clase.js ---- */
+/* ============================================================
+   cuenta-bancaria-clase.js — «AITE - Cuenta bancaria» pasa sola a la clase
+   «Cuenta bancaria (IBAN)» (21-dic-2026, fila 1032,
+   docs/1032-DATO-CUENTA-BANCARIA.md).
+
+   Una pasada, una sola vez por centro, al entrar (o al montar la copia de
+   pruebas): el campo propio con ese nombre cambia de clase sin que nadie lo
+   toque; si no existe, se crea con esta clase (sin ponerlo en ningún tipo).
+   Los valores que ya hubiera no se tocan: una cuenta mal escrita se queda
+   como está y se enseña en ámbar (js/campos-clases.js).
+
+   La marca `cuenta-bancaria-iban.json` de `_GESTOR` dice que ya se hizo.
+   Nunca con solo consulta ni con un guardado en marcha.
+   ============================================================ */
+var CuentaBancariaClase = (function () {
+
+  var VERSION = 1;
+  var MARCA = 'cuenta-bancaria-iban.json';
+  var NOMBRE = 'AITE - Cuenta bancaria';
+  var corriendo = false;
+
+  function n(t) { return U.normalizar(String(t || '')).trim(); }
+  function gestor() { return window.Gestor && window.Gestor.carpetaGestor(); }
+
+  async function leerMarca() {
+    try { var m = await Carpetas.leerJson(gestor(), MARCA); return (m && m.version >= VERSION) ? m : null; }
+    catch (e) { return null; }
+  }
+
+  /* La pasada. `forzar`: aunque la marca esté puesta. Devuelve { cambiado, creado } o null si no ha corrido. */
+  async function pasada(opciones) {
+    var forzar = !!(opciones && opciones.forzar);
+    if (corriendo) return null;
+    if (window.SoloConsulta && SoloConsulta.activo()) return null;
+    if (window.ColaGuardado && ColaGuardado.hayGuardado()) return null;
+    if (!gestor() || !App.E) return null;
+    corriendo = true;
+    try {
+      if (!forzar && await leerMarca()) return null;
+      var r = { cambiado: false, creado: false };
+      var campos = await Campos.leer(App.E.gestor);
+      var propio = (campos.propios || []).filter(function (p) { return n(p.nombre) === n(NOMBRE); })[0];
+      if (!propio) {
+        campos = await Campos.guardarPropios(App.E.gestor, function (lista) {
+          lista.push({ id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), nombre: NOMBRE, clase: 'iban', valores: [] });
+          return lista;
+        });
+        r.creado = true;
+      } else if (propio.clase !== 'iban') {
+        campos = await Campos.guardarPropios(App.E.gestor, function (lista) {
+          lista.forEach(function (p) { if (p.id === propio.id) { p.clase = 'iban'; p.valores = []; } });
+          return lista;
+        });
+        r.cambiado = true;
+      }
+      App.E.campos = campos;
+      await Copias.guardar(gestor(), MARCA, { version: VERSION, aplicado: new Date().toISOString() });
+      return r;
+    } finally {
+      corriendo = false;
+    }
+  }
+
+  /* Al entrar: en segundo plano, nunca con un guardado en marcha; si falla, solo ámbar. */
+  var yaMirado = false;
+  function alEntrar() {
+    if (yaMirado || !window.App || !App.E || !App.E.gestor || !window.Gestor || !Gestor.carpetaGestor()) return;
+    yaMirado = true;
+    var intentos = 0;
+    (function turno() {
+      setTimeout(async function () {
+        if (window.ColaGuardado && ColaGuardado.hayGuardado() && ++intentos < 10) return turno();
+        if (window.Demo && Demo.montando) return;
+        /* La copia de pruebas y los navegadores automáticos solo la llevan con ?cuenta=1 (su demostración ya trae el campo). */
+        if ((/[?&]demo=1/.test(location.search) || navigator.webdriver) && !/[?&]cuenta=1/.test(location.search)) return;
+        try { await pasada(); }
+        catch (e) { U.accesorio('No he podido poner al día «' + NOMBRE + '»', e); }
+      }, 5000);
+    })();
+  }
+  if (window.Gestor && Gestor.alRefrescar) Gestor.alRefrescar.push(alEntrar);
+
+  return {
+    VERSION: VERSION, MARCA: MARCA, NOMBRE: NOMBRE, pasada: pasada,
+    _alEntrar: function () { yaMirado = false; alEntrar(); }
+  };
+})();
+window.CuentaBancariaClase = CuentaBancariaClase;
 
 ;
 /* ---- js/recorrido-tipo-ventana.js ---- */
@@ -139738,7 +139880,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -149751,7 +149893,16 @@ var EncargosDeClaude = (function () {
       if (!await TiposDesactivar.desactivarVarios([tipoDe(e.tipo)])) throw new Error('No se ha podido desactivar.');
     } else if (e.que === 'datoEnAsunto') {
       var r = asuntoYDato(e);
-      await CampoDesdeElAsuntoEscribir.escribirEnAsunto(r.a, r.clave, { valor: e.a });
+      /* Fila 1032: un dato con clase (importe, fecha, cuenta bancaria…) se valida y se guarda en su forma; si no encaja, no se escribe. */
+      var valorE = e.a;
+      var mp = /^propio:(.+)$/.exec(String(r.clave || ''));
+      var pp = mp ? ((App.E.campos && App.E.campos.propios) || []).filter(function (x) { return x && x.id === mp[1]; })[0] : null;
+      if (pp && window.CamposClases && CamposClases.esNueva(pp.clase)) {
+        var lei = CamposClases.leer(pp.clase, e.a);
+        if (!lei.ok) throw new Error('«' + e.dato + '»: ' + CamposClases.avisoDeAmbar(pp.clase, e.a));
+        valorE = lei.valor;
+      }
+      await CampoDesdeElAsuntoEscribir.escribirEnAsunto(r.a, r.clave, { valor: valorE });
       if (App.verAbiertos) await App.verAbiertos();
     }
   }
@@ -152090,7 +152241,7 @@ var BaseFilas = (function () {
 
   function camposDe(ficha) {
     var campos = (ficha && ficha.campos) || {};
-    return Object.keys(campos).map(function (k) {
+    return Object.keys(campos).filter(function (k) { return datosDelCampo(k).clase !== 'iban'; }).map(function (k) {   /* fila 1032: la cuenta no sale en las tablas de base/ */
       var d = datosDelCampo(k);
       var v = campos[k] && campos[k].valor;
       if ((d.clase === 'importe' || d.clase === 'numero') && v !== '' && v !== undefined && v !== null && isFinite(Number(v))) v = Number(v);
