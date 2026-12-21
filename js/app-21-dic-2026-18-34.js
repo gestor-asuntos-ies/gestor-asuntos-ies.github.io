@@ -20809,7 +20809,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '21-dic-2026 · 16:26';
+App.VERSION = '21-dic-2026 · 18:34';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20962,6 +20962,7 @@ App.VERSION = '21-dic-2026 · 16:26';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1038', fecha: '2026-12-21', texto: 'Con «Guía» encendida dentro de un asunto, decir dónde se hace una tarea es ahora un botón más de su línea, «Dónde se hace: Ninguno», «Séneca» o «Página de internet», que al pulsarlo abre las opciones debajo; ya no ocupa cuatro renglones. Además, «Cómo se hace» ya no sale escrito dos veces si habías desplegado la ⓘ antes de encender «Guía».' },
   { id: '1037', fecha: '2026-12-21', texto: 'Cuando llega a «Ha llegado» un correo de Jefatura con alumnos del aula de convivencia, su tarjeta lleva «Crear los asuntos del aula (N)»: se abre la pantalla con el correo a la izquierda y una fila por alumno, y al crear queda en el Registro de cada asunto quién lo comunicó, cuándo y solo la frase de ese alumno, con «Abrir en Gmail». El PDF del correo no se copia a la carpeta de nadie, porque nombra a los demás. Si se crean los tres, el correo sale de «Ha llegado» y queda leído en Gmail; si se crean dos, la tarjeta sigue con «Ya creados 2 asuntos por…». Si el mismo correo lo repartió un compañero, sale en gris con «Quitar de mi bandeja», y una respuesta del mismo hilo no propone el asunto de ningún alumno.' },
   { id: '1036', fecha: '2026-12-21', texto: 'En «Crear varios desde una lista» del aula de convivencia ya no importa cómo escriba Jefatura el mensaje: la aplicación busca en el texto a los alumnos que conoce y lee las fechas y los días de cada uno. La pantalla ocupa todo el ancho: a la izquierda el texto entero con los nombres señalados y a la derecha una fila por alumno, con la frase de la que sale. Lo dudoso sale en amarillo («Aquí puede faltar un alumno», nombres a medias, días no seguidos, alumnos que ya tienen otro asunto cercano con «Cambiar sus fechas»), y si el texto dice cuántos son y no salen todos, lo avisa.' },
   { id: '1034', fecha: '2026-12-21', texto: 'En «AITE - PAGO Y JUSTIFICACIÓN» hay una tarea nueva, «Apuntar la transferencia»: se escribe una sola vez la fecha en que Secretaría pagó y se pone en el asunto de cada alumno pagado, para el recibí. Cada alumno puede quedar «Pagado», «Todavía no» (sigue en ese listado) o «No se pudo pagar» (vuelve a la tabla para otro listado, con el aviso de revisar la cuenta). Si el banco devuelve un pago ya apuntado, se borra su fecha y vuelve a la tabla.' },
@@ -144687,13 +144688,13 @@ var AsuntoSinHitos = (function () {
         ((g.papel && window.TareaPapelPintar) ? TareaPapelPintar.botonHTML(g, a, puede) : '') +
         (g.ayuda && window.AyudasTareaAsunto ? AyudasTareaAsunto.filaHTML(g, a, puede) : '') +   /* fila 923: el botón de la ayuda o «Falta: …» */
         (window.AbrirPagina ? AbrirPagina.botonHTML(g, a) : '') +   /* fila 965: «Abrir en Séneca» o «Abrir la página» */
-        (como ? '<button type="button" class="ash-como-boton" aria-expanded="' + comoAbierto + '" aria-label="Cómo se hace" title="Cómo se hace">ⓘ</button>' : '') +
+        (como && !(gf && gf.id) ? '<button type="button" class="ash-como-boton" aria-expanded="' + comoAbierto + '" aria-label="Cómo se hace" title="Cómo se hace">ⓘ</button>' : '') +
         (notas.length ? '<button type="button" class="ash-notas-boton">💬' + (notas.length > 1 ? ' ' + notas.length : '') + '</button>' : '') +
         (puede ? '<button type="button" class="ash-menu-boton" aria-label="Más de esta tarea">⋮</button>' : '') +
         (gf && gf.id ? AsuntoGuiaEncendida.motivoHTML(gf) + AsuntoGuiaEncendida.mandosHTML(gf) : '') +   /* fila 922 */
       '</div>' + (gf && gf.id && g.papel ? AsuntoGuiaEncendida.fraseAparteHTML(g) : '') +
       (window.AsuntoGuiaCuando ? (gf ? AsuntoGuiaCuando.debajoHTML(g, a, abierto && !soloLectura()) : AsuntoGuiaCuando.apagadaHTML(g)) : '') +   /* fila 924: «Cuándo se hace» */
-      (comoAbierto ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) + (window.AyudasTareaAsunto ? AyudasTareaAsunto.debajoHTML(g, a, abierto) : '') + (window.AbrirPagina ? AbrirPagina.debajoHTML(g, a, abierto) : '') + (window.TareaGrupoPintar ? TareaGrupoPintar.debajoHTML(g, a, abierto) : '') +   /* fila 923; fila 965: «Dónde se hace»; fila 966: «N de M ▾» */
+      (comoAbierto && !(gf && gf.id) ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) + (window.AyudasTareaAsunto ? AyudasTareaAsunto.debajoHTML(g, a, abierto) : '') + (window.AbrirPagina ? AbrirPagina.debajoHTML(g) : '') + (window.TareaGrupoPintar ? TareaGrupoPintar.debajoHTML(g, a, abierto) : '') +   /* fila 923; fila 965: «Dónde se hace»; fila 966: «N de M ▾» */
       (window.TareaEspera ? TareaEspera.debajoHTML(g, puede) : '') + '</div>';   /* fila 702: la espera de la tarea */
   }
 
@@ -150240,8 +150241,8 @@ window.TareaGrupoAcciones = TareaGrupoAcciones;
    abrir-pagina-tarea.js — «Dónde se hace»: llevar a la pantalla de Séneca o a la página de internet de una tarea (fila 965, docs/965-LLEVAR-A-LA-PAGINA-DONDE-SE-HACE.md; tema 946).
 
    No es una acción: cualquier tarea de la guía puede llevar, además de su acción, `abrir: { tipo: 'seneca', ruta: [nombres del menú] }` o `abrir: { tipo: 'web', url }`
-   (en la guía, fuera de `ayuda`, que ya usa `donde` para «¿Dónde queda el papel?»). Con «Guía» encendida, bajo la tarea sale la línea «Dónde se hace: Ninguno · Una
-   pantalla de Séneca · Una página de internet», con «Ruta» (los nombres del menú tal como salen en Séneca, separados por «›») o «Dirección».
+   (en la guía, fuera de `ayuda`, que ya usa `donde` para «¿Dónde queda el papel?»). Con «Guía» encendida, la línea de botones de la tarea (js/asunto-guia-mas.js) lleva el último, «Dónde se hace: Ninguno · Séneca · Página de internet» (fila 1038, docs/1038-DONDE-SE-HACE-EN-LA-LINEA-DE-BOTONES.md):
+   al pulsarlo se abre debajo «Ninguno · Una pantalla de Séneca · Una página de internet», con «Ruta» (los nombres del menú tal como salen en Séneca, separados por «›») o «Dirección».
    En el asunto, junto a la frase, un botón pequeño «Abrir en Séneca» o «Abrir la página» (también en las tareas hechas, para consultar). Abrir no marca la tarea.
    - «Abrir la página»: la dirección, en una pestaña nueva (solo http o https; sin dar acceso a la pestaña de origen).
    - «Abrir en Séneca»: el robot (RobotSeneca.ir) pasa la pestaña de Séneca al frente y pulsa los menús de la ruta. Sin Séneca abierto o sin sesión: «Abre Séneca y entra;
@@ -150294,20 +150295,29 @@ var AbrirPagina = (function () {
 
   /* ---------- lo que se ve bajo la tarea: lo que ha pasado al pulsar, y la línea de la guía ---------- */
 
-  function dondeEditableHTML(g, a, ab) {
-    var id = idGuia(g), n = 'ap-' + esc(g.id), t = ab ? ab.tipo : '';
+  /* Fila 1038: el botón «Dónde se hace: …» de la línea de botones y su panel (se pinta desde AsuntoGuiaMas, solo con «Guía» encendida; abierto o cerrado solo se ve, no se guarda). */
+  var abiertos = {};   /* clave del asunto y de la tarea de la guía → true mientras el panel está a la vista */
+  function claveDe(a, g) { return a.nombre + '|' + idGuia(g); }
+  function puedeEditar(g) { var gf = g && g.guiaFila; return !!(gf && gf.id && !gf.gris && !gf.resto && !soloLectura()); }
+
+  function botonDondeHTML(g, a) {
+    if (!puedeEditar(g)) return '';
+    var ab = deTarea(a, g), t = ab ? ab.tipo : '';
+    return '<button type="button" class="agm-boton ap-donde-boton' + (t ? ' con' : '') + '" aria-expanded="' + !!abiertos[claveDe(a, g)] + '" title="Dónde se hace esta tarea">Dónde se hace: ' +
+      (t === 'seneca' ? 'Séneca' : t === 'web' ? 'Página de internet' : 'Ninguno') + '</button>';
+  }
+
+  function panelDondeHTML(g, a) {
+    if (!puedeEditar(g) || !abiertos[claveDe(a, g)]) return '';
+    var id = idGuia(g), ab = deTarea(a, g), n = 'ap-' + esc(g.id), t = ab ? ab.tipo : '';
     function op(valor, texto) { return '<label class="ay-op ap-op"><input type="radio" name="' + n + '" data-ap-tipo="' + valor + '"' + (t === valor ? ' checked' : '') + '> ' + texto + '</label>'; }
-    return '<div class="ap-donde" data-ap-guia="' + esc(id) + '"><b>Dónde se hace:</b> ' + op('', 'Ninguno') + op('seneca', 'Una pantalla de Séneca') + op('web', 'Una página de internet') +
+    return '<div class="agm-panel ap-donde" data-ap-guia="' + esc(id) + '">' + op('', 'Ninguno') + op('seneca', 'Una pantalla de Séneca') + op('web', 'Una página de internet') +
       (t === 'seneca' ? ' <label>Ruta <input type="text" class="campo ap-ruta" value="' + esc(textoDeRuta(ab.ruta)) + '" placeholder="Los nombres del menú tal como salen en Séneca, separados por ›" aria-label="Ruta en Séneca"></label>' : '') +
       (t === 'web' ? ' <label>Dirección <input type="text" class="campo ap-url" value="' + esc(ab.url) + '" placeholder="https://…" aria-label="Dirección de la página"></label>' : '') + '</div>';
   }
 
-  function debajoHTML(g, a, abierto) {
-    var h = '', ge = window.AsuntoGuiaEncendida, gf = g.guiaFila;
-    if (mensajes[g.id]) h += '<div class="ap-mensaje suave">' + esc(mensajes[g.id]) + '</div>';
-    var editable = !!(ge && gf && gf.id && !gf.gris && !gf.resto && abierto && !soloLectura() && ge.encendida(a, abierto));
-    if (editable) h += dondeEditableHTML(g, a, deTarea(a, g));
-    return h;
+  function debajoHTML(g) {
+    return mensajes[g.id] ? '<div class="ap-mensaje suave">' + esc(mensajes[g.id]) + '</div>' : '';
   }
 
   function decir(g, texto) {
@@ -150370,6 +150380,12 @@ var AbrirPagina = (function () {
       if (!completo(ab)) return;
       if (ab.tipo === 'web') abrirWeb(ab.url); else abrirSeneca(g, ab);
     };
+    var botonDonde = el.querySelector('.ap-donde-boton');
+    if (botonDonde) botonDonde.onclick = function () {
+      var k = claveDe(a, g);
+      if (abiertos[k]) delete abiertos[k]; else abiertos[k] = true;
+      AsuntoSinHitos.repintar();
+    };
     var donde = el.querySelector('.ap-donde');
     if (!donde) return;
     var gid = donde.dataset.apGuia;
@@ -150387,7 +150403,7 @@ var AbrirPagina = (function () {
   }
 
   return { limpiar: limpiar, rutaDeTexto: rutaDeTexto, textoDeRuta: textoDeRuta, completo: completo, esWeb: esWeb, deTarea: deTarea, botonHTML: botonHTML,
-           debajoHTML: debajoHTML, enganchar: enganchar };
+           debajoHTML: debajoHTML, botonDondeHTML: botonDondeHTML, panelDondeHTML: panelDondeHTML, enganchar: enganchar };
 })();
 window.AbrirPagina = AbrirPagina;
 
@@ -150979,7 +150995,8 @@ var AsuntoGuiaMas = (function () {
     var id = g.guiaFila.id, l = lineaDe(a, id), como = String(l.comoSeHace || '').trim(), quien = quienDe(l);
     return '<button type="button" class="agm-boton agm-como-boton' + (como ? ' con' : '') + '" aria-expanded="' + !!abiertos[clave(a, id, 'como')] + '" title="Cómo se hace esta tarea">Cómo se hace</button>' +
       (window.GuiaEsperaA ? '<button type="button" class="agm-boton agm-espera-boton' + (quien ? ' con' : '') + '" aria-expanded="' + !!abiertos[clave(a, id, 'espera')] +
-        '" title="A quién se espera después de hacerla">Después se espera a: ' + esc(quien || 'Nadie') + '</button>' : '');
+        '" title="A quién se espera después de hacerla">Después se espera a: ' + esc(quien || 'Nadie') + '</button>' : '') +
+      (window.AbrirPagina ? AbrirPagina.botonDondeHTML(g, a) : '');   /* fila 1038: «Dónde se hace», el último botón de la línea */
   }
 
   /* Los paneles que abren, debajo de la línea de botones (sin ventana). */
@@ -150993,6 +151010,7 @@ var AsuntoGuiaMas = (function () {
     if (window.GuiaEsperaA && abiertos[clave(a, id, 'espera')]) {
       h += '<div class="agm-panel agm-espera-panel" data-guia="' + esc(id) + '">' + GuiaEsperaA.selectorHTML(l).replace(/gsh-d-espera/g, 'agm-espera-' + esc(id)) + '</div>';
     }
+    if (window.AbrirPagina) h += AbrirPagina.panelDondeHTML(g, a);   /* fila 1038 */
     return h;
   }
 
