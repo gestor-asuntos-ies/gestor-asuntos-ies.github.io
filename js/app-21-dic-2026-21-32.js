@@ -601,7 +601,7 @@ var AyudasNucleo = AyudasNucleo || {};
     'control-registro-abrir': 'Abre la pantalla que compara los listados de Séneca con los asuntos.',
     'actividades-abrir': 'Abre la lista de actividades extraescolares.',
     'etiquetas-abrir': 'Abre la pantalla para imprimir etiquetas de alumnado o de personal.',
-    'plantillas-abrir': 'Abre la lista de plantillas de Word y de correo.',
+    'plantillas-abrir': 'Abre la lista de plantillas de documentos y de correo.',
     'fases-anadir': 'Crea una fase nueva para agrupar hitos. Las fases nuevas solo se crean aquí.',
     'sitios-abrir': 'Abre el mapa de sitios donde se hacen las tareas, para cambiarles el nombre, borrarlos o crear nuevos.',
     'precios-abrir': 'Abre la lista de precios de lo que se cobra, con la historia de cada precio.',
@@ -821,7 +821,7 @@ var AyudasNucleo = AyudasNucleo || {};
     'abrir para imprimir': 'Abre el documento listo para imprimir.',
     'abrir el control del registro': 'Abre la pantalla que compara los listados de Séneca con los asuntos.',
     'abrir las etiquetas': 'Abre la pantalla para imprimir etiquetas de alumnado o de personal.',
-    'abrir las plantillas': 'Abre la lista de plantillas de Word y de correo.',
+    'abrir las plantillas': 'Abre la lista de plantillas de documentos y de correo.',
     'activarlo': 'Vuelve a activar este tipo de asunto, que estaba apartado.',
     'actualizar el catálogo': 'Vuelve a leer la lista de impresos por si hay alguno nuevo.',
     'adjuntar documento': 'Adjunta un documento de tu ordenador a la nota.',
@@ -20809,7 +20809,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '21-dic-2026 · 19:01';
+App.VERSION = '21-dic-2026 · 21:32';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20962,6 +20962,7 @@ App.VERSION = '21-dic-2026 · 19:01';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1042', fecha: '2026-12-21', texto: 'Ya puedes tener a mano los formularios del centro en PDF, también los escaneados, sin esperar a convertirlos en plantillas de Word. En Herramientas › Plantillas, la pestaña «Word» se llama ahora «Documentos»: «+ Nueva plantilla» admite un PDF («Traer un fichero del ordenador…») y «Traer varios PDF…» da de alta muchos de golpe con una tabla. En el asunto, «Generar documento ▾» los ofrece con la marca «PDF»: al elegirlo se abre el PDF tal cual, con «Imprimir» (deja una línea en el registro, sin guardar copia) y «Enviar por correo» (al salir el correo queda una copia en el asunto). «Sustituir el fichero…» cambia un PDF por un Word, o al revés.' },
   { id: '1040', fecha: '2026-12-21', texto: 'Al corregir los datos de una persona con el nombre de pila muy largo, los asuntos abiertos cuya carpeta lleva su nombre acortado (los nombres siguientes, en inicial) cambian de nombre como los demás y salen en la ventana que enseña antes qué carpetas cambian; la carpeta nueva lleva el nombre acortado si pasa de 40 caracteres y entero si no. Lo mismo al unir una ficha hecha a mano, al pasarla a Administraciones y con los botones de «Buscar cambios de nombre anteriores».' },
   { id: '1039', fecha: '2026-12-21', texto: 'En «Buscar cambios de nombre anteriores» ya no salen las carpetas que llevan el nombre de hoy de la persona acortado como lo acorta la aplicación (cuando el nombre de pila pasa de 40 caracteres): están bien y no hay nada que decidir.' },
   { id: '1038', fecha: '2026-12-21', texto: 'Con «Guía» encendida dentro de un asunto, decir dónde se hace una tarea es ahora un botón más de su línea, «Dónde se hace: Ninguno», «Séneca» o «Página de internet», que al pulsarlo abre las opciones debajo; ya no ocupa cuatro renglones. Además, «Cómo se hace» ya no sale escrito dos veces si habías desplegado la ⓘ antes de encender «Guía».' },
@@ -58407,7 +58408,7 @@ var PersonasDelGrupo = (function () {
     try { await Plantillas.cargarReciente(App.E.gestor, 60000); } catch (e) { /* con lo que haya */ }
     var h = hitoActual(a);
     var g = (window.HitosGenerar && HitosGenerar.grupos && HitosGenerar.grupos(a, h)) || { delPaso: [], delTipo: [] };
-    var todas = g.delPaso.concat(g.delTipo);
+    var todas = g.delPaso.concat(g.delTipo).filter(function (p) { return !Plantillas.esPdf(p); });   /* fila 1042: un PDF no se genera para cada persona */
     /* Fila 306: en un asunto de actividad, la plantilla de participación del profesorado no se ofrece. */
     if (window.Actividades && Actividades.tieneActividad(a)) todas = todas.filter(function (p) { return !Actividades.esPlantillaVieja(p); });
     if (window.RelacionGrupo) todas = await RelacionGrupo.sinLasDelGrupo(todas, a);   /* fila 806: la relación del grupo se hace una sola vez, desde «Generar documento ▾» de la cabecera */
@@ -69927,6 +69928,9 @@ var Plantillas = (function () {
     documentoPorId: documentoPorId, enMemoria: function () { return cache; },
     deTipo: deTipo, idNuevo: idNuevo, rellenar: rellenar, tieneLoQueFalta: tieneLoQueFalta,
     documentosDeTipo: documentosDeTipo, idNuevoDocumento: idNuevoDocumento,
+    /* Fila 1042: una plantilla en PDF se entrega tal cual (su fichero acaba en .pdf; sin clave nueva en plantillas.json). */
+    conMarca: function (p) { return (p && p.nombre || '') + (p && /\.pdf$/i.test(String(p.fichero || '')) ? ' · PDF' : ''); },   /* fila 1042: el nombre con la marca «PDF» en los menús */
+    esPdf: function (p) { return !!(p && /\.pdf$/i.test(String((p && p.fichero) || ''))); },
     /* Fila 133: lo que usa js/plantillas-valores.js (valoresDeAsunto, que
        vive allí y se cuelga de este mismo objeto con su nombre de siempre). */
     _interno: {
@@ -79157,7 +79161,7 @@ window.ExportarInforme = ExportarInforme;
           var b = document.createElement('button');
           b.type = 'button';
           b.className = 'boton pd-elegir-opcion';
-          b.textContent = p.nombre;
+          b.textContent = Plantillas.conMarca(p);
           b.onclick = function () { cerrar(); resolverUnaVez(p); };
           $('pd-elegir-lista').appendChild(b);
         });
@@ -79340,6 +79344,11 @@ window.ExportarInforme = ExportarInforme;
      `opciones`, exactamente lo de siempre. */
   async function generarDocumento(asunto, plantillaDoc, modo, opciones) {
     var hito = (opciones && opciones.hito) || null;
+    /* Fila 1042: una plantilla en PDF se entrega tal cual: no se rellena ni se guarda nada, se abre para imprimir o enviar. */
+    if (window.Plantillas.esPdf(plantillaDoc)) {
+      if (window.PlantillaPdf) await PlantillaPdf.abrir(asunto, plantillaDoc, { hito: hito, idPasoGuion: opciones && opciones.idPasoGuion });
+      return;
+    }
     var buffer = await leerConMembrete(plantillaDoc);
     if (!buffer) return;
 
@@ -79587,7 +79596,7 @@ window.ExportarInforme = ExportarInforme;
   var refrescarSeccionActual = function () {};
 
   /* Pinta, dentro de `contenedor`, solo las plantillas de documento de
-     `tipo`. Se llama desde la sección "Plantilla de documento de Word"
+     `tipo`. Se llama desde la sección "Plantilla de documento"
      de la pantalla de un tipo (js/ajustes-tipo.js). */
   async function pintarDeTipo(contenedor, tipo) {
     if (!contenedor) return;
@@ -79605,7 +79614,7 @@ window.ExportarInforme = ExportarInforme;
 
     contenedor.innerHTML =
       '<p class="nota">También puedes crear una plantilla desde un documento de un asunto: en su menú ⋮, «Convertir en plantilla».</p>' +
-      '<p class="explica">Sube antes el .docx a la nube (Dropbox o Google Drive), dentro de la carpeta de asuntos ' +
+      '<p class="explica">Sube antes el fichero (Word o PDF) a la nube (Dropbox o Google Drive), dentro de la carpeta de asuntos ' +
       'abiertos, en <code>_GESTOR/PLANTILLAS</code>. Aquí se cuelga de este tipo: el botón ' +
       '"Generar documento" de la ficha saca una copia ya rellena, sin preguntar nada.</p>' +
       '<div id="tipo-pd-lista" class="rejilla-tipos"></div>' +
@@ -79626,7 +79635,7 @@ window.ExportarInforme = ExportarInforme;
   function tarjetaDePlantillaDoc(p) {
     var div = document.createElement('div');
     div.className = 'tarjeta-tipo' + (Plantillas.enUso(p) ? '' : ' tarjeta-fuera-de-uso');
-    div.innerHTML = '<div class="nombre-tipo">' + U.escapar(p.nombre) + '</div>' +
+    div.innerHTML = '<div class="nombre-tipo">' + U.escapar(p.nombre) + (Plantillas.esPdf(p) ? ' <span class="pt-etiqueta pt-etiqueta-pdf">PDF</span>' : '') + '</div>' +
       (Plantillas.enUso(p) ? '' : '<div class="suave">' + U.escapar(PlantillasFueraDeUso.etiqueta(p)) + '</div>') +
       '<div class="suave">' + U.escapar(p.tipo) + '  ·  ' + U.escapar(p.categoria) + '</div>' +
       '<div class="suave">' + U.escapar(p.fichero) + '</div>';
@@ -79635,12 +79644,13 @@ window.ExportarInforme = ExportarInforme;
     acciones.className = 'acciones';
     acciones.style.marginTop = '8px';
 
+    var esPdf = Plantillas.esPdf(p);   /* fila 1042: un PDF no se retoca */
     var retocar = document.createElement('button');   /* fila 322: cambiar trozos del texto del Word */
     retocar.type = 'button';
     retocar.className = 'boton';
     retocar.textContent = 'Retocar';
     retocar.onclick = function () { return PlantillaRetocarPantalla.abrir(p, refrescarSeccionActual); };
-    acciones.appendChild(retocar);
+    if (!esPdf) acciones.appendChild(retocar);
 
     var editar = document.createElement('button');
     editar.type = 'button';
@@ -79677,7 +79687,7 @@ window.ExportarInforme = ExportarInforme;
       var carpeta = await I.carpetaDePlantillas();
       var lista = await Carpetas.ficheros(carpeta);
       return lista.map(function (f) { return f.nombre; }).filter(function (n) {
-        return /\.docx$/i.test(n);
+        return /\.(docx|pdf)$/i.test(n);   /* fila 1042: también los PDF (formularios del centro) */
       }).sort();
     } catch (e) { return []; }
   }
@@ -79713,7 +79723,7 @@ window.ExportarInforme = ExportarInforme;
 
     function opcionesFicheros() {
       if (!ficheros.length) {
-        return '<option value="">(no hay ningún .docx en _GESTOR/PLANTILLAS)</option>';
+        return '<option value="">(no hay ningún Word ni PDF en _GESTOR/PLANTILLAS)</option>';
       }
       return ficheros.map(function (n) {
         return '<option value="' + U.escapar(n) + '"' +
@@ -79732,9 +79742,10 @@ window.ExportarInforme = ExportarInforme;
         '<div><label class="etiqueta">Tipo de asunto</label>' +
           '<select id="pd-tipo" class="campo">' + opcionesTipos(categoriaInicial) + '</select></div>' +
       '</div>' +
-      '<label class="etiqueta">Fichero de Word</label>' +
+      '<label class="etiqueta">Fichero (Word o PDF)</label>' +
       '<select id="pd-fichero" class="campo">' + opcionesFicheros() + '</select>' +
-      '<p class="pf-traer"><button type="button" class="boton" id="pd-traer-word">Traer un Word del ordenador…</button></p>' +
+      '<p class="pf-traer"><button type="button" class="boton" id="pd-traer-word">Traer un fichero del ordenador…</button></p>' +
+      '<p class="nota oculto" id="pd-nota-pdf">Un PDF se entrega tal cual, sin rellenar nada: se abre para imprimirlo o enviarlo por correo.</p>' +
       '<label class="etiqueta">Nombre de la plantilla</label>' +
       '<input id="pd-nombre" class="campo" value="' + U.escapar((existente && existente.nombre) || '') + '">' +
       '<div class="dos-columnas">' +
@@ -79745,6 +79756,7 @@ window.ExportarInforme = ExportarInforme;
           '<input id="pd-texto" class="campo" value="' + U.escapar((existente && existente.texto) || '') + '"></div>' +
       '</div>' +
       '<p class="nota">Con esas dos piezas y la fecha de hoy se monta el nombre del documento generado.</p>' +
+      '<div id="pd-solo-word">' +
       '<div class="dos-columnas">' +
         '<div><label class="etiqueta">Quien firma</label>' +
           '<select id="pd-firmante" class="campo">' + opcionesFirmante + '</select></div>' +
@@ -79757,12 +79769,21 @@ window.ExportarInforme = ExportarInforme;
       '<label class="pd-con-logo"><input type="checkbox" id="pd-con-logo"' +
         (existente && existente.conLogoCentro === false ? '' : ' checked') + '> Con el logo del centro</label>' +
       '<p class="nota">En el membrete, a la derecha (Ajustes → El centro → Membrete). Sin marcar, esa parte sale en blanco.</p>' +
-      (existente ? '<div id="pd-sitio-membrete"></div>' : '');
+      (existente ? '<div id="pd-sitio-membrete"></div>' : '') +
+      '</div>';   /* fin de #pd-solo-word (fila 1042: con un PDF no se pregunta quien firma, ni el visto bueno, ni el logo) */
 
     function enganchar() {
     $('pd-categoria').onchange = function () {
       $('pd-tipo').innerHTML = opcionesTipos($('pd-categoria').value);
     };
+    /* Fila 1042: con un PDF elegido se esconden «Quien firma», «Visto bueno» y «Con el logo del centro». */
+    function segunFichero() {
+      var pdf = /\.pdf$/i.test($('pd-fichero').value || '');
+      $('pd-solo-word').classList.toggle('oculto', pdf);
+      $('pd-nota-pdf').classList.toggle('oculto', !pdf);
+    }
+    $('pd-fichero').addEventListener('change', segunFichero);
+    segunFichero();
     /* Fila 819: aviso (y botón) si el Word no tiene sitio para el membrete. */
     if (existente && window.PlantillaSitioMembrete) PlantillaSitioMembrete.enganchar($('pd-sitio-membrete'), $('pd-fichero'));
     /* Fila 320: traer el .docx del ordenador sin copiarlo antes a Dropbox; queda elegido en el desplegable. */
@@ -79770,7 +79791,7 @@ window.ExportarInforme = ExportarInforme;
     if (traer) {
       if (window.SoloConsulta && SoloConsulta.activo()) traer.disabled = true;
       traer.onclick = async function () {
-        var nombreNuevo = await PlantillasFichero.traerWord();
+        var nombreNuevo = await PlantillasFichero.traerWord(null, true);
         if (!nombreNuevo) return;
         var sel = $('pd-fichero');
         if (!sel) return;
@@ -79779,6 +79800,7 @@ window.ExportarInforme = ExportarInforme;
         o.value = nombreNuevo; o.textContent = nombreNuevo;
         sel.appendChild(o);
         sel.value = nombreNuevo;
+        sel.dispatchEvent(new Event('change'));
       };
     }
 
@@ -79795,6 +79817,12 @@ window.ExportarInforme = ExportarInforme;
     var firmante = $('pd-firmante').value;
     var vistoBueno = $('pd-visto-bueno').value;
     var conLogoCentro = !$('pd-con-logo') || $('pd-con-logo').checked;
+    /* Fila 1042: con un PDF no se tocan quien firma, el visto bueno ni el logo que ya hubiera: valdrán si vuelve a ser un Word. */
+    if (/\.pdf$/i.test(fichero)) {
+      firmante = existente ? (existente.firmante || '') : '';
+      vistoBueno = existente ? (existente.vistoBueno || '') : '';
+      conLogoCentro = existente ? existente.conLogoCentro !== false : true;
+    }
 
     if (!nombre || !tipo || !fichero || !tipoDocumento) {
       U.aviso('Hace falta el nombre, el tipo, el fichero y el tipo de documento.', 'malo');
@@ -79963,6 +79991,8 @@ window.PlantillasUso = PlantillasUso;
 
    Los .docx viven en `_GESTOR/PLANTILLAS`. Aquí nunca se borra uno: al
    sustituir, el de antes se queda donde estaba (y «Deshacer» vuelve a él).
+   Fila 1042: también un .pdf (un formulario del centro, tal cual): el PDF se
+   comprueba por su cabecera `%PDF-` y «Sustituir el fichero…» admite uno u otro.
    Primero se escribe el fichero y después `plantillas.json`.
    ============================================================ */
 var PlantillasFichero = (function () {
@@ -79971,26 +80001,27 @@ var PlantillasFichero = (function () {
   function carpeta() { return PlantillasDocumento._interno.carpetaDePlantillas(); }
 
   /* Un nombre que no pise a ninguno de la carpeta: «Nombre.docx», «Nombre (2).docx»… */
-  async function ficheroLibre(dir, base) {
+  async function ficheroLibre(dir, base, extension) {
+    var ext = extension || '.docx';
     var existentes = (await Carpetas.ficheros(dir)).map(function (f) { return sin(f.nombre); });
-    var nombre = base + '.docx', n = 2;
-    while (existentes.indexOf(sin(nombre)) !== -1) { nombre = base + ' (' + n + ').docx'; n++; }
+    var nombre = base + ext, n = 2;
+    while (existentes.indexOf(sin(nombre)) !== -1) { nombre = base + ' (' + n + ')' + ext; n++; }
     return nombre;
   }
 
   /* De «Mi certificado (3).docx» a «Mi certificado (3)»: sin ruta ni extensión ni caracteres que Windows no admite. */
   function baseDe(nombre) {
-    var b = String(nombre || 'plantilla').replace(/^.*[\\/]/, '').replace(/\.docx$/i, '').replace(/[<>:"|?*]/g, ' ').replace(/\s+/g, ' ').trim();
+    var b = String(nombre || 'plantilla').replace(/^.*[\\/]/, '').replace(/\.(docx|pdf)$/i, '').replace(/[<>:"|?*]/g, ' ').replace(/\s+/g, ' ').trim();
     return b || 'plantilla';
   }
 
   /* Elige un .docx del ordenador. Devuelve el File, o null si se cierra el cuadro sin elegir. Un <input type="file">,
      para que las pruebas y el revisor puedan darle un fichero. */
-  function elegirWord() {
+  function elegirWord(admitePdf) {
     return new Promise(function (resolver) {
       var entrada = document.createElement('input');
       entrada.type = 'file';
-      entrada.accept = '.docx';
+      entrada.accept = admitePdf ? '.docx,.pdf' : '.docx';
       entrada.style.display = 'none';
       var hecho = false;
       function fin(valor) { if (hecho) return; hecho = true; if (entrada.parentNode) entrada.parentNode.removeChild(entrada); resolver(valor); }
@@ -80011,22 +80042,40 @@ var PlantillasFichero = (function () {
     } catch (e) { return { ok: false, motivo: 'no es un documento de Word' }; }
   }
 
+  /* ¿Es un PDF de verdad? Empieza por `%PDF-` (los escaneados también). */
+  async function comprobarPdf(file) {
+    try {
+      var cabecera = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+      var texto = String.fromCharCode.apply(null, Array.prototype.slice.call(cabecera));
+      return texto.indexOf('%PDF-') !== -1 ? { ok: true } : { ok: false, motivo: 'no es un PDF' };
+    } catch (e) { return { ok: false, motivo: 'no es un PDF' }; }
+  }
+
+  /* Un Word o un PDF, según su extensión (fila 1042). */
+  async function comprobarFichero(file) {
+    var nombre = String((file && file.name) || '');
+    if (/\.pdf$/i.test(nombre)) return comprobarPdf(file);
+    if (/\.docx$/i.test(nombre)) return comprobarWord(file);
+    return { ok: false, motivo: 'no es un documento de Word ni un PDF' };
+  }
+
   /* Elige, comprueba y guarda un .docx en `_GESTOR/PLANTILLAS` con un nombre libre.
      Devuelve el nombre guardado, o null (cerrado el cuadro, o avisado el problema). `antesDeEscribir(nombre)` puede
      devolver false para no escribir nada (la pregunta de «Sustituir el fichero»). */
-  async function traerWord(antesDeEscribir) {
-    var file = await elegirWord();
+  async function traerWord(antesDeEscribir, admitePdf) {
+    var file = await elegirWord(admitePdf);
     if (!file) return null;
-    var c = await comprobarWord(file);
+    var esPdf = /\.pdf$/i.test(file.name || '');
+    var c = admitePdf ? await comprobarFichero(file) : await comprobarWord(file);
     if (!c.ok) { U.aviso('No he podido usar «' + file.name + '»: ' + c.motivo + '.', 'malo'); return null; }
     try {
       var dir = await carpeta();
-      var nombre = await ficheroLibre(dir, baseDe(file.name));
+      var nombre = await ficheroLibre(dir, baseDe(file.name), esPdf ? '.pdf' : '.docx');
       if (antesDeEscribir && (await antesDeEscribir(nombre)) === false) return null;
       await PlantillasDocumento._interno.guardarBlobEnCarpeta(dir, nombre, file);
       return nombre;
     } catch (e) {
-      U.aviso('No he podido guardar el Word: ' + U.mensajeDeError(e), 'malo');
+      U.aviso('No he podido guardar el fichero: ' + U.mensajeDeError(e), 'malo');
       return null;
     }
   }
@@ -80040,7 +80089,7 @@ var PlantillasFichero = (function () {
   async function preguntarAlcance(otras, titulo) {
     if (!otras.length) return 'sola';
     var eleccion = '';
-    var cuerpo = '<p>Este Word lo usan también: ' + U.escapar(otras.map(function (x) { return x.nombre; }).join(', ')) + '.</p>' +
+    var cuerpo = '<p>Este fichero lo usan también: ' + U.escapar(otras.map(function (x) { return x.nombre; }).join(', ')) + '.</p>' +
       '<p><button type="button" class="boton" id="pf-solo-esta">Solo en esta</button></p>';
     var promesa = U.preguntar(titulo || 'Sustituir el fichero', cuerpo, 'En todas');
     var solo = document.getElementById('pf-solo-esta');
@@ -80099,16 +80148,351 @@ var PlantillasFichero = (function () {
       if (!a) return false;   /* Cancelar: no se escribe nada */
       alcance = a;
       return true;
-    });
+    }, true);   /* fila 1042: un Word por un PDF, un PDF por un Word, o uno por otro de su clase */
     if (!nuevo) return false;
     return apuntarAlNuevo(p, nuevo, alcance, alTerminar, { hecho: 'Fichero sustituido.', devuelto: 'Fichero devuelto al de antes.' });
   }
 
-  return { ficheroLibre: ficheroLibre, baseDe: baseDe, elegirWord: elegirWord, comprobarWord: comprobarWord, traerWord: traerWord,
+  return { ficheroLibre: ficheroLibre, baseDe: baseDe, elegirWord: elegirWord, comprobarWord: comprobarWord, comprobarPdf: comprobarPdf, comprobarFichero: comprobarFichero, traerWord: traerWord,
     otrasConElMismoFichero: otrasConElMismoFichero, preguntarAlcance: preguntarAlcance, guardarBytes: guardarBytes,
     apuntarAlNuevo: apuntarAlNuevo, sustituir: sustituir };
 })();
 window.PlantillasFichero = PlantillasFichero;
+
+;
+/* ---- js/plantilla-pdf.js ---- */
+/* ============================================================
+   plantilla-pdf.js — una plantilla en PDF, tal cual (fila 1042,
+   docs/1042-FORMULARIOS-DEL-CENTRO-EN-PDF.md).
+
+   Una plantilla de documento puede ser un PDF (un formulario del centro,
+   a menudo escaneado). No se rellena ni se le quita nada. Al elegirla en
+   «Generar documento ▾» (o desde una tarea de generar) no se guarda
+   nada: se abre aquí en grande, con tres botones:
+
+     - «Imprimir»: el cuadro de imprimir del navegador y una línea en el
+       registro del asunto («Impreso el formulario «…»»). No guarda copia
+       ni gasta número de documento. La línea se apunta al pulsar (la app
+       no puede saber si luego se canceló la impresión) y una sola vez
+       mientras la ventana siga abierta.
+     - «Enviar por correo»: el cuadro de Correo de siempre con el PDF ya
+       marcado como adjunto «aún sin guardar» (js/correo-adjuntos.js). Al
+       salir el correo queda en el asunto una copia, con su número, su
+       nombre normal y su tipo de documento. Cerrado sin enviar, no queda
+       nada.
+     - «Cerrar» (y Escape).
+
+   Con «solo consultar» o un directivo: se puede ver; imprimir no apunta
+   nada; enviar no sale.
+   ============================================================ */
+var PlantillaPdf = (function () {
+
+  var capa = null;
+  var actual = null;   /* { asunto, p, blob, url, hito, idPasoGuion, apuntado } */
+
+  function consulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function directivo() { return !!(window.Perfil && Perfil.esDirectivo && Perfil.esDirectivo()); }
+  function sinEscritura() { return consulta() || directivo(); }
+
+  /* El PDF de la plantilla, leído de `_GESTOR/PLANTILLAS`. null (con su aviso) si no se encuentra o no se puede leer. */
+  async function leer(p) {
+    try {
+      var dir = await PlantillasDocumento._interno.carpetaDePlantillas();
+      var h = await dir.getFileHandle(p.fichero);
+      return await h.getFile();
+    } catch (e) {
+      U.aviso('No encuentro «' + p.fichero + '» en _GESTOR/PLANTILLAS.', 'malo');
+      return null;
+    }
+  }
+
+  function construir() {
+    if (capa) return;
+    capa = document.createElement('div');
+    capa.id = 'pdf-formulario';
+    capa.className = 'word-visor pdf-formulario oculto';
+    capa.innerHTML =
+      '<div class="word-visor-barra">' +
+        '<span class="word-visor-nombre"></span>' +
+        '<span class="word-visor-botones">' +
+          '<button type="button" class="boton boton-principal pdf-formulario-imprimir">Imprimir</button>' +
+          '<button type="button" class="boton pdf-formulario-enviar">Enviar por correo</button>' +
+          '<button type="button" class="boton pdf-formulario-cerrar">Cerrar</button>' +
+        '</span>' +
+      '</div>' +
+      '<div class="pdf-formulario-hoja"></div>';
+    document.body.appendChild(capa);
+    capa.querySelector('.pdf-formulario-cerrar').onclick = cerrar;
+    capa.querySelector('.pdf-formulario-imprimir').onclick = imprimir;
+    capa.querySelector('.pdf-formulario-enviar').onclick = enviar;
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && abierto() && !visibleOtroCuadro()) cerrar(); });
+  }
+
+  function visibleOtroCuadro() { var c = document.getElementById('capa'); return !!(c && !c.classList.contains('oculto')); }
+
+  function abierto() { return !!(capa && !capa.classList.contains('oculto')); }
+
+  /* Abre el PDF de la plantilla `p` para el asunto. `op`: { hito, idPasoGuion } si viene de una tarea o de un hito.
+     Devuelve cuando la ventana está a la vista (no espera a que se cierre). */
+  async function abrir(asunto, p, op) {
+    var blob = await leer(p);
+    if (!blob) return false;
+    construir();
+    if (actual && actual.url) URL.revokeObjectURL(actual.url);
+    op = op || {};
+    var pdf = blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' });
+    actual = { asunto: asunto, p: p, blob: pdf, url: URL.createObjectURL(pdf), hito: op.hito || null, idPasoGuion: op.idPasoGuion || '', apuntado: false };
+    capa.querySelector('.word-visor-nombre').textContent = p.nombre;
+    var sinAsunto = !asunto;   /* «Ver» desde la pantalla de plantillas: sin asunto no hay dónde apuntar ni enviar */
+    capa.querySelector('.pdf-formulario-enviar').classList.toggle('oculto', sinAsunto);
+    capa.querySelector('.pdf-formulario-enviar').disabled = sinEscritura();
+    capa.querySelector('.pdf-formulario-enviar').title = sinEscritura() ? 'Aquí no se puede enviar' : '';
+    var hoja = capa.querySelector('.pdf-formulario-hoja');
+    hoja.innerHTML = '';
+    var marco = document.createElement('iframe');
+    marco.className = 'pdf-formulario-marco';
+    marco.title = p.nombre;
+    marco.src = actual.url;
+    hoja.appendChild(marco);
+    capa.classList.remove('oculto');
+    document.body.classList.add('con-word-visor');
+    return true;
+  }
+
+  function cerrar() {
+    if (!capa) return;
+    capa.classList.add('oculto');
+    document.body.classList.remove('con-word-visor');
+    capa.querySelector('.pdf-formulario-hoja').innerHTML = '';
+    if (actual && actual.url) URL.revokeObjectURL(actual.url);
+    actual = null;
+  }
+
+  /* Lo que se apunta cuando se imprime o sale el correo: la tarea de generar queda hecha. */
+  async function marcarTarea(x) {
+    var asunto = x.asunto, hito = x.hito;
+    if (!hito || !window.Hitos) return;
+    try {
+      if (x.idPasoGuion && Hitos.marcarGuion) await Hitos.marcarGuion(asunto.nombre, hito.id, x.idPasoGuion, { hecho: true });
+      else if (Hitos.marcarGuionPorAccion) await Hitos.marcarGuionPorAccion(asunto, hito.id, 'generar');
+      if (window.HitosPanel && HitosPanel.programarRepintado) HitosPanel.programarRepintado();
+    } catch (e) { U.accesorio('No he podido marcar la tarea', e); }
+  }
+
+  /* La línea del registro: al hito si lo hay (su historia), si no a la libreta del asunto; nunca las dos. */
+  async function apuntar(x, texto) {
+    try {
+      if (x.hito && window.Hitos) await Hitos.anadirNota(x.asunto.nombre, x.hito.id, texto);
+      else if (window.Notas) await Notas.anadirAuto(x.asunto, texto);
+    } catch (e) { U.accesorio('No he podido apuntarlo en el registro del asunto', e); }
+  }
+
+  async function imprimir() {
+    var x = actual;
+    if (!x) return;
+    var marco = capa.querySelector('.pdf-formulario-marco');
+    var impreso = false;
+    try {
+      if (marco && marco.contentWindow) { marco.contentWindow.focus(); marco.contentWindow.print(); impreso = true; }
+    } catch (e) { impreso = false; }
+    if (!impreso) U.aviso('No he podido abrir la ventana de imprimir desde aquí. Usa el botón de imprimir del visor del navegador.', 'ambar');
+    if (!x.asunto || sinEscritura() || x.apuntado) return;
+    x.apuntado = true;   /* una sola línea mientras siga abierta, aunque se pulse varias veces */
+    await apuntar(x, 'Impreso el formulario «' + x.p.nombre + '»');
+    await marcarTarea(x);
+  }
+
+  async function enviar() {
+    var x = actual;
+    if (!x || !x.asunto || sinEscritura() || !window.CorreoNucleo || !window.CorreoAdjuntos) return;
+    var marca = '«' + x.p.nombre + '» · PDF aún sin guardar';
+    CorreoAdjuntos.ponerPendiente({
+      marca: marca, blob: x.blob, plantilla: x.p, nombre: '', numero: '', guardado: false,
+      alEnviar: function () { return marcarTarea(x); }
+    });
+    try { await CorreoNucleo.abrirCuadro(x.asunto, false, { adjuntosMarcados: [marca] }); }
+    finally { CorreoAdjuntos.quitarPendiente(); }
+  }
+
+  /* «Ver» una plantilla en PDF desde Herramientas › Plantillas: se mira, sin asunto. */
+  function ver(p) { return abrir(null, p, {}); }
+
+  return { ver: ver, abrir: abrir, cerrar: cerrar, abierto: abierto, imprimir: imprimir, enviar: enviar, leer: leer };
+})();
+window.PlantillaPdf = PlantillaPdf;
+
+;
+/* ---- js/plantillas-pdf-varios.js ---- */
+/* ============================================================
+   plantillas-pdf-varios.js — «Traer varios PDF…» (fila 1042,
+   docs/1042-FORMULARIOS-DEL-CENTRO-EN-PDF.md).
+
+   Junto a «+ Nueva plantilla» de Herramientas › Plantillas › Documentos.
+   Se eligen varios PDF a la vez y sale una tabla con una línea por
+   fichero: fichero, tipo de asunto (se busca escribiendo), nombre
+   (propuesto con el del fichero) y tipo de documento (se busca
+   escribiendo). «Guardar» da de alta las líneas completas; las
+   incompletas se quedan en la tabla diciendo qué falta. Una línea se
+   puede quitar. Los ficheros van a `_GESTOR/PLANTILLAS` con un nombre
+   libre (nunca se pisa uno) y las plantillas se apuntan de una vez.
+   ============================================================ */
+var PlantillasPdfVarios = (function () {
+
+  var filas = [];       /* [{ id, file, nombre, tipo, tipoDoc, error, falta }] */
+  var contador = 0;
+  var alTerminarActual = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function n(t) { return U.normalizar(String(t || '')); }
+
+  /* Elige varios PDF del ordenador. Devuelve la lista de File (vacía si se cierra el cuadro sin elegir). */
+  function elegirVarios() {
+    return new Promise(function (resolver) {
+      var entrada = document.createElement('input');
+      entrada.type = 'file';
+      entrada.accept = '.pdf';
+      entrada.multiple = true;
+      entrada.style.display = 'none';
+      var hecho = false;
+      function fin(v) { if (hecho) return; hecho = true; if (entrada.parentNode) entrada.parentNode.removeChild(entrada); resolver(v); }
+      entrada.addEventListener('change', function () { fin(Array.prototype.slice.call(entrada.files || [])); });
+      entrada.addEventListener('cancel', function () { fin([]); });
+      document.body.appendChild(entrada);
+      entrada.click();
+    });
+  }
+
+  /* El texto con el que se busca un tipo de asunto: «TIPO» o, si el nombre está en dos categorías, «TIPO · CATEGORÍA». */
+  function etiquetasDeTipos() {
+    var tipos = App.E.tipos || [], cuenta = {};
+    tipos.forEach(function (t) { cuenta[n(t.tipo)] = (cuenta[n(t.tipo)] || 0) + 1; });
+    return tipos.map(function (t) { return { tipo: t, texto: cuenta[n(t.tipo)] > 1 ? t.tipo + ' · ' + t.categoria : t.tipo }; });
+  }
+
+  function tipoDeTexto(texto) {
+    var buscado = n(texto).trim();
+    if (!buscado) return null;
+    var hay = etiquetasDeTipos().filter(function (e) { return n(e.texto) === buscado; })[0];
+    return hay ? hay.tipo : null;
+  }
+
+  function tipoDocValido(texto) {
+    var t = String(texto || '').trim();
+    return !!t;
+  }
+
+  function cuerpoHtml() {
+    var tiposLista = etiquetasDeTipos().map(function (e) { return '<option value="' + esc(e.texto) + '">'; }).join('');
+    var docsLista = (App.E.tiposDocumento || []).map(function (d) { return '<option value="' + esc(d) + '">'; }).join('');
+    return '<p class="explica">Cada PDF se guarda tal cual, sin rellenar nada. Escribe para buscar el tipo de asunto y el tipo de documento.</p>' +
+      '<datalist id="pv-tipos">' + tiposLista + '</datalist><datalist id="pv-docs">' + docsLista + '</datalist>' +
+      '<div id="pv-tabla"></div>' +
+      '<p><button type="button" class="boton boton-principal" id="pv-guardar">Guardar</button></p>' +
+      '<div id="pv-resultado"></div>';
+  }
+
+  function pintarTabla() {
+    var caja = $('pv-tabla');
+    if (!caja) return;
+    if (!filas.length) { caja.innerHTML = '<p class="explica">No queda ningún PDF por guardar.</p>'; return; }
+    caja.innerHTML = '<table class="pt-tabla pv-tabla"><thead><tr><th>Fichero</th><th>Tipo de asunto</th><th>Nombre</th><th>Tipo de documento</th><th></th></tr></thead><tbody>' +
+      filas.map(function (f) {
+        return '<tr data-id="' + esc(f.id) + '"' + (f.error ? ' class="pv-mal"' : '') + '>' +
+          '<td class="pv-fichero">' + esc(f.file.name) + (f.error ? '<div class="pt-ambar">' + esc(f.error) + '</div>' : '') +
+            (f.falta ? '<div class="pt-ambar pv-falta">' + esc(f.falta) + '</div>' : '') + '</td>' +
+          '<td data-rotulo="Tipo de asunto"><input class="campo pv-tipo" aria-label="Tipo de asunto" list="pv-tipos" value="' + esc(f.tipoTexto) + '" placeholder="Escribe para buscar"></td>' +
+          '<td data-rotulo="Nombre"><input class="campo pv-nombre" aria-label="Nombre" value="' + esc(f.nombre) + '"></td>' +
+          '<td data-rotulo="Tipo de documento"><input class="campo pv-doc" aria-label="Tipo de documento" list="pv-docs" value="' + esc(f.tipoDoc) + '" placeholder="Escribe para buscar"></td>' +
+          '<td><button type="button" class="boton pv-quitar">Quitar</button></td></tr>';
+      }).join('') + '</tbody></table>';
+    Array.prototype.forEach.call(caja.querySelectorAll('tbody tr'), function (tr) {
+      var f = filas.filter(function (x) { return x.id === tr.dataset.id; })[0];
+      tr.querySelector('.pv-tipo').oninput = function () { f.tipoTexto = this.value; };
+      tr.querySelector('.pv-nombre').oninput = function () { f.nombre = this.value; };
+      tr.querySelector('.pv-doc').oninput = function () { f.tipoDoc = this.value; };
+      tr.querySelector('.pv-quitar').onclick = function () { filas = filas.filter(function (x) { return x !== f; }); pintarTabla(); };
+    });
+  }
+
+  /* Lo que le falta a una línea, o ''. */
+  function faltaDe(f) {
+    if (f.error) return f.error;
+    var piezas = [];
+    if (!tipoDeTexto(f.tipoTexto)) piezas.push('el tipo de asunto');
+    if (!String(f.nombre || '').trim()) piezas.push('el nombre');
+    if (!tipoDocValido(f.tipoDoc)) piezas.push('el tipo de documento');
+    return piezas.length ? 'Falta ' + piezas.join(', ') + '.' : '';
+  }
+
+  async function guardar() {
+    var boton = $('pv-guardar');
+    var completas = [];
+    filas.forEach(function (f) { var m = faltaDe(f); f.falta = f.error ? '' : m; if (!m) completas.push(f); });
+    if (!completas.length) { pintarTabla(); U.aviso('Ninguna línea está completa: mira lo que falta en cada una.', 'ambar'); return; }
+    if (boton) boton.disabled = true;
+    var guardadas = [], fallos = [];
+    try {
+      var dir = await PlantillasDocumento._interno.carpetaDePlantillas();
+      for (var i = 0; i < completas.length; i++) {
+        var f = completas[i];
+        try {
+          var nombreFichero = await PlantillasFichero.ficheroLibre(dir, PlantillasFichero.baseDe(f.file.name), '.pdf');
+          await PlantillasDocumento._interno.guardarBlobEnCarpeta(dir, nombreFichero, f.file);
+          guardadas.push({ fila: f, fichero: nombreFichero });
+        } catch (e) { f.falta = 'No he podido guardarlo: ' + U.mensajeDeError(e); fallos.push(f); }
+      }
+      if (guardadas.length) {
+        await Plantillas.guardar(App.E.gestor, function (actual) {
+          guardadas.forEach(function (g) {
+            var t = tipoDeTexto(g.fila.tipoTexto);
+            actual.documentos.push({ id: Plantillas.idNuevoDocumento(), tipo: t.tipo, categoria: t.categoria, nombre: String(g.fila.nombre).trim(),
+              fichero: g.fichero, tipoDocumento: String(g.fila.tipoDoc).trim(), texto: '', firmante: '', vistoBueno: '', conLogoCentro: true });
+          });
+          return actual;
+        });
+        var hechas = guardadas.map(function (g) { return g.fila; });
+        filas = filas.filter(function (f) { return hechas.indexOf(f) === -1; });
+        U.aviso(guardadas.length === 1 ? 'Plantilla en PDF creada.' : 'Plantillas en PDF creadas: ' + guardadas.length + '.', 'bueno');
+        if (alTerminarActual) alTerminarActual();
+      }
+    } catch (e) {
+      U.aviso('No he podido guardar las plantillas: ' + U.mensajeDeError(e), 'malo');
+    } finally {
+      if (boton) boton.disabled = false;
+    }
+    pintarTabla();
+  }
+
+  /* Elige los PDF y abre la tabla. `tipoInicial`: el tipo que ya esté filtrado en la pantalla (sale puesto en cada línea). */
+  async function abrir(tipoInicial, alTerminar) {
+    var ficheros = await elegirVarios();
+    if (!ficheros.length) return;
+    alTerminarActual = alTerminar || null;
+    var puesto = '';
+    if (tipoInicial) {
+      var e = etiquetasDeTipos().filter(function (x) { return n(x.tipo.tipo) === n(tipoInicial); })[0];
+      puesto = e ? e.texto : '';
+    }
+    filas = [];
+    for (var i = 0; i < ficheros.length; i++) {
+      var c = await PlantillasFichero.comprobarPdf(ficheros[i]);
+      filas.push({ id: 'pv' + (++contador), file: ficheros[i], nombre: PlantillasFichero.baseDe(ficheros[i].name), tipoTexto: puesto, tipoDoc: '',
+        error: c.ok ? '' : 'No sirve: ' + c.motivo + '.', falta: '' });
+    }
+    var promesa = U.preguntar('Traer varios PDF', cuerpoHtml(), 'Cerrar', true);
+    var cuadro = document.querySelector('#capa .cuadro');
+    if (cuadro) cuadro.classList.add('cuadro-ancho');   /* cinco columnas: en el cuadro normal no caben */
+    pintarTabla();
+    $('pv-guardar').onclick = guardar;
+    await promesa;
+    if (cuadro) cuadro.classList.remove('cuadro-ancho');
+    filas = []; alTerminarActual = null;
+  }
+
+  return { abrir: abrir, _interno: { faltaDe: faltaDe, tipoDeTexto: tipoDeTexto } };
+})();
+window.PlantillasPdfVarios = PlantillasPdfVarios;
 
 ;
 /* ---- js/plantilla-sitio-membrete.js ---- */
@@ -80190,7 +80574,7 @@ var PlantillaSitioMembrete = (function () {
     async function pintar() {
       var mio = ++turno, nombre = selFichero.value;
       lugar.innerHTML = '';
-      if (!nombre) return;
+      if (!nombre || /\.pdf$/i.test(nombre)) return;   /* fila 1042: un PDF no lleva membrete */
       var sitio = true;
       try { sitio = await Docx.tieneSitio((await leerFichero(nombre)).buffer); } catch (e) { return; }
       if (mio !== turno || sitio) return;
@@ -80252,7 +80636,8 @@ var PlantillasDescargar = (function () {
       U.aviso('No he podido descargar «' + p.fichero + '»: ' + U.mensajeDeError(e), 'malo');
       return false;
     }
-    U.aviso('Descargado «' + p.fichero + '». Cámbialo en Word sin tocar lo que va entre llaves y, para devolverlo, usa «Sustituir el fichero…».');
+    if (Plantillas.esPdf(p)) U.aviso('Descargado «' + p.fichero + '».');   /* fila 1042: un PDF no se cambia en Word */
+    else U.aviso('Descargado «' + p.fichero + '». Cámbialo en Word sin tocar lo que va entre llaves y, para devolverlo, usa «Sustituir el fichero…».');
     return true;
   }
 
@@ -80489,14 +80874,15 @@ var PlantillasPantalla = (function () {
   function acciones(p) {
     var off = soloConsulta() ? ' disabled' : '';
     var deLaApp = esDeLaApp(p);
-    var menu = (E.pestana === 'word' ? '<button type="button" class="boton" data-accion="descargar" data-solo-lectura>Descargar el Word</button>' +
+    var pdf = E.pestana === 'word' && Plantillas.esPdf(p);   /* fila 1042: un formulario en PDF, tal cual */
+    var menu = (E.pestana === 'word' ? '<button type="button" class="boton" data-accion="descargar" data-solo-lectura>' + (pdf ? 'Descargar el PDF' : 'Descargar el Word') + '</button>' +
       '<button type="button" class="boton" data-accion="sustituir"' + off + '>Sustituir el fichero…</button>' : '') +
       (enUso(p)
         ? '<button type="button" class="boton" data-accion="fuera"' + (deLaApp ? ' disabled data-motivo-clave="plantilla-de-la-app-fuera"' : off) + '>Dejar fuera de uso…</button>'
         : '<button type="button" class="boton" data-accion="activar"' + off + '>Volver a activar</button>') +
       '<button type="button" class="boton boton-peligro" data-accion="borrar"' + (deLaApp ? ' disabled data-motivo-clave="plantilla-de-la-app-borrar"' : off) + '>Borrar</button>';
     return '<td class="pt-acciones"><button type="button" class="boton" data-accion="ver" data-solo-lectura>Ver</button> ' +
-      (E.pestana === 'word' ? '<button type="button" class="boton" data-accion="retocar"' +
+      (E.pestana === 'word' && !pdf ? '<button type="button" class="boton" data-accion="retocar"' +
         (E.falta[p.id] ? ' disabled title="El fichero «' + esc(p.fichero) + '» no está en la carpeta de plantillas."' : off) + '>Retocar</button> ' : '') +
       '<button type="button" class="boton" data-accion="cambiar"' + off + '>Cambiar</button> ' +
       '<details class="pt-mas-menu"><summary data-ayuda-clave="mas" data-solo-lectura>⋮</summary><div class="pt-menu">' + menu + '</div></details></td>';
@@ -80514,7 +80900,8 @@ var PlantillasPantalla = (function () {
   }
 
   function fila(p) {
-    var nombre = esc(p.nombre) + (esDeLaApp(p) ? ' <span class="pt-etiqueta">De la aplicación</span>' : '') +
+    var nombre = esc(p.nombre) + (E.pestana === 'word' && Plantillas.esPdf(p) ? ' <span class="pt-etiqueta pt-etiqueta-pdf">PDF</span>' : '') +
+      (esDeLaApp(p) ? ' <span class="pt-etiqueta">De la aplicación</span>' : '') +
       (enUso(p) ? '' : ' <span class="pt-etiqueta pt-etiqueta-fuera">' + esc(PlantillasFueraDeUso.etiqueta(p)) + '</span>');
     var clase = enUso(p) ? '' : ' class="pt-fuera"';
     if (E.pestana === 'word') {
@@ -80539,7 +80926,7 @@ var PlantillasPantalla = (function () {
     var cuerpo = $('pt-cuerpo');
     if (!cuerpo) return;
     var todas = lista(), l = filtradas();
-    var clase = E.pestana === 'word' ? 'Word' : 'correo';
+    var clase = E.pestana === 'word' ? 'documento' : 'correo';
     if (!todas.length) {
       cuerpo.innerHTML = '<div class="vacio">Todavía no hay ninguna plantilla de ' + clase + '.</div>';
     } else if (!l.length) {
@@ -80557,7 +80944,7 @@ var PlantillasPantalla = (function () {
       '<div class="pt-barra"><button type="button" class="boton" id="pt-volver" data-solo-lectura>← Volver a Herramientas</button>' +
         '<h3 class="pt-titulo">Plantillas</h3></div>' +
       '<div class="pt-pestanas">' +
-        '<button type="button" class="pt-pestana' + (E.pestana === 'word' ? ' activa' : '') + '" data-solo-lectura data-pestana="word">Word (' + cuenta(E.datos.documentos) + ')</button>' +
+        '<button type="button" class="pt-pestana' + (E.pestana === 'word' ? ' activa' : '') + '" data-solo-lectura data-pestana="word">Documentos (' + cuenta(E.datos.documentos) + ')</button>' +
         '<button type="button" class="pt-pestana' + (E.pestana === 'correo' ? ' activa' : '') + '" data-solo-lectura data-pestana="correo">Correo (' + cuenta(E.datos.lista) + ')</button>' +
       '</div>' +
       '<div class="pt-filtros">' +
@@ -80566,6 +80953,7 @@ var PlantillasPantalla = (function () {
         '<label class="pt-etq"><input type="checkbox" id="pt-sin-hito" data-solo-lectura' + (E.sinHito ? ' checked' : '') + '> Sin ningún hito</label>' +
         '<label class="pt-etq"><input type="checkbox" id="pt-fuera" data-solo-lectura' + (E.fuera ? ' checked' : '') + '> Fuera de uso</label>' +
         '<button type="button" class="boton boton-principal pt-nueva" id="pt-nueva"' + off + '>+ Nueva plantilla</button>' +
+        (E.pestana === 'word' ? '<button type="button" class="boton pt-varios" id="pt-varios"' + off + '>Traer varios PDF…</button>' : '') +
       '</div>' +
       '<div id="pt-cuerpo"></div>';
     $('pt-volver').onclick = cerrar;
@@ -80577,6 +80965,7 @@ var PlantillasPantalla = (function () {
     $('pt-sin-hito').onchange = function () { E.sinHito = this.checked; pintarCuerpo(); };
     $('pt-fuera').onchange = function () { E.fuera = this.checked; pintarCuerpo(); };
     $('pt-nueva').onclick = function () { nueva(); };
+    if ($('pt-varios')) $('pt-varios').onclick = function () { return PlantillasPdfVarios.abrir(E.tipo, recargar); };   /* fila 1042 */
   }
 
   function pintar() {
@@ -80626,6 +81015,7 @@ var PlantillasPantalla = (function () {
         var dir = await PlantillasDocumento._interno.carpetaDePlantillas();
         var h = await dir.getFileHandle(p.fichero);
         delete E.falta[p.id];
+        if (Plantillas.esPdf(p)) return PlantillaPdf.ver(p);   /* fila 1042: el PDF tal cual, sin membrete */
         return PlantillaSitioMembrete.ver(h, p);   /* fila 819: con el membrete puesto, o el aviso de que no tiene sitio */
       } catch (e) {
         E.falta[p.id] = true;
@@ -80698,7 +81088,7 @@ var PlantillasPantalla = (function () {
     try {
       var d = E.datos && E.abierta ? E.datos : await Plantillas.cargar(App.E.gestor);
       var fuera = cuantasFuera(d.documentos) + cuantasFuera(d.lista);
-      linea.textContent = (d.documentos || []).length + ' de Word · ' + (d.lista || []).length + ' de correo' + (fuera ? ' · ' + fuera + ' fuera de uso' : '');
+      linea.textContent = (d.documentos || []).length + ' de documentos · ' + (d.lista || []).length + ' de correo' + (fuera ? ' · ' + fuera + ' fuera de uso' : '');
     } catch (e) { linea.textContent = ''; }
     var b = $('plantillas-abrir');
     if (b && !b.onclick) b.onclick = function () { return abrir(); };
@@ -83883,7 +84273,7 @@ var PlantillaBuscar = (function () {
         b.type = 'button';
         b.className = 'plantilla-buscar-opcion';
         b.dataset.id = p.id;
-        b.innerHTML = '<span>' + U.escapar(p.nombre) + '</span><span class="suave">' +
+        b.innerHTML = '<span>' + U.escapar(Plantillas.conMarca(p)) + '</span><span class="suave">' +
           U.escapar([p.categoria, p.tipo].filter(Boolean).join(' · ')) + '</span>';
         b.onclick = function () { alElegir(p, b); };
         lista.appendChild(b);
@@ -92180,6 +92570,9 @@ var CorreoAdjuntos = (function () {
   var MAXIMO_BYTES = 20 * 1024 * 1024;
 
   var ultimaLista = [];   /* [{nombre, tam}], de lo último que se ha pintado */
+  /* Fila 1042: un formulario en PDF «aún sin guardar» (js/plantilla-pdf.js): sale marcado en la lista, cuenta en el peso
+     y solo se guarda en el asunto cuando el correo ha salido. { marca, blob, plantilla, nombre, numero, guardado, alEnviar } */
+  var pendiente = null;
 
   function $(id) { return document.getElementById(id); }
 
@@ -92202,7 +92595,7 @@ var CorreoAdjuntos = (function () {
     if (!a || !a.handle) return '';
     var ficheros;
     try { ficheros = await Carpetas.ficheros(a.handle); } catch (e) { return ''; }
-    if (!ficheros.length) return '';
+    if (!ficheros.length && !pendiente) return '';
 
     for (var i = 0; i < ficheros.length; i++) {
       var tam = 0;
@@ -92210,6 +92603,7 @@ var CorreoAdjuntos = (function () {
       ultimaLista.push({ nombre: ficheros[i].nombre, tam: tam });
     }
 
+    if (pendiente) ultimaLista.push({ nombre: pendiente.marca, tam: pendiente.blob.size, pendiente: true });
     var marcadosLista = marcados || [];
     var filas = ultimaLista.map(function (f) {
       var marcado = marcadosLista.indexOf(f.nombre) !== -1;
@@ -92219,7 +92613,7 @@ var CorreoAdjuntos = (function () {
         '<span><strong>' + U.escapar(f.nombre) + '</strong>' +
         '<span class="suave"> · ' + tamanoLegible(f.tam) + '</span>' +
         /* Fila 436: la línea de datos, para saber cuál es sin abrirlo. */
-        (window.DocumentosDatos ? DocumentosDatos.lineaHTML(a, f.nombre, null) : '') + '</span>' +
+        (window.DocumentosDatos && !f.pendiente ? DocumentosDatos.lineaHTML(a, f.nombre, null) : '') + '</span>' +
         '</label>';
     }).join('');
 
@@ -92237,9 +92631,47 @@ var CorreoAdjuntos = (function () {
   function totalBytesDe(nombres) {
     var porNombre = {};
     ultimaLista.forEach(function (f) { porNombre[f.nombre] = f.tam; });
+    if (pendiente) porNombre[pendiente.marca] = pendiente.blob.size;
     var total = 0;
     (nombres || []).forEach(function (n) { total += porNombre[n] || 0; });
     return total;
+  }
+
+  /* ---------- el formulario en PDF «aún sin guardar» (fila 1042) ---------- */
+
+  function ponerPendiente(p) { pendiente = p; }
+  function quitarPendiente() { pendiente = null; }
+  function pendienteActual() { return pendiente; }
+
+  /* Reserva su número UNA sola vez (un reintento del envío usa el mismo) y monta su nombre normal. */
+  async function reservarPendiente() {
+    if (!pendiente) return null;
+    if (!pendiente.numero) {
+      pendiente.numero = (await Numeros.reservar('documentos', '')).numero;
+      var pl = pendiente.plantilla || {};
+      pendiente.nombre = Nombres.montarDocumento({ fecha: U.hoyIso(), tipo: pl.tipoDocumento || 'DOCUMENTO', curso: pl.texto || '',
+        extension: 'pdf', numeroDoc: pendiente.numero });
+    }
+    return pendiente;
+  }
+
+  /* Tras salir el correo (o no saberse si salió): la copia en la carpeta del asunto, apuntada con su número y su tipo. Una sola vez. */
+  async function guardarPendiente(a) {
+    var pe = pendiente;
+    if (!pe || pe.guardado || !pe.nombre) return false;
+    var yaEsta = [];
+    try { yaEsta = await Carpetas.ficheros(a.handle); } catch (e) { yaEsta = []; }
+    if (!yaEsta.some(function (f) { return f.nombre === pe.nombre; })) {
+      await PlantillasDocumento._interno.guardarBlobEnCarpeta(a.handle, pe.nombre, pe.blob);
+    }
+    pe.guardado = true;
+    if (window.DocumentosDatos) {
+      try {
+        await DocumentosDatos.anotar(a.nombre, pe.numero, { tipo: (pe.plantilla && pe.plantilla.tipoDocumento) || 'DOCUMENTO', fecha: U.hoyIso(), registros: [],
+          campos: [], texto: (pe.plantilla && pe.plantilla.texto) || '', hito: '', plantilla: (pe.plantilla && pe.plantilla.id) || '' });
+      } catch (e) { /* accesorio: la copia ya está guardada */ }
+    }
+    return true;
   }
 
   /* El fichero, en base64 sin el prefijo "data:...;base64,". */
@@ -92262,6 +92694,8 @@ var CorreoAdjuntos = (function () {
     totalBytesDe: totalBytesDe,
     tamanoLegible: tamanoLegible,
     aBase64: aBase64,
+    ponerPendiente: ponerPendiente, quitarPendiente: quitarPendiente, pendiente: pendienteActual,
+    reservarPendiente: reservarPendiente, guardarPendiente: guardarPendiente,
     MAXIMO_BYTES: MAXIMO_BYTES
   };
 })();
@@ -94216,6 +94650,7 @@ var CorreoCuadro = (function () {
     if (!para) { U.aviso('Pon a alguien en «Para» para poder enviarlo (en un grupo, por ejemplo, la Secretaría).', 'malo'); return; }
 
     var marcadas = marcasDeAdjuntos();
+    var pend = window.CorreoAdjuntos && CorreoAdjuntos.pendiente ? CorreoAdjuntos.pendiente() : null;   /* fila 1042 */
     var totalBytes = (window.CorreoAdjuntos && CorreoAdjuntos.totalBytesDe) ? CorreoAdjuntos.totalBytesDe(marcadas) : 0;
     if (totalBytes > (window.CorreoAdjuntos ? CorreoAdjuntos.MAXIMO_BYTES : 20 * 1024 * 1024)) {
       var tl = window.CorreoAdjuntos ? CorreoAdjuntos.tamanoLegible(totalBytes) : (totalBytes + ' B');
@@ -94225,7 +94660,7 @@ var CorreoCuadro = (function () {
 
     /* Fila 524: lo que falta por firmar o registrar de los documentos que adjuntas; se avisa, no se impide. */
     var falta = [];
-    if (window.AvisosFalta && marcadas.length) { try { falta = await AvisosFalta.deLosAdjuntos(a, marcadas); } catch (e) { falta = []; } }
+    if (window.AvisosFalta && marcadas.length) { try { falta = await AvisosFalta.deLosAdjuntos(a, marcadas.filter(function (n) { return !pend || n !== pend.marca; })); } catch (e) { falta = []; } }
 
     pintarResumen(a, {
       para: para,
@@ -94307,11 +94742,19 @@ var CorreoCuadro = (function () {
     if (boton) { boton.disabled = true; boton.textContent = 'Enviando…'; }
     if (volver) volver.disabled = true;
 
+    var pend = window.CorreoAdjuntos && CorreoAdjuntos.pendiente ? CorreoAdjuntos.pendiente() : null;
+    var conPendiente = !!(pend && datos.adjuntos.indexOf(pend.marca) !== -1);
     try {
+      /* Fila 1042: el formulario en PDF aún sin guardar sale con su nombre definitivo (el número, reservado una sola vez). */
+      if (conPendiente) {
+        await CorreoAdjuntos.reservarPendiente();
+        datos = Object.assign({}, datos, { adjuntos: datos.adjuntos.map(function (n) { return n === pend.marca ? pend.nombre : n; }) });
+      }
       var adjuntosBase64 = [];
       for (var i = 0; i < datos.adjuntos.length; i++) {
-        var origen = await a.handle.getFileHandle(datos.adjuntos[i]);
-        var fichero = await origen.getFile();
+        var fichero;
+        if (conPendiente && datos.adjuntos[i] === pend.nombre) fichero = pend.blob;
+        else fichero = await (await a.handle.getFileHandle(datos.adjuntos[i])).getFile();
         var base64 = await CorreoAdjuntos.aBase64(fichero);
         adjuntosBase64.push({ nombre: datos.adjuntos[i], tipo: fichero.type || 'application/octet-stream', base64: base64 });
       }
@@ -94334,6 +94777,11 @@ var CorreoCuadro = (function () {
         throw fallo;
       }
 
+      /* Fila 1042: salió el correo: la copia del formulario queda en el asunto (si la copia falla, el correo ya ha salido). */
+      if (conPendiente) {
+        try { await CorreoAdjuntos.guardarPendiente(a); } catch (eCopia) { U.accesorio('El correo ha salido, pero no he podido guardar la copia del formulario', eCopia); }
+        if (pend.alEnviar) { try { await pend.alEnviar(); } catch (eT) { /* accesorio */ } }
+      }
       I.S.documentosAdjuntados = datos.adjuntos.slice();
       /* Fila 195 (docs/AVISOS-A-QUIEN-LO-PIDE.md): tras enviar de
          verdad, "Esta vez no" ya no pinta nada. */
@@ -94359,6 +94807,8 @@ var CorreoCuadro = (function () {
       }
       U.aviso('Correo enviado a ' + (datos.para || datos.cco || '') + '.', 'bueno');
     } catch (e) {
+      /* Fila 1042: si no se sabe si el correo salió, la copia se guarda igual (el mismo número). */
+      if (conPendiente && e && e.sinSaber) { try { await CorreoAdjuntos.guardarPendiente(a); } catch (eC) { /* accesorio */ } }
       if (avisoEl) {
         /* Fila 130: si venció el tiempo, no se sabe si ha salido: ámbar. */
         avisoEl.innerHTML = e && e.sinSaber
@@ -103057,7 +103507,7 @@ var HitoMesaDocumentos = (function () {
     if (!g || (!g.delPaso.length && !g.delTipo.length && !(abierto && window.PlantillaBuscar))) { caja.innerHTML = ''; return; }
     function filaP(p) {
       return '<div class="mesa-plantilla" data-id="' + U.escapar(p.id) + '"><span class="mesa-icono-doc">DOC</span>' +
-        '<span class="mesa-plantilla-nombre">' + U.escapar(p.nombre) + '</span>' +
+        '<span class="mesa-plantilla-nombre">' + U.escapar(Plantillas.conMarca(p)) + '</span>' +
         (abierto ? '<button type="button" class="boton boton-chico mesa-plantilla-generar">Generar documento</button>' : '') +
         /* Fila 171: «… para cada relacionado (N)», si el asunto los tiene. */
         (abierto && window.GenerarParaRelacionados ? GenerarParaRelacionados.botonHTML(a, p) : '') + '</div>';
@@ -103188,6 +103638,7 @@ var GenerarParaRelacionados = (function () {
   function botonHTML(a, plantilla) {
     var n = relacionadosDe(a).length;
     if (!n) return '';
+    if (window.Plantillas && Plantillas.esPdf(plantilla)) return '';   /* fila 1042: un PDF no se genera para cada relacionado */
     if (window.RelacionGrupo && RelacionGrupo.sabidaDelGrupo(plantilla) && RelacionGrupo.seHaceUnaVez(a)) return '';   /* fila 806 (y 864: el oficio del absentismo) */
     /* Fila 306: en un asunto de actividad los relacionados son el alumnado; la plantilla de los profesores no se ofrece. */
     if (window.Actividades && Actividades.tieneActividad(a) && Actividades.esPlantillaVieja(plantilla)) return '';
@@ -103288,6 +103739,7 @@ var GenerarParaRelacionados = (function () {
 
   /* `opciones.soloA` (fila 294, «Volver a generar»): solo esa persona. */
   async function generar(a, plantillaDoc, h, opciones) {
+    if (Plantillas.esPdf(plantillaDoc)) { U.aviso('Un formulario en PDF no se genera para cada persona: se abre desde «Generar documento».', 'ambar'); return; }   /* fila 1042 */
     var personas = relacionadosDe(a);
     if (opciones && opciones.soloA) {
       personas = personas.filter(function (r) { return r.categoria === opciones.soloA.categoria && r.nombre === opciones.soloA.nombre; });
@@ -116746,7 +117198,7 @@ var CamposCambiarTextos = (function () {
     /* 4. Los Word: cada fichero una vez; el que no se puede escribir queda como pendiente, sin dejar nada a medias. */
     var datos = await Plantillas.cargar(gestor), porFichero = {};
     (datos.documentos || []).forEach(function (d) {
-      if (!d.fichero) return;
+      if (!d.fichero || Plantillas.esPdf(d)) return;   /* fila 1042: un PDF no se reescribe */
       (porFichero[d.fichero] = porFichero[d.fichero] || []).push(d.nombre || d.tipo);
     });
     var lista = Object.keys(porFichero).map(function (f) { return { fichero: f, nombres: porFichero[f] }; });
@@ -118675,6 +119127,7 @@ var DatosDePlantilla = (function () {
   }
 
   async function textoDeWord(p) {
+    if (window.Plantillas && Plantillas.esPdf(p)) return '';   /* fila 1042: un PDF no tiene campos ni texto que leer */
     var k = (p.id || '') + '|' + (p.fichero || '');
     if (cacheWord[k]) return cacheWord[k];
     var carpeta = await Carpetas.crear(App.E.gestor, 'PLANTILLAS');
@@ -126994,8 +127447,8 @@ App.pintarTipoDeAsunto = async function () {
   var secCorreo = seccionDeTipo('correo', 'Plantillas de correo y de Séneca',
     'Las plantillas pegadas a este tipo, con su editor de campos variables.');
   col2.appendChild(secCorreo.sec);
-  var secWord = seccionDeTipo('word', 'Plantilla de documento de Word',
-    'El .docx colgado de este tipo y su tipo de documento.');
+  var secWord = seccionDeTipo('word', 'Plantilla de documento',
+    'El fichero (Word o PDF) colgado de este tipo y su tipo de documento.');
   col2.appendChild(secWord.sec);
   var secRec = seccionDeTipo('repite', 'Se repite',
     'La recurrencia de este tipo: cada cuánto, qué día y para qué tercero.');
@@ -130027,7 +130480,7 @@ var AjustesBuscador = (function () {
   var DENTRO_DEL_TIPO = [
     { titulo: 'Datos del tipo', otras: 'nombre, categoría, nombre corto, quién encarga' },
     { titulo: 'Plantillas de correo y de Séneca', otras: 'plantilla, correo, mensaje' },
-    { titulo: 'Plantilla de documento de Word', otras: 'plantilla, Word, documento, certificado' },
+    { titulo: 'Plantilla de documento', otras: 'plantilla, Word, documento, certificado' },
     { titulo: 'Guía', otras: 'hitos, tareas, procedimiento' },
     { titulo: 'Campos', otras: 'campos propios, campo calculado, importe' },
     { titulo: 'Plazo', otras: 'días, vencimiento' },
@@ -142555,7 +143008,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-aula-correos.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-listado-pago.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-plantillas-pdf.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-aula-correos.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-listado-pago.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -145574,7 +146027,7 @@ var TareaPapelPintar = (function () {
 
   async function montarGenerar(el, a, h, g, boton, guardar) {
     var lista = [];
-    try { lista = (await PlantillasDocumento.plantillasDelAsunto(a)).filter(function (p) { return norm(p.tipoDocumento) === norm(g.papel); }); }
+    try { lista = (await PlantillasDocumento.plantillasDelAsunto(a)).filter(function (p) { return norm(p.tipoDocumento) === norm(g.papel) && !Plantillas.esPdf(p); }); }   /* fila 1042: un PDF no se firma ni se registra aquí */
     catch (e) { lista = []; }
     if (!boton.isConnected) return;
     var con = function (p) { generarCon(a, h, g, p, boton, guardar); };
@@ -147785,7 +148238,7 @@ var AyudasTareaAsunto = (function () {
   function generarCon(a, h, g, p, boton, guardar) {
     var gp = comoPapel(g);
     guardar(boton, 'generar el documento', async function () {
-      var r = await PlantillasDocumento.generar(a, p, 'abierto', {});
+      var r = await PlantillasDocumento.generar(a, p, 'abierto', Plantillas.esPdf(p) ? { hito: h, idPasoGuion: g.id } : {});   /* fila 1042: un PDF marca la tarea al imprimir o al salir el correo */
       if (r && r.numero) await TareaPapel.asignar(a, h, gp, { numero: r.numero, nombre: r.nombre, firmas: TareaPapel.firmasDePlantilla(p),
         quienFirma: [p.firmante, p.vistoBueno].map(function (x) { return String(x || '').trim(); }).filter(Boolean).join(' y ') });
       await TareaPapel.sincronizar(a, h, g.id);
@@ -147797,7 +148250,7 @@ var AyudasTareaAsunto = (function () {
     var ay = AyudasTarea.efectiva(g), lista = await plantillasDe(a, ay);
     if (!boton.isConnected || !window.FichaMenus) return;
     boton.textContent = 'Generar ▾';
-    var opciones = lista.map(function (p) { return { texto: p.nombre, alPulsar: function () { generarCon(a, h, g, p, boton, guardar); } }; });
+    var opciones = lista.map(function (p) { return { texto: Plantillas.conMarca(p), alPulsar: function () { generarCon(a, h, g, p, boton, guardar); } }; });
     if (window.GenerarEnviarCabecera) {
       opciones.push({ texto: 'Otra plantilla…', alPulsar: function () { GenerarEnviarCabecera.otraPlantilla(a, boton, function (_a, p) { generarCon(a, h, g, p, boton, guardar); }); } });
       opciones.push({ texto: '+ Nueva plantilla…', alPulsar: function () { GenerarEnviarCabecera.nuevaPlantilla(a, boton, function () { repintar(); }); } });
@@ -150221,7 +150674,7 @@ var TareaGrupoAcciones = (function () {
     if (tipo === 'firma') { await TareaGrupoFirma.ponerAFirma(a, h, g, boton, guardar, s); return; }   /* fila 972: una sola vez para el grupo */
     if (!pend.length && tipo !== 'registrar') { aviso('No falta nadie.', 'bueno'); return; }
     if (tipo === 'generar') {
-      var lista = await ayuda.plantillasDe(a, g.ayuda), fija = lista.filter(function (p) { return p.nombre === g.ayuda.plantilla; })[0] || (lista.length === 1 ? lista[0] : null);
+      var lista = (await ayuda.plantillasDe(a, g.ayuda)).filter(function (p) { return !Plantillas.esPdf(p); }), fija = lista.filter(function (p) { return p.nombre === g.ayuda.plantilla; })[0] || (lista.length === 1 ? lista[0] : null);
       if (!fija) { aviso('Elige la plantilla en «Generar para todos» de la tarjeta «Personas del grupo».'); return; }
       guardar(boton, 'generar los documentos', async function () { await GenerarParaRelacionados.generar(a, fija, h, { soloClaves: claves }); });
     } else if (tipo === 'enviar') {
@@ -153287,7 +153740,7 @@ var GenerarEnviarCabecera = (function () {
     try { lista = await PlantillasDocumento.plantillasDelAsunto(a); } catch (e) { lista = []; }
     if (mio !== turno || !b.isConnected) return;
     var opciones = lista.map(function (p) {
-      return { texto: p.nombre, alPulsar: function () { generar(a, p, b); } };
+      return { texto: Plantillas.conMarca(p), alPulsar: function () { generar(a, p, b); } };
     });
     opciones.push({ texto: 'Otra plantilla…', alPulsar: function () { otraPlantilla(a, b); } });
     opciones.push({ texto: '+ Nueva plantilla…', alPulsar: function () { nuevaPlantilla(a, b); } });

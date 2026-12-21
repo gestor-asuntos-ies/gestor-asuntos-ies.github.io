@@ -5576,6 +5576,11 @@ body.con-word-visor { overflow: hidden; }
 .word-visor.en-trabajo .word-visor-volver { display: inline-block; }
 body.con-word-visor.visor-en-trabajo { overflow: auto; }
 
+/* Fila 1042: un formulario en PDF, tal cual (js/plantilla-pdf.js): la misma capa que el Word, con el PDF en un marco. */
+.pdf-formulario .pdf-formulario-hoja { flex: 1 1 auto; display: flex; padding: 0; min-height: 0; }
+.pdf-formulario .pdf-formulario-marco { flex: 1 1 auto; width: 100%; height: 100%; border: 0; background: #fff; }
+.word-visor.pdf-formulario { top: calc(var(--franja-demo-alto, 0px) + var(--franja-consulta-alto, 0px)); }
+
 /* ---- css/exportar.css ---- */
 /* ============================================================
    exportar.css — «Exportar ▾» de Inicio, su ventana y el informe
@@ -7890,6 +7895,21 @@ textarea.gsh-como { min-height: 40vh; resize: vertical; line-height: 1.45; displ
 .pfu-lista { margin: 4px 0 8px 18px; padding: 0; }
 .tarjeta-fuera-de-uso { opacity: .7; background: #f6f7f9; }
 .tarjeta-fuera-de-uso .nombre-tipo { color: var(--tinta-suave); }
+
+/* Fila 1042: la marca «PDF» de una plantilla y la tabla de «Traer varios PDF…». */
+.pt-etiqueta-pdf { background: #fdecc8; color: #7a4b00; }
+.pv-tabla { table-layout: fixed; }   /* siempre cabe en el cuadro: se reparten las columnas, nada se sale por la derecha */
+.pv-tabla th:last-child { width: 90px; }
+.pv-tabla input.campo { width: 100%; min-width: 0; box-sizing: border-box; }
+.pv-tabla .pv-fichero .pt-ambar { display: block; width: fit-content; margin-top: 3px; }
+@media (max-width: 800px) {   /* pantalla estrecha: cada fichero, en vertical */
+  .pv-tabla, .pv-tabla tbody, .pv-tabla tr, .pv-tabla td { display: block; width: auto; }
+  .pv-tabla thead { display: none; }
+  .pv-tabla td { border-bottom: 0; }
+  .pv-tabla td[data-rotulo]::before { content: attr(data-rotulo); display: block; font-size: 12px; color: var(--tinta-suave); }
+  .pv-tabla tr { border-bottom: 1px solid var(--linea); padding: 6px 0; }
+}
+.pv-tabla tr.pv-mal td { background: #fff4f4; }
 
 /* ---- css/material.css ---- */
 /* La pantalla «Material» (fila 750, docs/583-COMPRAS-DE-MATERIAL.md). Usa las variables de estilos.css. */
