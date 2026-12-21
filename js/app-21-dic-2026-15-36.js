@@ -20809,7 +20809,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '21-dic-2026 · 14:34';
+App.VERSION = '21-dic-2026 · 15:36';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20962,6 +20962,7 @@ App.VERSION = '21-dic-2026 · 14:34';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1036', fecha: '2026-12-21', texto: 'En «Crear varios desde una lista» del aula de convivencia ya no importa cómo escriba Jefatura el mensaje: la aplicación busca en el texto a los alumnos que conoce y lee las fechas y los días de cada uno. La pantalla ocupa todo el ancho: a la izquierda el texto entero con los nombres señalados y a la derecha una fila por alumno, con la frase de la que sale. Lo dudoso sale en amarillo («Aquí puede faltar un alumno», nombres a medias, días no seguidos, alumnos que ya tienen otro asunto cercano con «Cambiar sus fechas»), y si el texto dice cuántos son y no salen todos, lo avisa.' },
   { id: '1034', fecha: '2026-12-21', texto: 'En «AITE - PAGO Y JUSTIFICACIÓN» hay una tarea nueva, «Apuntar la transferencia»: se escribe una sola vez la fecha en que Secretaría pagó y se pone en el asunto de cada alumno pagado, para el recibí. Cada alumno puede quedar «Pagado», «Todavía no» (sigue en ese listado) o «No se pudo pagar» (vuelve a la tabla para otro listado, con el aviso de revisar la cuenta). Si el banco devuelve un pago ya apuntado, se borra su fecha y vuelve a la tabla.' },
   { id: '1033', fecha: '2026-12-21', texto: 'La ayuda de transporte (AITE) ya tiene su listado para el pago: el asunto «AITE - JUSTIFICACIÓN» pasa a llamarse «AITE - PAGO Y JUSTIFICACIÓN» y pide el curso al crearlo. Su primera tarea, «Preparar el listado», abre una tabla con los alumnos del curso, su cuenta y su importe (se pueden escribir ahí mismo) y saca un PDF para Secretaría con los que marques. «Enviar» abre el correo con el PDF y «Anular el listado» lo deshace. Nadie queda en dos listados, y los datos que usa el listado ya no se pueden quitar.' },
   { id: '1032', fecha: '2026-12-21', texto: 'Hay una clase de dato nueva, «Cuenta bancaria (IBAN)»: al escribir la cuenta en un asunto, la app comprueba que está completa y que sus dígitos cuadran, y si no, avisa ahí mismo («Cuenta mal copiada…») y no la guarda. Se escribe con o sin espacios y se ve en grupos de cuatro. «AITE - Cuenta bancaria» pasa a esta clase sola; una cuenta que ya estuviera mal escrita se enseña en ámbar para corregirla.' },
@@ -131053,7 +131054,7 @@ var CambiarDato = (function () {
   }
 
   return { aplica: aplica, marcaDeFila: marcaDeFila, botonHtml: botonHtml, alPintar: alPintar, cambiar: cambiar,
-    documentosQueUsan: documentosQueUsan, datosDelHueco: datosDelHueco };
+    documentosQueUsan: documentosQueUsan, datosDelHueco: datosDelHueco, avisarDeDocumentos: avisarDeDocumentos };
 })();
 window.CambiarDato = CambiarDato;
 
@@ -133640,33 +133641,33 @@ var AulaConvivencia = (function () {
 window.AulaConvivencia = AulaConvivencia;
 
 ;
-/* ---- js/aula-aviso-leer.js ---- */
+/* ---- js/aula-aviso-fechas.js ---- */
 /* ============================================================
-   aula-aviso-leer.js — lee el aviso de la intranet del aula de convivencia
-   (20-nov-2026, fila 724, docs/724-CREAR-VARIOS-DESDE-EL-AVISO.md).
+   aula-aviso-fechas.js — fechas, días y grupo de un texto del aula de convivencia
+   (21-dic-2026, fila 1036, docs/1036-LEER-CUALQUIER-REDACCION-DEL-AULA.md).
 
-   Piezas puras, sin pantalla (las usa js/aula-aviso-pantalla.js y la prueba):
-   - leer(texto): { anio, lineas: [{ linea, apellidos, nombre, grupo, dias, desde, hasta, avisos }] }.
-     Se ignoran el título y la línea «Enviado el … por …» (que da el año). Una línea con otra forma
-     devuelve `entendida: false`. Nunca se inventa un dato.
-   - lectivosEntre(a, b, ajustes): días lectivos de a a b, ambos incluidos.
-   - revisar(fila, ajustes): los avisos de fechas: el día de la semana escrito contra la fecha y el
-     número de días contra los días lectivos que hay de verdad.
+   Piezas puras, sin pantalla. No esperan una forma fija: buscan en la frase de un alumno los números
+   que son días («21 y 22 de diciembre», «del 30 de noviembre al 2 de diciembre», «21/12», «lunes 21»),
+   cuántos días lectivos dice («2 días lectivos», «dos días») y el grupo («1º ESO F», «1ºF», «2 B»).
+   Nunca se inventa un dato: lo que no se encuentra se devuelve vacío y la pantalla lo pide.
    ============================================================ */
-var AulaAviso = (function () {
+var AulaFechas = (function () {
 
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  var MES_CORTO = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, sept: 9, set: 9, oct: 10, nov: 11, dic: 12 };
   var SEMANA = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
   var SEMANA_BONITA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-  var DOW = '(domingo|lunes|martes|miercoles|jueves|viernes|sabado)';
-  var MES = '(' + MESES.join('|') + ')';
+  var DOW = '(?:domingo|lunes|martes|miercoles|jueves|viernes|sabado)';
+  var MES = '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|sept|ene|feb|mar|abr|jun|jul|ago|sep|set|oct|nov|dic)';
+  var NUMEROS = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
 
-  function sinTildes(t) { return U.normalizar(t); }
+  function norm(t) { return U.normalizar(t); }
   function dos(n) { return (n < 10 ? '0' : '') + n; }
   function aIso(a, m, d) { return a + '-' + dos(m) + '-' + dos(d); }
-  function deIso(iso) { var p = String(iso || '').split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function deIso(i) { var p = String(i || '').split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function iso(d) { return aIso(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
   function existe(a, m, d) { var f = new Date(a, m - 1, d); return f.getFullYear() === a && f.getMonth() === m - 1 && f.getDate() === d; }
+  function numeroDeMes(t) { var s = String(t || '').replace(/\./g, ''); var i = MESES.indexOf(s); if (i !== -1) return i + 1; return s === 'setiembre' ? 9 : (MES_CORTO[s] || 0); }
 
   /* «martes 3 de noviembre». */
   function enLetra(isoFecha) {
@@ -133674,67 +133675,141 @@ var AulaAviso = (function () {
     return SEMANA_BONITA[d.getDay()] + ' ' + d.getDate() + ' de ' + MESES[d.getMonth()];
   }
 
-  /* El año sale de «Enviado el 14/11/2026 …». Sin esa línea, '' (se pide a mano). */
-  function anioDe(texto) {
-    var m = /enviado\s+el\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(texto);
-    return m ? { anio: +m[3], mes: +m[2] } : null;
-  }
+  /* ---------- días lectivos ---------- */
 
-  /* Fechas de la línea: { d1, m1, dow1, d2, m2, dow2 } o null. */
-  function fechasDe(resto) {
-    var t = sinTildes(resto);
-    var m = new RegExp('del?\\s+(?:' + DOW + '\\s+)?(\\d{1,2})(?:\\s+de\\s+' + MES + ')?\\s+al\\s+(?:' + DOW + '\\s+)?(\\d{1,2})\\s+de\\s+' + MES).exec(t);
-    if (m) {
-      var m2 = MESES.indexOf(m[6]) + 1;
-      var m1 = m[3] ? MESES.indexOf(m[3]) + 1 : (+m[2] > +m[5] ? m2 - 1 : m2);
-      return { d1: +m[2], m1: m1, dow1: m[1] || '', d2: +m[5], m2: m2, dow2: m[4] || '' };
-    }
-    m = new RegExp('(?:el|dia)\\s+(?:' + DOW + '\\s+)?(\\d{1,2})\\s+de\\s+' + MES).exec(t);
-    if (m) { var mm = MESES.indexOf(m[3]) + 1; return { d1: +m[2], m1: mm, dow1: m[1] || '', d2: +m[2], m2: mm, dow2: m[1] || '' }; }
-    return null;
-  }
-
-  /* Una línea de alumno. Devuelve null si no tiene la forma «Apellidos, Nombre (grupo) N días, …». */
-  function lineaDe(linea, anio) {
-    var m = /^\s*([^,()]+?)\s*,\s*([^()]+?)\s*\(([^)]+)\)\s*(\d+)\s*d[ií]as?\b\s*,?\s*(.*)$/i.exec(linea);
-    var f = { linea: linea.trim(), entendida: false, apellidos: '', nombre: '', grupo: '', dias: 0, desde: '', hasta: '', dowDesde: '', dowHasta: '', avisos: [] };
-    if (!m) return f;
-    f.apellidos = m[1].trim(); f.nombre = m[2].trim(); f.grupo = m[3].trim(); f.dias = +m[4];
-    var fe = fechasDe(m[5]);
-    if (!fe) return f;
-    f.entendida = true;
-    f.dowDesde = fe.dow1; f.dowHasta = fe.dow2;
-    if (!anio) { f.entendida = false; return f; }   /* sin el año no se inventa: la pantalla lo pide */
-    {
-      /* Un aviso de diciembre con fechas de enero: las fechas son del año siguiente. */
-      var a2 = fe.m2 < anio.mes - 6 ? anio.anio + 1 : anio.anio;
-      var a1 = fe.m1 > fe.m2 ? a2 - 1 : a2;
-      if (existe(a1, fe.m1, fe.d1) && existe(a2, fe.m2, fe.d2)) { f.desde = aIso(a1, fe.m1, fe.d1); f.hasta = aIso(a2, fe.m2, fe.d2); }
-      else f.entendida = false;
-    }
-    return f;
-  }
-
-  function leer(texto) {
-    var anio = anioDe(String(texto || ''));
-    var lineas = String(texto || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).filter(function (l) {
-      return !/^alumnado\s+para\s+el\s+aula/i.test(sinTildes(l)) && !/^enviado\s+el\b/i.test(sinTildes(l));
-    }).map(function (l) { return lineaDe(l, anio); });
-    return { anio: anio ? anio.anio : 0, lineas: lineas };
+  function esLectivo(s, ajustes) {
+    var d = deIso(s);
+    if (d.getDay() === 0 || d.getDay() === 6) return false;
+    return ((ajustes && ajustes.festivos) || []).indexOf(s) === -1 && ((ajustes && ajustes.noLectivos) || []).indexOf(s) === -1;
   }
 
   /* Días lectivos de `a` a `b` (AAAA-MM-DD), ambos incluidos: sin sábados ni domingos ni festivos ni días no lectivos. */
   function lectivosEntre(a, b, ajustes) {
-    var fest = {}, noLect = {};
-    ((ajustes && ajustes.festivos) || []).forEach(function (x) { fest[x] = true; });
-    ((ajustes && ajustes.noLectivos) || []).forEach(function (x) { noLect[x] = true; });
     var d = deIso(a), fin = deIso(b), n = 0;
     for (var i = 0; d <= fin && i < 400; i++) {
-      var s = iso(d);
-      if (d.getDay() !== 0 && d.getDay() !== 6 && !fest[s] && !noLect[s]) n++;
+      if (esLectivo(iso(d), ajustes)) n++;
       d.setDate(d.getDate() + 1);
     }
     return n;
+  }
+
+  /* ¿Hay algún día lectivo entre `a` y `b`, sin contar ninguno de los dos? */
+  function hayLectivoEntre(a, b, ajustes) {
+    var d = deIso(a); d.setDate(d.getDate() + 1);
+    var fin = deIso(b);
+    for (var i = 0; d < fin && i < 400; i++) {
+      if (esLectivo(iso(d), ajustes)) return true;
+      d.setDate(d.getDate() + 1);
+    }
+    return false;
+  }
+
+  /* ---------- grupo ---------- */
+
+  /* El grupo del texto y el del alumno son el mismo: «1º ESO B», «1ºB», «1 B», «1ESOB» y «1º B» → 1b; «1º Bach A» → 1bacha. */
+  function claveGrupo(g) {
+    var t = norm(g).replace(/[.\-º°ª]/g, ' ');
+    var curso = (/\d/.exec(t) || [''])[0];
+    var bach = /bach|bto/.test(t) ? 'bach' : '';
+    var resto = t.replace(/bachillerato|bach|bto/g, ' ').replace(/e\s?s\s?o/g, ' ').replace(/\d/g, ' ').replace(/\bde\b/g, ' ').trim();
+    var letra = (/(?:^|\s)([a-z])$/.exec(resto) || ['', ''])[1];
+    return curso + bach + letra;
+  }
+
+  /* El grupo que se nombra en un trozo de texto escrito de verdad («1º ESO F», «1ºF», «2 B», «1º Bach. A»). '' si no hay. */
+  function grupoDe(texto) {
+    var m = /(?:^|[^\d/.,:])([1-4])\s*[º°ª]?\s*(?:de\s+)?(?:E\.?\s?S\.?\s?O\.?|ESO|Bach(?:illerato)?\.?|Bto\.?)?\s*[-–.]?\s*([A-K])(?![A-Za-zÁ-ÿ0-9])/.exec(String(texto || ''));
+    return m ? m[0].replace(/^[^\d]/, '').replace(/\s+/g, ' ').trim() : '';
+  }
+
+  /* ---------- días que dice el texto ---------- */
+
+  /* «2 días lectivos», «dos días», «un día»: el número, o 0. */
+  function diasEscritos(texto) {
+    var m = new RegExp('(?:^|[^\\d/])(\\d{1,2}|' + Object.keys(NUMEROS).join('|') + ')\\s+d[ií]as?\\b', 'i').exec(norm(texto));
+    if (!m) return 0;
+    var n = /^\d/.test(m[1]) ? +m[1] : NUMEROS[m[1]];
+    return n > 0 && n < 60 ? n : 0;
+  }
+
+  /* ---------- fechas ---------- */
+
+  var ITEM = new RegExp(
+    '(?<![\\d/])(?:(' + DOW + ')\\s+)?(?:' +
+      '(0?[1-9]|[12]\\d|3[01])[/-](0?[1-9]|1[0-2])(?:[/-](\\d{4}|\\d{2}))?(?![\\d/])' +
+    '|' +
+      '(0?[1-9]|[12]\\d|3[01])(?![\\d/:a-z])(?!\\s*(?:[º°ª]|dias?\\b|alumn|horas?\\b|h\\b|eso\\b|bach|bto))' +
+      '(?:\\s*(?:de\\s+)?(' + MES + ')\\b\\.?)?' +
+    ')', 'g');
+
+  /* Los números del texto que son días, en orden: [{ pos, fin, d, m, y, dow }] (mes y año pueden faltar). */
+  function itemsDe(t) {
+    var salida = [], m;
+    ITEM.lastIndex = 0;
+    while ((m = ITEM.exec(t))) {
+      if (m[2]) salida.push({ pos: m.index, fin: ITEM.lastIndex, d: +m[2], m: +m[3], y: m[4] ? (m[4].length === 2 ? 2000 + +m[4] : +m[4]) : 0, dow: m[1] || '' });
+      else if (m[5]) salida.push({ pos: m.index, fin: ITEM.lastIndex, d: +m[5], m: m[6] ? numeroDeMes(m[6]) : 0, y: 0, dow: m[1] || '' });
+      if (ITEM.lastIndex === m.index) ITEM.lastIndex++;
+    }
+    return salida;
+  }
+
+  function conexion(c) {
+    c = c.replace(/\s+/g, ' ').trim();
+    if (/^(al|a|hasta|hasta el|hasta el dia|-|–|—)$/.test(c)) return 'rango';
+    if (c.length <= 14 && /^[,;]?\s*(?:y\s+|e\s+)?(?:el\s+|los\s+|dia\s+|dias\s+)?(?:y\s+)?(?:el\s+)?(?:dia\s+)?$/.test(c + ' ')) return 'lista';
+    return '';
+  }
+
+  /* El año de un día y mes sin año: el que deja la fecha más cerca de `referencia` (AAAA-MM-DD). */
+  function anioMasCercano(d, m, referencia) {
+    var ref = deIso(referencia), mejor = 0, dist = Infinity;
+    for (var a = ref.getFullYear() - 1; a <= ref.getFullYear() + 1; a++) {
+      if (!existe(a, m, d)) continue;
+      var x = Math.abs(new Date(a, m - 1, d) - ref);
+      if (x < dist) { dist = x; mejor = a; }
+    }
+    return mejor;
+  }
+
+  /* Las fechas de un trozo de texto: { desde, hasta, dias, seguidos, dowDesde, dowHasta, sinMes } o null si no hay ninguna.
+     `referencia`: el día en que se escribió el texto (de ahí el año). `mesPorDefecto`: 1-12, para «el 21 y 22» sin mes. */
+  function fechasDe(texto, referencia, ajustes, mesPorDefecto) {
+    var t = norm(texto);
+    var items = itemsDe(t);
+    if (!items.length) return null;
+    /* Cadenas de números unidos por «y», comas o «al»; vale la primera que tenga algún mes escrito (si no, la primera). */
+    var cadenas = [], actual = [items[0]], enl = [], todosEnlaces = [];
+    for (var i = 1; i < items.length; i++) {
+      var c = conexion(t.slice(items[i - 1].fin, items[i].pos));
+      if (c) { actual.push(items[i]); enl.push(c); }
+      else { cadenas.push(actual); todosEnlaces.push(enl); actual = [items[i]]; enl = []; }
+    }
+    cadenas.push(actual); todosEnlaces.push(enl);
+    var elegida = 0;
+    for (var z = 0; z < cadenas.length; z++) if (cadenas[z].some(function (x) { return x.m; })) { elegida = z; break; }
+    var cadena = cadenas[elegida], enlaces = todosEnlaces[elegida];
+    /* El mes que falta es el del siguiente que lo tenga; el último, el del anterior. */
+    for (var k = cadena.length - 2; k >= 0; k--) if (!cadena[k].m && cadena[k + 1].m && !cadena[k].y) cadena[k].m = cadena[k + 1].m;
+    for (var j = 1; j < cadena.length; j++) if (!cadena[j].m && cadena[j - 1].m) cadena[j].m = cadena[j - 1].m;
+    var sinMes = false;
+    cadena.forEach(function (x) { if (!x.m && mesPorDefecto) x.m = mesPorDefecto; if (!x.m) sinMes = true; });
+    if (sinMes) return { desde: '', hasta: '', dias: 0, seguidos: true, dowDesde: '', dowHasta: '', sinMes: true };
+    var fechas = [];
+    for (var q = 0; q < cadena.length; q++) {
+      var x = cadena[q];
+      var a = x.y || anioMasCercano(x.d, x.m, referencia);
+      if (!a || !existe(a, x.m, x.d)) return { desde: '', hasta: '', dias: 0, seguidos: true, dowDesde: '', dowHasta: '', sinMes: false, invalida: true };
+      fechas.push(aIso(a, x.m, x.d));
+    }
+    var seguidos = true, dias = 0;
+    for (var r = 0; r < fechas.length; r++) {
+      if (r > 0 && enlaces[r - 1] === 'rango') { dias += lectivosEntre(fechas[r - 1], fechas[r], ajustes) - (esLectivo(fechas[r - 1], ajustes) ? 1 : 0); continue; }
+      dias += 1;
+      if (r > 0 && hayLectivoEntre(fechas[r - 1], fechas[r], ajustes)) seguidos = false;
+    }
+    return { desde: fechas[0], hasta: fechas[fechas.length - 1], dias: dias, seguidos: seguidos,
+             dowDesde: cadena[0].dow, dowHasta: cadena[cadena.length - 1].dow, sinMes: false, hayLista: enlaces.indexOf('lista') !== -1 };
   }
 
   /* El día más cercano a `fechaIso` (± 3 días) que cae en ese día de la semana. */
@@ -133749,212 +133824,771 @@ var AulaAviso = (function () {
     return '';
   }
 
-  /* Los avisos de fechas de una fila: [{ tipo, texto, opciones: [{ texto, hasta, desde, dias }] }]. */
+  /* Los avisos de fechas de una fila ({ desde, hasta, dias, dowDesde, dowHasta, diasEscritos }): [{ tipo, texto, opciones }]. */
   function revisar(f, ajustes) {
     var avisos = [];
     if (!f.desde || !f.hasta) return avisos;
-    var cuenta = lectivosEntre(f.desde, f.hasta, ajustes);
     var malo = [];
     [['desde', 'dowDesde'], ['hasta', 'dowHasta']].forEach(function (par) {
       var dow = f[par[1]];
       if (dow && SEMANA[deIso(f[par[0]]).getDay()] !== dow) malo.push(par[0]);
     });
     malo.forEach(function (cual) {
-      var tal = conDiaDeSemana(f[cual], f[cual === 'desde' ? 'dowDesde' : 'dowHasta']);
-      var escrito = SEMANA_BONITA[SEMANA.indexOf(f[cual === 'desde' ? 'dowDesde' : 'dowHasta'])];
+      var dowEscrito = f[cual === 'desde' ? 'dowDesde' : 'dowHasta'];
+      var tal = conDiaDeSemana(f[cual], dowEscrito);
+      var escrito = SEMANA_BONITA[SEMANA.indexOf(dowEscrito)];
       var opciones = [f[cual], tal].filter(Boolean).map(function (x) {
         var desde = cual === 'desde' ? x : f.desde, hasta = cual === 'hasta' ? x : f.hasta;
         var n = hasta >= desde ? lectivosEntre(desde, hasta, ajustes) : 0;
         return { texto: enLetra(x) + ' (' + n + (n === 1 ? ' día lectivo' : ' días lectivos') + ')', desde: desde, hasta: hasta, dias: n };
       });
-      avisos.push({ tipo: 'semana', texto: 'El aviso dice «' + escrito + ' ' + deIso(f[cual]).getDate() + '», pero el ' + deIso(f[cual]).getDate() + ' de ' +
+      avisos.push({ tipo: 'semana', texto: 'El texto dice «' + escrito + ' ' + deIso(f[cual]).getDate() + '», pero el ' + deIso(f[cual]).getDate() + ' de ' +
         MESES[deIso(f[cual]).getMonth()] + ' es ' + SEMANA_BONITA[deIso(f[cual]).getDay()] + '. ¿Cuál vale?', opciones: opciones });
     });
-    if (!malo.length && cuenta !== f.dias) {
-      avisos.push({ tipo: 'dias', texto: 'Las fechas no cuadran: el aviso dice ' + f.dias + (f.dias === 1 ? ' día' : ' días') + ', pero del ' + enLetra(f.desde) + ' al ' + enLetra(f.hasta) +
+    var cuenta = f.dias;
+    if (!malo.length && f.diasEscritos && cuenta !== f.diasEscritos) {
+      avisos.push({ tipo: 'dias', texto: 'Las fechas no cuadran: el texto dice ' + f.diasEscritos + (f.diasEscritos === 1 ? ' día' : ' días') + ', pero del ' + enLetra(f.desde) + ' al ' + enLetra(f.hasta) +
         ' hay ' + cuenta + (cuenta === 1 ? ' día lectivo' : ' días lectivos') + '. ¿Cuál vale?',
-        opciones: [{ texto: f.dias + (f.dias === 1 ? ' día' : ' días') + ', como dice el aviso', desde: f.desde, hasta: f.hasta, dias: f.dias },
-                   { texto: cuenta + (cuenta === 1 ? ' día lectivo' : ' días lectivos') + ', los que hay entre las fechas', desde: f.desde, hasta: f.hasta, dias: cuenta }] });
+        opciones: [{ texto: f.diasEscritos + (f.diasEscritos === 1 ? ' día' : ' días') + ', como dice el texto', desde: f.desde, hasta: f.hasta, dias: f.diasEscritos },
+                   { texto: cuenta + (cuenta === 1 ? ' día lectivo' : ' días lectivos') + ', los de las fechas', desde: f.desde, hasta: f.hasta, dias: cuenta }] });
+    }
+    if (!f.seguidos) {
+      avisos.push({ tipo: 'sueltos', texto: 'Los días no son seguidos. La nota solo dirá el primer día y cuántos son: complétala a mano.',
+        opciones: [{ texto: 'Entendido', aceptar: 'sueltos' }] });
     }
     return avisos;
   }
 
-  /* El grupo del aviso y el del alumno son el mismo: «1º ESO B» y «1º B» → 1B; «1º Bach A» → 1BACHA. */
-  function claveGrupo(g) {
-    var t = sinTildes(g).replace(/\./g, ' ');
-    var curso = (/\d/.exec(t) || [''])[0];
-    var bach = /bach/.test(t) ? 'bach' : '';
-    var letra = (/\b([a-z])\s*$/.exec(t) || ['', ''])[1];
-    return curso + bach + letra;
+  return { MESES: MESES, enLetra: enLetra, esLectivo: esLectivo, lectivosEntre: lectivosEntre, claveGrupo: claveGrupo, grupoDe: grupoDe,
+           diasEscritos: diasEscritos, fechasDe: fechasDe, revisar: revisar, conDiaDeSemana: conDiaDeSemana, deIso: deIso, iso: iso };
+})();
+window.AulaFechas = AulaFechas;
+
+;
+/* ---- js/aula-aviso-nombres.js ---- */
+/* ============================================================
+   aula-aviso-nombres.js — encuentra en un texto al alumnado que ya conoce la aplicación
+   (21-dic-2026, fila 1036, docs/1036-LEER-CUALQUIER-REDACCION-DEL-AULA.md).
+
+   Piezas puras, sin pantalla. No aprende ninguna redacción: busca el nombre de pila y al menos un
+   apellido, seguidos, en cualquier orden y con o sin coma («Lucas Vera Montes», «Vera Montes, Lucas»).
+   Solo cuenta el alumnado `matriculado`. Con todo el nombre presente y un solo alumno, es seguro; con
+   alguna parte ausente, seguro solo si es único y el grupo escrito coincide; si no, se ofrece al más
+   parecido. Nunca se elige entre dos alumnos: se devuelven los dos.
+   ============================================================ */
+var AulaNombres = (function () {
+
+  var PARTICULAS = { de: 1, del: 1, la: 1, las: 1, los: 1, y: 1, e: 1, el: 1, da: 1, do: 1, di: 1, van: 1, von: 1 };
+  var PALABRA = /[\p{L}\p{M}]+/gu;
+  var UNE = /^(?:[ \t,]*|-|'|’)$/;   /* lo que puede haber entre dos palabras de un mismo nombre */
+
+  function norm(t) { return U.normalizar(t); }
+  function nombreDe(p) { return String((p && (p.nombre || p.nombreNatural)) || ''); }
+
+  /* Las palabras de un texto, con dónde empiezan y acaban: [{ n, ini, fin, sep }]. `sep` es lo que hay entre la anterior y esta. */
+  function palabras(texto) {
+    var salida = [], m, ult = 0;
+    PALABRA.lastIndex = 0;
+    while ((m = PALABRA.exec(texto))) {
+      salida.push({ n: norm(m[0]), t: m[0], ini: m.index, fin: m.index + m[0].length, sep: texto.slice(ult, m.index), part: !!PARTICULAS[norm(m[0])] });
+      ult = m.index + m[0].length;
+    }
+    return salida;
   }
 
-  return { leer: leer, revisar: revisar, lectivosEntre: lectivosEntre, claveGrupo: claveGrupo, enLetra: enLetra, MESES: MESES };
+  /* El alumnado matriculado, partido en nombre y apellidos, con un índice por palabra. Se hace una vez. */
+  function indice(lista) {
+    var ix = { entradas: [], porPalabra: {} }, vistos = {};
+    (lista || []).forEach(function (p) {
+      if (!p || !p.matriculado) return;
+      var clave = (p.id || '') + '|' + norm(nombreDe(p));
+      if (vistos[clave]) return;
+      vistos[clave] = true;
+      var texto = nombreDe(p), coma = texto.indexOf(',');
+      if (coma === -1) return;
+      var ape = palabras(texto.slice(0, coma)).filter(function (w) { return !w.part; }).map(function (w) { return w.n; });
+      var nom = palabras(texto.slice(coma + 1)).filter(function (w) { return !w.part; }).map(function (w) { return w.n; });
+      if (!ape.length || !nom.length) return;
+      var e = { p: p, ape: ape, nom: nom, grupo: AulaFechas.claveGrupo(p.unidad || '') };
+      ix.entradas.push(e);
+      nom.forEach(function (w) { (ix.porPalabra[w] = ix.porPalabra[w] || []); if (ix.porPalabra[w].indexOf(e) === -1) ix.porPalabra[w].push(e); });
+    });
+    return ix;
+  }
+
+  function contar(lista) { var c = {}; lista.forEach(function (w) { c[w] = (c[w] || 0) + 1; }); return c; }
+
+  /* Desde la palabra de pila `i`, la tirada de palabras que son del alumno `e`: { lo, hi, nom, ape } o null. */
+  function tirada(pal, i, e) {
+    var disp = contar(e.nom.concat(e.ape)), lo = i, hi = i, nom = 0, ape = 0, nomUsado = {};
+    function toma(w) {
+      if (!disp[w.n]) return false;
+      disp[w.n]--;
+      if (e.nom.indexOf(w.n) !== -1 && !nomUsado[w.n]) { nomUsado[w.n] = true; nom++; }
+      else if (e.ape.indexOf(w.n) !== -1) ape++;
+      return true;
+    }
+    if (!toma(pal[i])) return null;
+    var ok = UNE;
+    for (var j = i + 1; j < pal.length; j++) {
+      if (!ok.test(pal[j].sep)) break;
+      if (pal[j].part) {   /* «de la»: se salta si lo que viene detrás es del alumno */
+        var jj = j;
+        while (jj < pal.length && pal[jj].part && ok.test(pal[jj].sep)) jj++;
+        if (jj < pal.length && ok.test(pal[jj].sep) && disp[pal[jj].n]) { j = jj - 1; continue; }
+        break;
+      }
+      if (!toma(pal[j])) break;
+      hi = j;
+    }
+    for (var k = i - 1; k >= 0; k--) {
+      if (!ok.test(pal[k + 1].sep)) break;
+      if (pal[k].part) {
+        var kk = k;
+        while (kk >= 0 && pal[kk].part && (kk === 0 || ok.test(pal[kk].sep))) kk--;
+        if (kk >= 0 && disp[pal[kk].n] && ok.test(pal[kk + 1].sep)) { k = kk + 1; continue; }
+        break;
+      }
+      if (!toma(pal[k])) break;
+      lo = k;
+    }
+    var total = e.nom.length + e.ape.length;
+    return { lo: lo, hi: hi, nom: nom, ape: ape, puntos: nom + ape, completa: nom === e.nom.length && ape === e.ape.length, total: total };
+  }
+
+  /* Los alumnos nombrados en el texto, en orden: [{ ini, fin, entradas: [e…], completa, puntos }].
+     Dos o más `entradas` quiere decir que el texto encaja con varios alumnos por igual. */
+  function mencionar(texto, ix) {
+    var pal = palabras(texto), candidatos = [];
+    for (var i = 0; i < pal.length; i++) {
+      var posibles = ix.porPalabra[pal[i].n];
+      if (!posibles) continue;
+      posibles.forEach(function (e) {
+        var t = tirada(pal, i, e);
+        if (t && t.nom >= 1 && t.ape >= 1) candidatos.push({ e: e, lo: t.lo, hi: t.hi, puntos: t.puntos, completa: t.completa });
+      });
+    }
+    candidatos.sort(function (a, b) { return b.puntos - a.puntos || (b.hi - b.lo) - (a.hi - a.lo) || a.lo - b.lo; });
+    var salida = [], usado = [];
+    candidatos.forEach(function (c) {
+      if (usado.some(function (u) { return c.lo <= u.hi && c.hi >= u.lo; })) {
+        /* Mismo sitio y los mismos puntos que uno ya cogido: es otro alumno posible. */
+        var m = salida.filter(function (s) { return s.lo === c.lo && s.hi === c.hi && s.puntos === c.puntos; })[0];
+        if (m && m.entradas.indexOf(c.e) === -1) m.entradas.push(c.e);
+        return;
+      }
+      usado.push({ lo: c.lo, hi: c.hi });
+      salida.push({ lo: c.lo, hi: c.hi, ini: pal[c.lo].ini, fin: pal[c.hi].fin, entradas: [c.e], completa: c.completa, puntos: c.puntos });
+    });
+    return salida.sort(function (a, b) { return a.ini - b.ini; });
+  }
+
+  /* ---------- parecidos ---------- */
+
+  function distancia(a, b) {
+    if (a === b) return 0;
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) { d[i] = [i]; }
+    for (j = 1; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) {
+      for (j = 1; j <= b.length; j++) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
+
+  function parecida(w, x) {
+    if (w === x) return 1;
+    if (w.length < 4 || x.length < 4) return 0;
+    var d = distancia(w, x);
+    return d <= 1 ? 0.8 : (d === 2 && w.length >= 7 ? 0.6 : 0);
+  }
+
+  /* Los alumnos que más se parecen a lo escrito en `texto` (hasta `max`), con preferencia por los del grupo escrito.
+     [{ p, puntos }]. Hace falta que al menos dos palabras se parezcan a otras tantas del nombre. */
+  function parecidos(texto, ix, claveGrupo, max) {
+    var ws = palabras(texto).filter(function (w) { return !w.part && w.n.length >= 3; }).map(function (w) { return w.n; });
+    if (ws.length < 2) return [];
+    var res = [];
+    ix.entradas.forEach(function (e) {
+      var usadas = {}, puntos = 0, aciertos = 0;
+      ws.forEach(function (w) {
+        var mejor = 0, cual = '';
+        e.nom.concat(e.ape).forEach(function (x) { if (usadas[x]) return; var v = parecida(w, x); if (v > mejor) { mejor = v; cual = x; } });
+        if (mejor) { usadas[cual] = true; puntos += mejor; aciertos++; }
+      });
+      if (aciertos < 2) return;
+      var tienePila = e.nom.some(function (x) { return usadas[x]; });
+      if (!tienePila) return;
+      if (claveGrupo && e.grupo === claveGrupo) puntos += 0.5;
+      res.push({ p: e.p, puntos: puntos });
+    });
+    return res.sort(function (a, b) { return b.puntos - a.puntos; }).slice(0, max || 3);
+  }
+
+  return { indice: indice, palabras: palabras, mencionar: mencionar, parecidos: parecidos, nombreDe: nombreDe, UNE: UNE };
+})();
+window.AulaNombres = AulaNombres;
+
+;
+/* ---- js/aula-aviso-leer.js ---- */
+/* ============================================================
+   aula-aviso-leer.js — lee un texto sobre el aula de convivencia (el aviso de la intranet o el correo de
+   Jefatura) y saca una fila por alumno (21-dic-2026, fila 1036, docs/1036-LEER-CUALQUIER-REDACCION-DEL-AULA.md;
+   antes, fila 724, solo leía una forma fija).
+
+   Piezas puras, sin pantalla (las usan js/aula-aviso-pantalla.js, la fila 1037 y la prueba):
+   - leer(texto, { lista, ajustes, referencia }) → { filas, esperados, encontrados, referencia, frases }
+     No aprende ninguna redacción: busca al alumnado que ya conoce (js/aula-aviso-nombres.js) y lee los
+     datos de su frase (js/aula-aviso-fechas.js). Lo que no se entiende queda en la fila como aviso;
+     nunca se inventa un dato.
+   ============================================================ */
+var AulaAviso = (function () {
+
+  var F = AulaFechas, N = AulaNombres;
+  var NUMEROS = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
+  /* Palabras con mayúscula que no son nombres de nadie. */
+  var NO_NOMBRES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+    'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo', 'aula', 'convivencia', 'jefatura', 'estudios', 'bach', 'bachillerato',
+    'instituto', 'centro', 'alumnado', 'buenas', 'buenos', 'saludos', 'gracias', 'estimados', 'hola', 'direccion', 'secretaria', 'departamento'];
+
+  function norm(t) { return U.normalizar(t); }
+  function hoy() { return U.hoyIso(); }
+
+  /* ---------- las frases del texto ---------- */
+
+  /* [{ ini, fin, t }]: por saltos de línea y por punto o punto y coma seguidos de una mayúscula. Sin cambiar las posiciones. */
+  function frases(texto) {
+    var prot = texto.replace(/\b(Bach|Bto|Sr|Sra|Dña|Dr|Dra|Avda)\./g, function (m) { return m.slice(0, -1) + ' '; });
+    var corte = /\n+|[.;!?]+(?=\s+[A-ZÁÉÍÓÚÑ¿¡])|:(?=[ \t]*\n)/g, salida = [], ini = 0, m;
+    function poner(a, b) {
+      var t = texto.slice(a, b), izq = t.length - t.replace(/^\s+/, '').length, der = t.length - t.replace(/\s+$/, '').length;
+      if (a + izq < b - der) salida.push({ ini: a + izq, fin: b - der, t: texto.slice(a + izq, b - der) });
+    }
+    while ((m = corte.exec(prot))) { poner(ini, m.index + (/^\n/.test(m[0]) ? 0 : m[0].length)); ini = m.index + m[0].length; if (m[0].length === 0) corte.lastIndex++; }
+    poner(ini, texto.length);
+    return salida;
+  }
+
+  function referenciaDe(texto, dada) {
+    if (dada) return dada;
+    var m = /enviado\s+el\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(texto);
+    if (m && F.deIso(m[3] + '-' + m[2] + '-' + m[1]).getDate() === +m[1]) return m[3] + '-' + (m[2].length < 2 ? '0' : '') + m[2] + '-' + (m[1].length < 2 ? '0' : '') + m[1];
+    return hoy();
+  }
+
+  /* Cuántos alumnos dice el texto que son («tres alumnos», «3 alumnos»); 0 si no lo dice. */
+  function esperadosDe(texto) {
+    var m = new RegExp('(?:^|[^\\d])(\\d{1,2}|' + Object.keys(NUMEROS).join('|') + ')\\s+(?:alumn[oa]s?|estudiantes)\\b', 'i').exec(norm(texto));
+    if (!m) return 0;
+    return /^\d/.test(m[1]) ? +m[1] : NUMEROS[m[1]];
+  }
+
+  /* ---------- lo que dice un trozo de texto ---------- */
+
+  /* { grupo, diasEscritos, fechas } de un trozo; nada se inventa. */
+  function datosDe(trozo, cx) {
+    var grupo = F.grupoDe(trozo);
+    var sin = grupo ? trozo.replace(grupo, ' ') : trozo;
+    var fechas = F.fechasDe(sin, cx.referencia, cx.ajustes, 0);
+    if (fechas && fechas.sinMes && cx.mes) fechas = F.fechasDe(sin, cx.referencia, cx.ajustes, cx.mes);
+    if (fechas && !fechas.desde) fechas = null;
+    return { grupo: grupo, diasEscritos: F.diasEscritos(sin), fechas: fechas };
+  }
+
+  function sinNada(d) { return !d.grupo && !d.diasEscritos && !d.fechas; }
+  /* El grupo nunca se hereda: es de cada alumno. Los días y las fechas dichos una vez, sí. */
+  function completar(d, otro) {
+    if (!d.diasEscritos && otro.diasEscritos) d.diasEscritos = otro.diasEscritos;
+    if (!d.fechas && otro.fechas) d.fechas = otro.fechas;
+    return d;
+  }
+
+  /* Dos o más palabras seguidas con mayúscula que no son del alumnado ya reconocido: lo que parece el nombre de alguien. */
+  function racha(texto, desde, hasta, mencionados) {
+    var pal = N.palabras(texto), mejor = null, actual = [];
+    function cierra() { if (actual.length >= 2 && !mejor) mejor = { ini: actual[0].ini, fin: actual[actual.length - 1].fin }; actual = []; }
+    pal.forEach(function (w) {
+      var dentro = w.ini >= desde && w.fin <= hasta;
+      var capital = dentro && /^[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+$/.test(w.t) && NO_NOMBRES.indexOf(w.n) === -1 && !w.part &&
+        !mencionados.some(function (m) { return w.ini >= m.ini && w.fin <= m.fin; });
+      if (capital && actual.length && !N.UNE.test(w.sep)) cierra();
+      if (capital) actual.push(w); else cierra();
+    });
+    cierra();
+    return mejor;
+  }
+
+  /* «Enviado el …», «De: …», «El vie, 18 dic … escribió:»: líneas de cabecera de un correo; no hablan de ningún alumno ni dan fechas. */
+  function esCabecera(t) {
+    var x = norm(t);
+    return /^(enviado\b|(?:de|para|cc|cco|asunto|fecha|remitente|reenviado)\s*:)/.test(x) || /(escribio|wrote)\s*:?$/.test(x) || x.indexOf('@') !== -1;
+  }
+
+  function compacta(t, tope) { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > tope ? t.slice(0, tope - 1) + '…' : t; }
+
+  /* ---------- una fila ---------- */
+
+  /* Pone las fechas de una fila (o las cambia) y recalcula sus avisos de fechas. `fechas`: lo que da AulaFechas.fechasDe. */
+  function ponerFechas(f, fechas, cx) {
+    f.avisos = f.avisos.filter(function (a) { return ['semana', 'dias', 'sueltos'].indexOf(a.tipo) === -1; });
+    f.fechas = fechas || null;
+    f.desde = f.hasta = f.dowDesde = f.dowHasta = ''; f.seguidos = true; f.fechasDias = 0;
+    if (fechas) {
+      f.desde = fechas.desde; f.hasta = fechas.hasta; f.seguidos = fechas.seguidos; f.dowDesde = fechas.dowDesde; f.dowHasta = fechas.dowHasta; f.fechasDias = fechas.dias;
+    }
+    f.dias = f.diasEscritos || f.fechasDias || '';
+    if (f.desde) {
+      f.avisos = f.avisos.concat(F.revisar({ desde: f.desde, hasta: f.hasta, dias: f.fechasDias, diasEscritos: f.diasEscritos, dowDesde: f.dowDesde, dowHasta: f.dowHasta, seguidos: f.seguidos }, cx.ajustes));
+    }
+  }
+
+  function filaDe(cx, datos, base) {
+    var f = {
+      persona: null, candidatas: [], mencion: base.mencion || null, texto: base.texto, frase: compacta(base.frase, 240),
+      grupo: datos.grupo || '', desde: '', hasta: '', dias: '', diasEscritos: datos.diasEscritos || 0, seguidos: true,
+      dowDesde: '', dowHasta: '', avisos: base.avisos || [], marcada: false, ya: false, listo: false, cercano: null, hecha: ''
+    };
+    ponerFechas(f, datos.fechas, cx);
+    return f;
+  }
+
+  function sinGrupoDe(f) { return F.claveGrupo(f.grupo || ''); }
+
+  /* Decide qué alumno es el de una mención (ver js/aula-aviso-nombres.js). Pone `persona` o `candidatas` y su aviso. */
+  function decidir(cx, f, m, textoMencion) {
+    var escrito = sinGrupoDe(f), entradas = m.entradas;
+    if (entradas.length === 1) {
+      var e = entradas[0];
+      if (m.completa || (escrito && escrito === e.grupo)) { f.persona = e.p; return; }
+      f.candidatas = [e.p].concat(N.parecidos(textoMencion + ' ' + (f.grupo || ''), cx.indice, escrito, 3).map(function (x) { return x.p; }).filter(function (p) { return p !== e.p; }));
+      f.avisos.push({ tipo: 'alumno', texto: 'Solo he leído «' + textoMencion + '». ¿Es ' + N.nombreDe(e.p) + (e.p.unidad ? ' · ' + e.p.unidad : '') + '?',
+        opciones: [{ texto: 'Es él', elegir: 0 }] });
+      return;
+    }
+    var delGrupo = escrito ? entradas.filter(function (e2) { return e2.grupo === escrito; }) : [];
+    if (delGrupo.length === 1) { f.persona = delGrupo[0].p; return; }
+    f.candidatas = entradas.map(function (e3) { return e3.p; });
+    f.avisos.push({ tipo: 'alumno', texto: 'Hay varios alumnos que encajan con «' + textoMencion + '»: elige cuál es.',
+      opciones: f.candidatas.map(function (p, k) { return { texto: N.nombreDe(p) + (p.unidad ? ' · ' + p.unidad : ''), elegir: k }; }) });
+  }
+
+  /* ---------- leer ---------- */
+
+  function leer(texto, opciones) {
+    texto = String(texto || '');
+    opciones = opciones || {};
+    var cx = { ajustes: opciones.ajustes || {}, referencia: referenciaDe(texto, opciones.referencia), indice: opciones.indice || N.indice(opciones.lista || []), mes: 0 };
+    var mm = new RegExp('(?:^|[^\\d/])\\d{1,2}\\s+(?:de\\s+)?(' + F.MESES.join('|') + ')\\b').exec(norm(texto));
+    if (mm) cx.mes = F.MESES.indexOf(mm[1]) + 1;
+    var menciones = N.mencionar(texto, cx.indice);
+    var fr = frases(texto);
+    var comun = { grupo: '', diasEscritos: 0, fechas: null };
+    var filas = [], pendientes = [];
+
+    fr.forEach(function (s) {
+      var dentro = menciones.filter(function (m) { return m.ini >= s.ini && m.fin <= s.fin; });
+      var propios = datosDe(s.t, cx);
+      if (!dentro.length && esCabecera(s.t)) return;
+      if (!dentro.length) {
+        var r = racha(texto, s.ini, s.fin, []);
+        var pareceAlumno = !!propios.grupo || (!!propios.fechas && !!r);
+        if (pareceAlumno) pendientes.push({ s: s, datos: propios, racha: r, orden: s.ini });
+        else completar(comun, { grupo: '', diasEscritos: propios.diasEscritos, fechas: propios.fechas });
+        return;
+      }
+      var regiones = dentro.map(function (m, i) { return texto.slice(m.ini, i + 1 < dentro.length ? dentro[i + 1].ini : s.fin); });
+      var datos = regiones.map(function (t) { return datosDe(t, cx); });
+      for (var i = datos.length - 2; i >= 0; i--) completar(datos[i], datos[i + 1]);   /* una fecha dicha al final vale para todos */
+      var previo = datosDe(texto.slice(s.ini, dentro[0].ini), cx);
+      dentro.forEach(function (m, k) {
+        var d = completar(datos[k], previo);
+        var etiqueta = texto.slice(m.ini, m.fin);
+        var f = filaDe(cx, d, { mencion: { ini: m.ini, fin: m.fin }, texto: etiqueta, frase: dentro.length > 1 ? regiones[k] : s.t });
+        f.orden = m.ini; f.cuantos = dentro.length; f.sinDatos = sinNada(datos[k]); f._m = m; f._etiqueta = etiqueta;
+        filas.push(f);
+      });
+      /* Lo que queda de la frase y parece el nombre de otro alumno. */
+      var resto = racha(texto, s.ini, s.fin, dentro);
+      if (resto && (propios.grupo || propios.fechas)) {
+        var sig = dentro.filter(function (m) { return m.ini > resto.fin; })[0];
+        var dr = datosDe(texto.slice(resto.ini, sig ? sig.ini : s.fin), cx);
+        completar(dr, { diasEscritos: propios.diasEscritos, fechas: propios.fechas });
+        pendientes.push({ s: s, datos: dr, racha: resto, orden: resto.ini });
+      }
+    });
+
+    /* Una fecha dicha al final de la línea vale para los alumnos nombrados antes en esa misma línea. */
+    filas.sort(function (x, y) { return x.orden - y.orden; });
+    for (var q = filas.length - 2; q >= 0; q--) {
+      var a1 = filas[q], b1 = filas[q + 1];
+      if (a1.mencion && b1.mencion && !a1.desde && b1.desde && texto.slice(a1.mencion.ini, b1.mencion.ini).indexOf('\n') === -1) {
+        if (!a1.diasEscritos && b1.diasEscritos) a1.diasEscritos = b1.diasEscritos;
+        ponerFechas(a1, b1.fechas, cx);
+      }
+    }
+
+    /* Lo que vale para todos y se dijo una sola vez. */
+    filas.forEach(function (f) {
+      if (!f.desde && comun.fechas) { if (!f.diasEscritos && comun.diasEscritos) f.diasEscritos = comun.diasEscritos; ponerFechas(f, comun.fechas, cx); }
+      else if (!f.diasEscritos && comun.diasEscritos) { f.diasEscritos = comun.diasEscritos; if (!f.dias) f.dias = comun.diasEscritos; }
+    });
+
+    /* Quién es cada uno. */
+    filas.forEach(function (f) {
+      decidir(cx, f, f._m, f._etiqueta);
+      delete f._m; delete f._etiqueta;
+    });
+
+    /* Un alumno nombrado dos veces es una sola fila: la que lleva datos. */
+    var vistos = {}, unicas = [];
+    filas.forEach(function (f) {
+      var k = f.persona ? (f.persona.id || '') + '|' + N.nombreDe(f.persona) : '';
+      if (k && vistos[k]) {
+        var otra = vistos[k];
+        if (!otra.desde && f.desde) { unicas[unicas.indexOf(otra)] = f; vistos[k] = f; }
+        return;
+      }
+      if (k) vistos[k] = f;
+      unicas.push(f);
+    });
+    filas = unicas;
+
+    /* Las frases que parecen hablar de alguien al que no se reconoce. */
+    pendientes.forEach(function (p) {
+      var ya = filas.some(function (f) { return f.mencion && p.racha && f.mencion.ini >= p.s.ini && f.mencion.fin <= p.s.fin && f.mencion.ini === p.racha.ini; });
+      if (ya) return;
+      var d = completar(p.datos, comun);
+      var nombre = p.racha ? texto.slice(p.racha.ini, p.racha.fin) : compacta(p.s.t, 60);
+      var f = filaDe(cx, d, { mencion: p.racha ? { ini: p.racha.ini, fin: p.racha.fin, dudoso: true } : null, texto: nombre, frase: p.s.t });
+      var esc = sinGrupoDe(f);
+      var par = N.parecidos(p.s.t, cx.indice, esc, 3);
+      f.candidatas = par.map(function (x) { return x.p; });
+      var otros = filas.map(function (x) { return x.persona; });
+      f.candidatas = f.candidatas.filter(function (c) { return otros.indexOf(c) === -1; });
+      f.avisos.unshift({ tipo: 'alumno', texto: 'Aquí puede faltar un alumno.' + (f.candidatas.length ? ' ¿Es ' + N.nombreDe(f.candidatas[0]) + (f.candidatas[0].unidad ? ' · ' + f.candidatas[0].unidad : '') + '?' : ''),
+        opciones: f.candidatas.length ? [{ texto: 'Es él', elegir: 0 }] : [] });
+      f.orden = p.orden;
+      filas.push(f);
+    });
+
+    filas.sort(function (a, b) { return a.orden - b.orden; });
+    var esperados = esperadosDe(texto);
+    return { filas: filas, esperados: esperados, referencia: cx.referencia, frases: fr.length };
+  }
+
+  return {
+    leer: leer, frases: frases, esperadosDe: esperadosDe,
+    revisar: F.revisar, lectivosEntre: F.lectivosEntre, claveGrupo: F.claveGrupo, enLetra: F.enLetra, MESES: F.MESES
+  };
 })();
 window.AulaAviso = AulaAviso;
+
+;
+/* ---- js/aula-aviso-filas.js ---- */
+/* ============================================================
+   aula-aviso-filas.js — las filas de «Crear varios desde una lista» del aula de convivencia
+   (21-dic-2026, fila 1036, docs/1036-LEER-CUALQUIER-REDACCION-DEL-AULA.md): qué asuntos de este tipo hay ya
+   (abiertos y cerrados), la revisión de cada fila contra ellos y cómo se pinta una fila y el texto con los
+   nombres señalados. Lo usa js/aula-aviso-pantalla.js.
+   ============================================================ */
+var AulaAvisoFilas = (function () {
+
+  var F = AulaFechas;
+  var CERCA = 14;   /* días: otro asunto del mismo alumno con el primer día a esta distancia o menos avisa */
+
+  function n(t) { return U.normalizar(String(t === undefined || t === null ? '' : t)); }
+  function e(t) { return U.escapar(String(t === undefined || t === null ? '' : t)); }
+  function dias(a, b) { return Math.abs(Math.round((F.deIso(a) - F.deIso(b)) / 86400000)); }
+
+  /* ---------- lo que ya existe ---------- */
+
+  function nombresDelTipo(tipo) { return [tipo.tipo, tipo.nombreCorto].concat(tipo.alias || []).filter(Boolean).map(n); }
+  function codigoDe(texto) { return BaseFilas.codigoDe('ALUMNADO', texto); }
+  function codigoDePersona(p) { return codigoDe(App.textoTercero(p)); }
+
+  /* Los abiertos, de lo que hay en memoria: siempre al día, sin leer nada. { codigo: [{ primer, abierto, nombre }] } */
+  function abiertosDe(tipo, claveDato) {
+    var salida = {}, nombres = nombresDelTipo(tipo), reg = (App.E.registro && App.E.registro.asuntos) || {};
+    (App.E.listaAbiertos || []).forEach(function (a) {
+      var f = a.ficha || reg[a.nombre] || {};
+      if (nombres.indexOf(n(f.tipo)) === -1 || !f.tercero) return;
+      var v = f.campos && f.campos[claveDato] && f.campos[claveDato].valor;
+      var c = codigoDe(f.tercero);
+      (salida[c] = salida[c] || []).push({ primer: String(v || ''), abierto: true, nombre: a.nombre, sinDatos: !f.campos });
+    });
+    return salida;
+  }
+
+  /* Los cerrados, por el índice del ARCHIVO (`Base.leer`), nunca carpeta a carpeta. */
+  async function cerradosDe(tipo) {
+    var salida = {}, nombres = nombresDelTipo(tipo);
+    try {
+      var l = window.Base ? await Base.leer() : { asuntos: [] };
+      (l.asuntos || []).forEach(function (a) {
+        if (a.abierto || nombres.indexOf(n(a.tipo)) === -1 || !a.persona) return;
+        var c = (a.campos || []).filter(function (x) { return n(x.nombre) === 'primer dia'; })[0];
+        (salida[a.persona] = salida[a.persona] || []).push({ primer: c ? String(c.valor || '') : '', abierto: false, nombre: a.clave || a.id });
+      });
+    } catch (err) { U.accesorio('No he podido mirar los asuntos ya cerrados de este tipo', err); }
+    return salida;
+  }
+
+  function unir(a, b) {
+    var s = {};
+    [a, b].forEach(function (m) { Object.keys(m || {}).forEach(function (k) { s[k] = (s[k] || []).concat(m[k]); }); });
+    return s;
+  }
+
+  /* ---------- revisar una fila ---------- */
+
+  /* Pone al día lo que depende del alumno, de las fechas y de lo que ya existe. Lo de la lectura (fechas dudosas) no se toca. */
+  function evaluar(f, cx) {
+    var propios = ['grupo', 'cercano', 'nolectivo', 'falta'];
+    f.avisos = f.avisos.filter(function (a) { return propios.indexOf(a.tipo) === -1; });
+    f.ya = false; f.cercano = null;
+    if (f.persona && f.grupo && !f.grupoOk && F.claveGrupo(f.persona.unidad || '') !== F.claveGrupo(f.grupo)) {
+      f.avisos.push({ tipo: 'grupo', texto: 'El grupo del texto es «' + f.grupo + '» y el del alumno es «' + (f.persona.unidad || 'sin grupo') + '».',
+        opciones: [{ texto: 'Es este alumno, seguir', aceptar: 'grupo' }] });
+    }
+    if (!f.desde) f.avisos.push({ tipo: 'falta', texto: 'No encuentro el primer día: escríbelo.', opciones: [] });
+    else if (!F.esLectivo(f.desde, cx.ajustes)) f.avisos.push({ tipo: 'nolectivo', texto: 'El primer día (' + F.enLetra(f.desde) + ') no es lectivo.', opciones: [] });
+    if (!/^[1-9]\d*$/.test(String(f.dias))) f.avisos.push({ tipo: 'falta', texto: 'No encuentro los días lectivos: escríbelos.', opciones: [] });
+    if (f.persona && f.desde) {
+      var hay = (cx.existentes[codigoDePersona(f.persona)] || []).filter(function (x) { return x.primer; });
+      var mismo = hay.filter(function (x) { return x.primer === f.desde; })[0];
+      if (mismo) { f.ya = true; f.cercano = mismo; }
+      else {
+        var cerca = hay.filter(function (x) { return dias(x.primer, f.desde) <= CERCA; })[0];
+        if (cerca) {
+          f.cercano = cerca;
+          if (!f.cercanoOk) {
+            var op = [];
+            if (cerca.abierto) op.push({ texto: 'Cambiar sus fechas', cambiar: cerca.nombre });
+            op.push({ texto: 'Crear otro', aceptar: 'cercano' });
+            f.avisos.push({ tipo: 'cercano', texto: 'Ya tiene un asunto con primer día ' + F.enLetra(cerca.primer) + '.', opciones: op });
+          }
+        }
+      }
+    }
+    f.listo = !!(f.persona && f.desde && /^[1-9]\d*$/.test(String(f.dias)) && !f.avisos.length && !f.ya && !f.hecha);
+    if (!f.listo) f.marcada = false;
+  }
+
+  /* ---------- pintar ---------- */
+
+  function htmlFila(f, i) {
+    var clase = 'aa-fila' + (f.hecha ? ' aa-hecha' : (f.ya ? ' aa-gris' : (f.listo ? '' : ' aa-amarilla')));
+    var h = '<div class="' + clase + '" data-i="' + i + '"><div class="aa-cabecera">' +
+      '<label class="aa-quien"><input type="checkbox" class="aa-marca"' + (f.marcada ? ' checked' : '') + (f.listo ? '' : ' disabled') + '> ' +
+      '<strong>' + e(f.persona ? AulaNombres.nombreDe(f.persona) : f.texto) + '</strong> <small>' + e(f.persona ? (f.persona.unidad || '') : f.grupo) + '</small></label>' +
+      (f.hecha ? '<span class="aa-estado">' + e(f.hecha) + '</span>' : (f.ya ? '<span class="aa-estado">Ya existe</span>' : '')) + '</div>' +
+      '<div class="aa-datos"><label>Primer día <input type="date" class="campo aa-desde" value="' + e(f.desde) + '"></label>' +
+      '<label>Días lectivos <input class="campo aa-dias" inputmode="numeric" size="3" value="' + e(f.dias) + '"></label></div>' +
+      '<div class="aa-frase">«' + e(f.frase) + '»</div>';
+    f.avisos.forEach(function (a, k) {
+      h += '<div class="aa-aviso"><span>' + e(a.texto) + '</span>';
+      (a.opciones || []).forEach(function (o, j) { h += ' <button type="button" class="boton aa-opcion" data-k="' + k + '" data-j="' + j + '">' + e(o.texto) + '</button>'; });
+      h += '</div>';
+    });
+    if (f.avisoNota) h += '<div class="aa-aviso aa-nota"><span>' + e(f.avisoNota) + '</span></div>';
+    if (f.error) h += '<div class="aa-aviso aa-error"><span>' + e(f.error) + '</span></div>';
+    if (!f.persona) {
+      h += '<div class="aa-buscar"><button type="button" class="boton aa-otro">Buscar a otro alumno</button>' +
+        '<span class="aa-buscador' + (f.buscando ? '' : ' oculto') + '"><input class="campo aa-buscar-texto" placeholder="Buscar al alumno por su nombre">' +
+        '<select class="campo aa-candidatos"><option value="">—</option></select></span></div>';
+    }
+    return h + '</div>';
+  }
+
+  /* El texto entero con los nombres señalados (siempre escapado). */
+  function htmlTexto(texto, filas) {
+    var marcas = [];
+    filas.forEach(function (f) { if (f.mencion) marcas.push({ ini: f.mencion.ini, fin: f.mencion.fin, dudoso: !f.persona }); });
+    marcas.sort(function (a, b) { return a.ini - b.ini; });
+    var h = '', pos = 0;
+    marcas.forEach(function (m) {
+      if (m.ini < pos) return;
+      h += e(texto.slice(pos, m.ini)) + '<mark class="' + (m.dudoso ? 'aa-nombre-dudoso' : 'aa-nombre') + '">' + e(texto.slice(m.ini, m.fin)) + '</mark>';
+      pos = m.fin;
+    });
+    return h + e(texto.slice(pos));
+  }
+
+  return { abiertosDe: abiertosDe, cerradosDe: cerradosDe, unir: unir, evaluar: evaluar, htmlFila: htmlFila, htmlTexto: htmlTexto,
+           codigoDePersona: codigoDePersona, nombresDelTipo: nombresDelTipo };
+})();
+window.AulaAvisoFilas = AulaAvisoFilas;
 
 ;
 /* ---- js/aula-aviso-pantalla.js ---- */
 /* ============================================================
    aula-aviso-pantalla.js — «Crear varios desde una lista» en «Nuevo asunto», solo con el tipo
-   «EXPULSIÓN AULA CONVIVENCIA» (20-nov-2026, fila 724, docs/724-CREAR-VARIOS-DESDE-EL-AVISO.md).
+   «EXPULSIÓN AULA CONVIVENCIA» (fila 724; rehecha en la fila 1036, 21-dic-2026,
+   docs/1036-LEER-CUALQUIER-REDACCION-DEL-AULA.md).
 
-   Se pega el aviso de la intranet; una fila por alumno con lo que se ha entendido (alumno, grupo,
-   primer día y días). Lo que no se entiende, o no cuadra, sale en amarillo, sin marcar, y se corrige
-   ahí mismo. «Crear» hace un asunto por fila marcada por el MISMO camino que «Nuevo asunto»
-   (App.nuevoAsuntoCon y App.crearAsuntoDelFormulario), uno detrás de otro. No se crea nada sin pulsar.
-   Lee el aviso js/aula-aviso-leer.js.
+   Se pega un texto (el aviso de la intranet o un correo de Jefatura, con cualquier redacción) y se lee:
+   a la izquierda el texto entero con los nombres señalados; a la derecha una fila por alumno con lo que se
+   ha entendido y la frase de la que sale. Lo que no se entiende, o no cuadra, sale en amarillo, sin marcar.
+   «Crear» hace un asunto por fila marcada por el MISMO camino que «Nuevo asunto» (App.nuevoAsuntoCon y
+   App.crearAsuntoDelFormulario), uno detrás de otro. No se crea nada sin pulsar.
+
+   Entrada reutilizable (la usa la fila 1037, los correos de Jefatura):
+     AulaAvisoPantalla.abrir({ texto, fecha, origen, alTerminar })
+   `fecha`: el día del texto (AAAA-MM-DD, de ahí el año). `origen`: cómo se llama el texto en la pantalla
+   («El texto», «El correo»). `alTerminar({ creadas, cambiadas, pendientes })`: al cerrar, cada una con
+   { persona, frase, desde, dias, asunto }.
+   Lee con js/aula-aviso-leer.js; las filas se pintan con js/aula-aviso-filas.js.
    ============================================================ */
 var AulaAvisoPantalla = (function () {
 
   var TIPO = { nombre: 'EXPULSIÓN AULA CONVIVENCIA', alias: ['EXPULSIÓN AULA CONVICENCIA', 'EXPULSIÓN CASA'] };
-  var sitio = null, panel = null, filas = [], ajustes = {}, lista = [], anioManual = 0, trabajando = false;
+  var AF = AulaAvisoFilas;
+  var sitio = null, panel = null, filas = [], texto = '', ajustes = {}, lista = [], cx = null, opciones = {}, leido = null, trabajando = false, cerradas = {};
 
   function tipoAula() { return window.AulaConvivencia ? AulaConvivencia.buscarTipo(TIPO) : null; }
-  function n(t) { return U.normalizar(String(t || '')).replace(/[,;.]/g, ' ').split(' ').filter(Boolean).sort().join(' '); }
-  function enLetra(f) { return AulaAviso.enLetra(f); }
+  function e(t) { return U.escapar(String(t)); }
+  function nombrePersona(p) { return AulaNombres.nombreDe(p); }
 
-  /* ---------- reconocer ---------- */
+  /* ---------- leer ---------- */
 
-  function indice(personas) {
-    var ix = {};
-    personas.forEach(function (p) {
-      [p.nombre, p.nombreNatural].forEach(function (t) {
-        var k = n(t);
-        if (!k) return;
-        (ix[k] = ix[k] || []);
-        if (ix[k].indexOf(p) === -1) ix[k].push(p);
-      });
-    });
-    return ix;
+  async function datosPropios() {
+    var campos = await Campos.leer(App.E.gestor);
+    var buscar = function (nombre) { return (campos.propios || []).filter(function (p) { return U.normalizar(p.nombre) === nombre; })[0]; };
+    return { primer: buscar('primer dia'), dias: buscar('dias lectivos') };
   }
 
-  /* ¿Ya hay un asunto abierto de este tipo, de esta persona, con ese primer día? */
-  function yaExiste(persona, desde, campoId) {
-    var tipo = tipoAula(), texto = App.textoTercero(persona);
-    var clave = Campos.claveDeCampo({ origen: 'propio', id: campoId });
-    return (App.E.listaAbiertos || []).some(function (a) {
-      var f = a.ficha || {};
-      return f.tipo === tipo.tipo && f.tercero === texto && f.campos && f.campos[clave] && f.campos[clave].valor === desde;
-    });
+  async function existentes() {
+    var tipo = tipoAula(), d = await datosPropios();
+    var clave = d.primer ? Campos.claveDeCampo({ origen: 'propio', id: d.primer.id }) : '';
+    cerradas = await AF.cerradosDe(tipo);
+    return { abiertos: function () { return AF.abiertosDe(tipo, clave); }, clave: clave };
   }
 
-  /* Pone al día lo que depende de la persona y de las fechas (los avisos «duros» no se tocan). */
-  function evaluar(f) {
-    f.avisos = f.avisos.filter(function (a) { return a.tipo !== 'grupo'; });
-    if (f.persona && f.grupo && !f.grupoOk && AulaAviso.claveGrupo(f.persona.unidad || '') !== AulaAviso.claveGrupo(f.grupo)) {
-      f.avisos.push({ tipo: 'grupo', texto: 'El grupo del aviso es «' + f.grupo + '» y el del alumno es «' + (f.persona.unidad || 'sin grupo') + '».',
-        opciones: [{ texto: 'Es este alumno, seguir', aceptar: true }] });
-    }
-    f.ya = !!(f.persona && f.desde && yaExiste(f.persona, f.desde, f.campoId));
-    var valido = !!(f.persona && f.desde && /^[1-9]\d*$/.test(String(f.dias)));
-    f.listo = valido && !f.avisos.length && !f.ya;
-    if (!f.listo) f.marcada = false;
-  }
-
-  function fila(l, ix, anio) {
-    var f = { linea: l.linea, texto: l.apellidos ? l.apellidos + ', ' + l.nombre : l.linea, grupo: l.grupo, persona: null, candidatas: [],
-              desde: l.desde, dias: l.dias || '', avisos: [], marcada: false, ya: false, listo: false, campoId: '' };
-    if (!l.entendida) {
-      f.avisos.push({ tipo: l.apellidos && !anio ? 'anio' : 'linea', opciones: [],
-        texto: l.apellidos && !anio ? 'Falta el año: no encuentro la línea «Enviado el …» del aviso. Escríbelo abajo.' : 'No entiendo esta línea. Escribe el alumno, el primer día y los días.' });
-    }
-    var hallados = l.apellidos ? (ix[n(l.apellidos + ' ' + l.nombre)] || []) : [];
-    var delGrupo = hallados.filter(function (p) { return AulaAviso.claveGrupo(p.unidad || '') === AulaAviso.claveGrupo(l.grupo); });
-    var unicos = hallados.length === 1 ? hallados : (delGrupo.length === 1 ? delGrupo : []);
-    if (unicos.length) f.persona = unicos[0];
-    else if (hallados.length) { f.candidatas = hallados; f.avisos.push({ tipo: 'alumno', texto: 'Hay varios alumnos con este nombre: elige cuál es.', opciones: [] }); }
-    else if (l.apellidos) f.avisos.push({ tipo: 'alumno', texto: 'No encuentro a este alumno entre el alumnado. Búscalo abajo.', opciones: [] });
-    if (l.entendida) f.avisos = f.avisos.concat(AulaAviso.revisar(l, ajustes));
-    return f;
-  }
+  function contexto(ex) { return { ajustes: ajustes, existentes: AF.unir(ex.abiertos(), cerradas) }; }
 
   async function reconocer() {
     var caja = panel.querySelector('#aa-resultado');
-    var texto = panel.querySelector('#aa-texto').value;
-    if (!texto.trim()) { caja.innerHTML = '<div class="explica">Pega primero el aviso de la intranet.</div>'; return; }
+    texto = panel.querySelector('#aa-texto').value;
+    if (!texto.trim()) { caja.innerHTML = '<div class="explica">Pega primero el texto.</div>'; return; }
     caja.innerHTML = '<div class="explica">Leyendo…</div>';
-    try { lista = (await Datos.cargar(App.E.datos, 'ALUMNADO')).lista || []; } catch (e) { lista = []; }
+    try { lista = (await Datos.cargar(App.E.datos, 'ALUMNADO')).lista || []; } catch (e1) { lista = []; }
     try { ajustes = ((await Hitos.leer()) || {}).ajustes || {}; } catch (e2) { ajustes = {}; }
-    var campos = await Campos.leer(App.E.gestor);
-    var propio = (campos.propios || []).filter(function (p) { return U.normalizar(p.nombre) === 'primer dia'; })[0];
-    var leido = AulaAviso.leer(anioManual && !/enviado\s+el/i.test(texto) ? texto + '\nEnviado el 01/01/' + anioManual : texto);
-    var ix = indice(lista);
-    filas = leido.lineas.map(function (l) { var f = fila(l, ix, leido.anio); f.campoId = propio ? propio.id : ''; return f; });
-    filas.forEach(function (f) { evaluar(f); f.marcada = f.listo; });
+    var ex = await existentes();
+    leido = AulaAviso.leer(texto, { lista: lista, ajustes: ajustes, referencia: opciones.fecha || '' });
+    filas = leido.filas;
+    cx = contexto(ex); cx.ex = ex;
+    filas.forEach(function (f) { AF.evaluar(f, cx); f.marcada = f.listo; });
+    panel.classList.add('aa-leido');
     pintar();
   }
 
   /* ---------- pintar ---------- */
 
-  function e(t) { return U.escapar(String(t)); }
-
-  function htmlFila(f, i) {
-    var clase = 'aa-fila' + (f.ya ? ' aa-gris' : (f.listo ? '' : ' aa-amarilla'));
-    var h = '<div class="' + clase + '" data-i="' + i + '"><div class="aa-cabecera">' +
-      '<label class="aa-quien"><input type="checkbox" class="aa-marca"' + (f.marcada ? ' checked' : '') + (f.listo ? '' : ' disabled') + '> ' +
-      '<strong>' + e(f.persona ? f.persona.nombre : f.texto) + '</strong> <small>' + e(f.grupo || '') + '</small></label>' +
-      (f.ya ? '<span class="aa-ya">Ya existe</span>' : '') + '</div>' +
-      '<div class="aa-datos"><label>Primer día <input type="date" class="campo aa-desde" value="' + e(f.desde) + '"></label>' +
-      '<label>Días lectivos <input class="campo aa-dias" inputmode="numeric" size="3" value="' + e(f.dias) + '"></label></div>';
-    f.avisos.forEach(function (a, k) {
-      h += '<div class="aa-aviso"><span>' + e(a.texto) + '</span>';
-      (a.opciones || []).forEach(function (o, j) { h += ' <button type="button" class="boton aa-opcion" data-k="' + k + '" data-j="' + j + '">' + e(o.texto) + '</button>'; });
-      if (a.tipo === 'anio') h += ' <input class="campo aa-anio" size="5" inputmode="numeric" placeholder="2026">';
-      h += '</div>';
-    });
-    if (!f.persona) {
-      h += '<div class="aa-buscar"><input class="campo aa-buscar-texto" placeholder="Buscar al alumno por su nombre">' +
-        '<select class="campo aa-candidatos">' + (f.candidatas.length ? '<option value="">Elige…</option>' + f.candidatas.map(function (p, k) {
-          return '<option value="' + k + '">' + e(p.nombre + (p.unidad ? ' · ' + p.unidad : '')) + '</option>';
-        }).join('') : '<option value="">—</option>') + '</select></div>';
-    }
-    return h + '</div>';
-  }
+  function encontrados() { return filas.filter(function (f) { return f.persona; }).length; }
 
   function pintar() {
     var caja = panel.querySelector('#aa-resultado');
+    panel.querySelector('#aa-texto-leido').innerHTML = AF.htmlTexto(texto, filas);
     if (!filas.length) { caja.innerHTML = '<div class="explica">No he encontrado ningún alumno en el texto.</div>'; return; }
+    var n = encontrados(), esp = leido.esperados;
+    var cuenta = 'Alumnos encontrados: ' + n;
+    var dudoso = esp && esp !== n;
+    if (dudoso) cuenta += n < esp ? ' de los ' + esp + ' que dice el texto' : ' (el texto dice ' + esp + ')';
     var marcadas = filas.filter(function (f) { return f.marcada; }).length;
-    caja.innerHTML = filas.map(htmlFila).join('') +
-      '<div class="lp-pie"><button type="button" class="boton boton-principal" id="aa-crear"' + (marcadas ? '' : ' disabled') + '>' +
+    caja.innerHTML = '<div class="aa-contados' + (dudoso ? ' aa-ambar' : '') + '">' + e(cuenta) + '</div>' +
+      filas.map(AF.htmlFila).join('') +
+      '<div class="lp-fila"><button type="button" class="boton" id="aa-anadir">+ Añadir un alumno</button></div>' +
+      '<div class="lp-pie"><button type="button" class="boton" id="aa-cerrar-pie">Cancelar</button> ' +
+      '<button type="button" class="boton boton-principal" id="aa-crear"' + (marcadas ? '' : ' disabled') + '>' +
       (marcadas === 1 ? 'Crear 1 asunto' : 'Crear ' + marcadas + ' asuntos') + '</button></div>';
     Array.prototype.forEach.call(caja.querySelectorAll('.aa-fila'), function (el) { enganchar(el, filas[+el.dataset.i]); });
     caja.querySelector('#aa-crear').onclick = function () { return U.mientrasGuarda(caja.querySelector('#aa-crear'), crear); };
+    caja.querySelector('#aa-cerrar-pie').onclick = cerrar;
+    caja.querySelector('#aa-anadir').onclick = anadir;
   }
 
+  function revisarTodo(f) { AF.evaluar(f, cx); f.marcada = f.listo; pintar(); }
+
   function elegirPersona(f, p) {
-    f.persona = p; f.candidatas = [];
+    f.persona = p; f.candidatas = []; f.buscando = false;
     f.avisos = f.avisos.filter(function (a) { return a.tipo !== 'alumno'; });
-    evaluar(f); f.marcada = f.listo; pintar();
+    revisarTodo(f);
+  }
+
+  function anadir() {
+    filas.push({ persona: null, candidatas: [], mencion: null, texto: 'Alumno nuevo', frase: 'Añadido a mano', grupo: '', desde: '', hasta: '', dias: '', diasEscritos: 0,
+      seguidos: true, avisos: [], marcada: false, ya: false, listo: false, buscando: true, orden: 1e9 });
+    AF.evaluar(filas[filas.length - 1], cx);
+    pintar();
   }
 
   function enganchar(el, f) {
     el.querySelector('.aa-marca').onchange = function (ev) { f.marcada = ev.target.checked; pintar(); };
     /* Corregir a mano un dato borra los avisos de fechas: quien lo corrige decide. */
     function corregido() {
-      f.avisos = f.avisos.filter(function (a) { return ['semana', 'dias', 'linea', 'anio'].indexOf(a.tipo) === -1; });
-      evaluar(f); f.marcada = f.listo; pintar();
+      f.avisos = f.avisos.filter(function (a) { return ['semana', 'dias', 'sueltos'].indexOf(a.tipo) === -1; });
+      f.seguidos = true; f.cercanoOk = false;
+      revisarTodo(f);
     }
-    el.querySelector('.aa-desde').onchange = function (ev) { f.desde = ev.target.value; corregido(); };
+    el.querySelector('.aa-desde').onchange = function (ev) { f.desde = ev.target.value; f.hasta = f.desde; f.dowDesde = f.dowHasta = ''; corregido(); };
     el.querySelector('.aa-dias').onchange = function (ev) { f.dias = ev.target.value.trim(); corregido(); };
     Array.prototype.forEach.call(el.querySelectorAll('.aa-opcion'), function (b) {
       b.onclick = function () {
-        var o = f.avisos[+b.dataset.k].opciones[+b.dataset.j];
-        if (o.aceptar) { f.grupoOk = true; evaluar(f); f.marcada = f.listo; pintar(); return; }
-        f.desde = o.desde; f.dias = o.dias; corregido();
+        var a = f.avisos[+b.dataset.k], o = a.opciones[+b.dataset.j];
+        if (o.elegir !== undefined) { if (f.candidatas[o.elegir]) elegirPersona(f, f.candidatas[o.elegir]); return; }
+        if (o.cambiar) { cambiarFechas(f, o.cambiar); return; }
+        if (o.aceptar === 'grupo') { f.grupoOk = true; revisarTodo(f); return; }
+        if (o.aceptar === 'cercano') { f.cercanoOk = true; revisarTodo(f); return; }
+        if (o.aceptar === 'sueltos') { f.avisos.splice(+b.dataset.k, 1); revisarTodo(f); return; }
+        f.desde = o.desde; f.hasta = o.hasta || o.desde; f.dias = o.dias; f.dowDesde = f.dowHasta = ''; corregido();
       };
     });
-    var anio = el.querySelector('.aa-anio');
-    if (anio) anio.onchange = function () { if (/^\d{4}$/.test(anio.value.trim())) { anioManual = +anio.value.trim(); reconocer(); } };
+    var otro = el.querySelector('.aa-otro');
+    if (otro) otro.onclick = function () { f.buscando = true; pintar(); var q = panel.querySelector('.aa-fila[data-i="' + filas.indexOf(f) + '"] .aa-buscar-texto'); if (q) q.focus(); };
     var cand = el.querySelector('.aa-candidatos'), buscar = el.querySelector('.aa-buscar-texto');
-    if (cand) cand.onchange = function () { if (cand.value !== '' && f.candidatas[+cand.value]) elegirPersona(f, f.candidatas[+cand.value]); };
-    if (buscar) buscar.oninput = function () {
-      var t = U.normalizar(buscar.value);
-      f.candidatas = t.length < 2 ? [] : Datos.buscar(lista, buscar.value, 8);
-      cand.innerHTML = '<option value="">' + (f.candidatas.length ? 'Elige…' : '—') + '</option>' + f.candidatas.map(function (p, k) {
-        return '<option value="' + k + '">' + e(p.nombre + (p.unidad ? ' · ' + p.unidad : '')) + '</option>';
-      }).join('');
-    };
+    if (cand && buscar) {
+      var rellenar = function (pers) {
+        f.busqueda = pers;
+        cand.innerHTML = '<option value="">' + (pers.length ? 'Elige…' : '—') + '</option>' + pers.map(function (p, k) {
+          return '<option value="' + k + '">' + e(nombrePersona(p) + (p.unidad ? ' · ' + p.unidad : '')) + '</option>'; }).join('');
+      };
+      rellenar(f.busqueda || f.candidatas || []);
+      cand.onchange = function () { if (cand.value !== '' && f.busqueda[+cand.value]) elegirPersona(f, f.busqueda[+cand.value]); };
+      buscar.oninput = function () { rellenar(U.normalizar(buscar.value).length < 2 ? [] : Datos.buscar(lista.filter(function (p) { return p.matriculado; }), buscar.value, 8)); };
+    }
+  }
+
+  /* ---------- «Cambiar sus fechas» ---------- */
+
+  async function cambiarFechas(f, nombre) {
+    var a = (App.E.listaAbiertos || []).filter(function (x) { return x.nombre === nombre; })[0];
+    if (!a || !f.desde) return;
+    var antesF = (a.ficha && a.ficha.campos) || (App.E.registro.asuntos[nombre] || {}).campos || {};
+    var d = await datosPropios();
+    var cambios = [['Primer día', 'fecha', f.desde, antesF[Campos.claveDeCampo({ origen: 'propio', id: d.primer.id })]],
+                   ['Días lectivos', 'numero', String(f.dias), antesF[Campos.claveDeCampo({ origen: 'propio', id: d.dias.id })]]];
+    try {
+      for (var i = 0; i < cambios.length; i++) {
+        var c = cambios[i], antes = c[3] && c[3].valor ? String(c[3].valor) : '';
+        if (antes === c[2]) continue;
+        var r = await DatosDelAsunto.guardar(a, c[0], c[2]);
+        if (r && r.ok === false) { f.error = r.aviso || 'No he podido cambiar «' + c[0] + '».'; pintar(); return; }
+        if (window.Notas) { try { await Notas.anadirAuto(a, c[0] + ': de ' + (antes ? CamposClases.mostrar(c[1], antes) : 'sin dato') + ' a ' + CamposClases.mostrar(c[1], c[2])); } catch (e1) { U.accesorio('Guardado, pero no he podido anotarlo en el registro', e1); } }
+      }
+      if (window.DatosDelAsuntoVista) DatosDelAsuntoVista.alGuardarAlgo(a);
+      var docs = [];
+      for (var k = 0; k < cambios.length; k++) { try { docs = docs.concat(await CambiarDato.documentosQueUsan(a, cambios[k][0])); } catch (e2) { /* sin aviso de documentos */ } }
+      if (docs.length) {
+        f.avisoNota = 'La nota de este asunto lleva las fechas antiguas.';
+        try { await CambiarDato.avisarDeDocumentos(a, cambios[0][0]); } catch (e3) { U.accesorio('No he podido avisar de los documentos del asunto', e3); }
+      }
+    } catch (err) { f.error = 'No he podido cambiar las fechas: ' + U.mensajeDeError(err); pintar(); return; }
+    f.hecha = 'Fechas cambiadas'; f.marcada = false; f.asuntoCambiado = nombre; f.error = ''; f.avisos = []; f.listo = false;
+    pintar();
   }
 
   /* ---------- crear ---------- */
@@ -133972,48 +134606,103 @@ var AulaAvisoPantalla = (function () {
     });
   }
 
+  /* El asunto recién creado de esta persona con ese primer día, comprobado por su nombre; undefined si no está. */
+  function creadoDe(f, ex) {
+    var tipo = tipoAula(), texto1 = App.textoTercero(f.persona);
+    return (App.E.listaAbiertos || []).filter(function (a) {
+      var ficha = a.ficha || (App.E.registro.asuntos || {})[a.nombre] || {};
+      return AF.nombresDelTipo(tipo).indexOf(U.normalizar(ficha.tipo)) !== -1 && ficha.tercero === texto1 &&
+        ficha.campos && ficha.campos[ex.clave] && ficha.campos[ex.clave].valor === f.desde;
+    })[0];
+  }
+
+  async function crearUna(f, tipo, ex) {
+    App.nuevoAsuntoCon({ tipo: tipo.tipo, tercero: f.persona });
+    var c = await esperarCampos();
+    if (!c) throw new Error('el tipo aún no pide «Primer día» y «Días lectivos»');
+    c.pd.entradaEl.value = f.desde;
+    c.dl.entradaEl.value = String(f.dias);
+    await App.crearAsuntoDelFormulario();
+    var a = creadoDe(f, ex);
+    if (!a) throw new Error('no se ha creado el asunto de ' + nombrePersona(f.persona));
+    return a;
+  }
+
   async function crear() {
-    var tipo = tipoAula(), hechos = [], fallos = [];
-    if (!tipo) return;
+    var tipo = tipoAula();
+    if (!tipo || trabajando) return;
     trabajando = true;
+    /* El documento suelto y el correo de la bandeja que esperan asunto no son de ningún alumno: se apartan y se devuelven. */
+    var docSuelto = App.E.pendiente, correo = window.BandejaNucleo ? BandejaNucleo.pendiente() : null;
+    App.E.pendiente = null; if (window.BandejaNucleo) BandejaNucleo.ponerPendiente(null);
+    var hechos = 0, fallos = 0;
     try {
+      var ex = await existentes();   /* otra persona pudo crear alguno mientras tanto */
+      cx = contexto(ex); cx.ex = ex;
       var marcadas = filas.filter(function (f) { return f.marcada && f.listo; });
       for (var i = 0; i < marcadas.length; i++) {
-        var f = marcadas[i], antes = Object.keys(App.E.registro.asuntos || {}).length;
-        App.nuevoAsuntoCon({ tipo: tipo.tipo, tercero: f.persona });
-        var c = await esperarCampos();
-        if (!c) { fallos.push(f.persona.nombre + ' (el tipo aún no pide «Primer día» y «Días lectivos»)'); break; }
-        c.pd.entradaEl.value = f.desde;
-        c.dl.entradaEl.value = String(f.dias);
-        try { await App.crearAsuntoDelFormulario(); } catch (err) { fallos.push(f.persona.nombre + ' (' + U.mensajeDeError(err) + ')'); continue; }
-        if (Object.keys(App.E.registro.asuntos || {}).length > antes) hechos.push(f); else fallos.push(f.persona.nombre);
+        var f = marcadas[i];
+        cx.existentes = AF.unir(ex.abiertos(), cerradas);
+        AF.evaluar(f, cx);
+        if (!f.listo) { f.error = 'Ya no se puede crear: míralo de nuevo.'; fallos++; continue; }
+        f.error = '';
+        try {
+          var a = await crearUna(f, tipo, ex);
+          f.hecha = 'Creado'; f.marcada = false; f.asuntoCreado = a.nombre; hechos++;
+        } catch (err) { f.error = 'No se ha creado: ' + U.mensajeDeError(err); fallos++; }
       }
-    } finally { trabajando = false; }
-    if (hechos.length) { cerrar(); try { App.ir('abiertos'); } catch (e1) { /* la lista ya está */ } }
-    if (hechos.length) U.aviso(hechos.length === 1 ? 'Asunto creado.' : 'Asuntos creados: ' + hechos.length + '.', 'bueno');
-    if (fallos.length) U.aviso('No he podido crear: ' + fallos.join('; ') + '.', 'malo');
+    } finally {
+      trabajando = false;
+      if (docSuelto) { App.E.pendiente = docSuelto; try { App.pintarPendiente(); } catch (e1) { /* sin aviso */ } }
+      if (correo && window.BandejaNucleo) BandejaNucleo.ponerPendiente(correo);
+    }
+    if (hechos) U.aviso(hechos === 1 ? 'Asunto creado.' : 'Asuntos creados: ' + hechos + '.', 'bueno');
+    if (!fallos && panel) {
+      var quedan = filas.some(function (x) { return !x.hecha && x.marcada; });
+      if (!quedan) { cerrar(); try { App.ir('abiertos'); } catch (e2) { /* la lista ya está */ } return; }
+    }
+    if (panel) { filas.forEach(function (x) { if (!x.hecha) AF.evaluar(x, cx); }); pintar(); }
   }
 
   /* ---------- el cuadro y el botón ---------- */
 
-  function cerrar() {
-    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
-    panel = null; filas = []; anioManual = 0;
+  function resumen() {
+    function datos(f) { return { persona: f.persona, frase: f.frase, desde: f.desde, dias: f.dias, asunto: f.asuntoCreado || f.asuntoCambiado || '' }; }
+    return {
+      creadas: filas.filter(function (f) { return f.hecha === 'Creado'; }).map(datos),
+      cambiadas: filas.filter(function (f) { return f.hecha === 'Fechas cambiadas'; }).map(datos),
+      pendientes: filas.filter(function (f) { return !f.hecha; }).map(datos)
+    };
   }
 
-  function abrir() {
-    if (panel) return;
+  function cerrar() {
+    if (!panel) return;
+    var al = opciones.alTerminar, r = resumen();
+    if (panel.parentNode) panel.parentNode.removeChild(panel);
+    panel = null; filas = []; opciones = {}; texto = ''; leido = null;
+    if (al) { try { al(r); } catch (err) { U.accesorio('No he podido avisar de lo que se hizo con el texto', err); } }
+  }
+
+  function abrir(op) {
+    if (panel || (window.SoloConsulta && SoloConsulta.activo())) return;
+    opciones = op || {};
     panel = document.createElement('div');
-    panel.className = 'lp-cuadro aa-cuadro';
+    panel.className = 'aa-pantalla';
     panel.innerHTML =
-      '<label class="etiqueta" for="aa-texto">Pega aquí el aviso de la intranet entero.</label>' +
-      '<textarea id="aa-texto" class="campo lp-texto" rows="6" spellcheck="false"></textarea>' +
-      '<div class="lp-fila"><button type="button" class="boton boton-principal" id="aa-leer">Leer el aviso</button>' +
-      '<button type="button" class="boton" id="aa-cancelar">Cancelar</button></div><div id="aa-resultado"></div>';
-    sitio.appendChild(panel);
-    panel.querySelector('#aa-texto').focus();
+      '<div class="aa-caja"><div class="aa-barra"><h2>Crear varios asuntos del aula de convivencia</h2><button type="button" class="boton" id="aa-cancelar">Cancelar</button></div>' +
+      '<div class="aa-columnas"><section class="aa-izq"><h3>' + e(opciones.origen || 'El texto') + '</h3>' +
+      '<label class="etiqueta aa-pegar" for="aa-texto">Pega aquí el texto entero: el aviso de la intranet o el correo de Jefatura.</label>' +
+      '<textarea id="aa-texto" class="campo aa-area" rows="12" spellcheck="false"></textarea>' +
+      '<div id="aa-texto-leido" class="aa-texto-leido"></div>' +
+      '<div class="lp-fila"><button type="button" class="boton boton-principal" id="aa-leer">Leer</button> ' +
+      '<button type="button" class="boton aa-editar" id="aa-editar">Cambiar el texto</button></div></section>' +
+      '<section class="aa-der"><div id="aa-resultado"><div class="explica">Aquí saldrá una fila por cada alumno que encuentre.</div></div></section></div></div>';
+    document.body.appendChild(panel);
     panel.querySelector('#aa-leer').onclick = reconocer;
     panel.querySelector('#aa-cancelar').onclick = cerrar;
+    panel.querySelector('#aa-editar').onclick = function () { panel.classList.remove('aa-leido'); panel.querySelector('#aa-texto').focus(); };
+    if (opciones.texto) { panel.querySelector('#aa-texto').value = opciones.texto; reconocer(); }
+    else panel.querySelector('#aa-texto').focus();
   }
 
   function montar() {
@@ -134025,7 +134714,7 @@ var AulaAvisoPantalla = (function () {
     sitio.className = 'aa-sitio oculto';
     sitio.innerHTML = '<button type="button" class="boton" id="aa-abrir">Crear varios desde una lista</button>';
     antes.parentNode.insertBefore(sitio, antes);
-    sitio.querySelector('#aa-abrir').onclick = abrir;
+    sitio.querySelector('#aa-abrir').onclick = function () { abrir({}); };
     return true;
   }
 
@@ -134035,13 +134724,12 @@ var AulaAvisoPantalla = (function () {
     var tipo = tipoAula();
     var ver = !!(tipo && App.E.nuevo && App.E.nuevo.tipo === tipo.tipo && !(window.SoloConsulta && SoloConsulta.activo()));
     sitio.classList.toggle('oculto', !ver);
-    if (!ver && panel && !trabajando) cerrar();
   }
 
   var refrescar = App.refrescarVista;
   App.refrescarVista = function () { var r = refrescar.apply(this, arguments); try { alRefrescar(); } catch (err) { /* el botón no es esencial */ } return r; };
 
-  return { alRefrescar: alRefrescar, _filas: function () { return filas; } };
+  return { abrir: abrir, alRefrescar: alRefrescar, _filas: function () { return filas; } };
 })();
 window.AulaAvisoPantalla = AulaAvisoPantalla;
 
