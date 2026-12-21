@@ -20809,7 +20809,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '21-dic-2026 · 15:36';
+App.VERSION = '21-dic-2026 · 16:26';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20962,6 +20962,7 @@ App.VERSION = '21-dic-2026 · 15:36';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1037', fecha: '2026-12-21', texto: 'Cuando llega a «Ha llegado» un correo de Jefatura con alumnos del aula de convivencia, su tarjeta lleva «Crear los asuntos del aula (N)»: se abre la pantalla con el correo a la izquierda y una fila por alumno, y al crear queda en el Registro de cada asunto quién lo comunicó, cuándo y solo la frase de ese alumno, con «Abrir en Gmail». El PDF del correo no se copia a la carpeta de nadie, porque nombra a los demás. Si se crean los tres, el correo sale de «Ha llegado» y queda leído en Gmail; si se crean dos, la tarjeta sigue con «Ya creados 2 asuntos por…». Si el mismo correo lo repartió un compañero, sale en gris con «Quitar de mi bandeja», y una respuesta del mismo hilo no propone el asunto de ningún alumno.' },
   { id: '1036', fecha: '2026-12-21', texto: 'En «Crear varios desde una lista» del aula de convivencia ya no importa cómo escriba Jefatura el mensaje: la aplicación busca en el texto a los alumnos que conoce y lee las fechas y los días de cada uno. La pantalla ocupa todo el ancho: a la izquierda el texto entero con los nombres señalados y a la derecha una fila por alumno, con la frase de la que sale. Lo dudoso sale en amarillo («Aquí puede faltar un alumno», nombres a medias, días no seguidos, alumnos que ya tienen otro asunto cercano con «Cambiar sus fechas»), y si el texto dice cuántos son y no salen todos, lo avisa.' },
   { id: '1034', fecha: '2026-12-21', texto: 'En «AITE - PAGO Y JUSTIFICACIÓN» hay una tarea nueva, «Apuntar la transferencia»: se escribe una sola vez la fecha en que Secretaría pagó y se pone en el asunto de cada alumno pagado, para el recibí. Cada alumno puede quedar «Pagado», «Todavía no» (sigue en ese listado) o «No se pudo pagar» (vuelve a la tabla para otro listado, con el aviso de revisar la cuenta). Si el banco devuelve un pago ya apuntado, se borra su fecha y vuelve a la tabla.' },
   { id: '1033', fecha: '2026-12-21', texto: 'La ayuda de transporte (AITE) ya tiene su listado para el pago: el asunto «AITE - JUSTIFICACIÓN» pasa a llamarse «AITE - PAGO Y JUSTIFICACIÓN» y pide el curso al crearlo. Su primera tarea, «Preparar el listado», abre una tabla con los alumnos del curso, su cuenta y su importe (se pueden escribir ahí mismo) y saca un PDF para Secretaría con los que marques. «Enviar» abre el correo con el PDF y «Anular el listado» lo deshace. Nadie queda en dos listados, y los datos que usa el listado ya no se pueden quitar.' },
@@ -25592,6 +25593,7 @@ App.cerrarAsunto = async function (a) {
        con `ArchivoNombreCorto.deArchivo`. */
     if (window.ArchivoNombreCorto) ArchivoNombreCorto.apuntar(a.nombre, nombreEnArchivo);
     if (window.CorreoGmail && hilosGmail.length) CorreoGmail.asuntoArchivado(hilosGmail);   /* fila 480 */
+    if (window.BandejaAula) BandejaAula.alArchivar(a.nombre).catch(function () {});   /* fila 1037: el correo repartido se archiva al cerrar el último de sus asuntos */
     /* Fila 229: la línea del registro, antes de que la ficha baje a la carpeta. */
     if (window.RegistroAsunto) await RegistroAsunto.auto(a, 'Asunto cerrado');
     if (window.Encargos) await Encargos.alCambiarElAsunto(a.nombre, 'archivar');   /* fila 289: sus encargos pasan a «Terminado» */
@@ -25696,6 +25698,7 @@ App.reabrirAsunto = async function (a) {
     if (!haciendoFusion) await Carpetas.mover(padreUsar, a.nombre, App.E.abiertos);
     await App.anotar(a.nombre, { estado: 'abierto', reabiertoEl: U.ahora(), reabiertoPor: App.E.usuario });
     if (window.CorreoGmail) CorreoGmail.asuntoReabierto(CorreoGmail.hilosDeFicha(ficha));   /* fila 480: sus correos vuelven a recibidos */
+    if (window.BandejaAula) BandejaAula.alReabrir(a.nombre).catch(function () {});   /* fila 1037 */
     if (window.Encargos) await Encargos.alCambiarElAsunto(a.nombre, 'reabrir', ficha);   /* fila 289: sus encargos vuelven a «En marcha» */
     var mensaje = 'Asunto reabierto.';
     if (haciendoFusion) {
@@ -90193,6 +90196,10 @@ window.CerradosReconocer = (function () {
         var e = porId[id];
         return { id: id, visto: e.visto, asunto: e.asunto, matriculas: Object.keys(e.matriculas) };
       });
+      /* Fila 1037: los correos repartidos entre varios asuntos del aula también se siguen (js/bandeja-aula-registro.js). */
+      if (window.BandejaAulaRegistro) BandejaAulaRegistro.paraSeguidos().forEach(function (h) {
+        if (!lista.some(function (x) { return x.id === h.id; })) lista.push(h);
+      });
       await Carpetas.escribirTexto(N.carpeta(), FICHERO_SEGUIDOS,
         JSON.stringify({ hilos: lista }, null, 2));
     } catch (e) { /* el script sigue con su trabajo normal sin quejarse */ }
@@ -90553,7 +90560,11 @@ window.BandejaArchivado = (function () {
     return !reabierto && !!window.BandejaArchivado && BandejaArchivado.esDelArchivo(elAsunto);
   }
 
+  /* Fila 1037: un correo repartido entre varios asuntos (aula de convivencia) no deja huella en ninguno: el hilo no es de un asunto. */
+  function repartido(d) { return !!window.BandejaAula && BandejaAula.esRepartido(d); }
+
   function apuntarLaHuella(elAsunto, destino, d, reabierto) {
+    if (repartido(d)) return window.BandejaAulaRegistro ? BandejaAulaRegistro.anotar(d, []) : Promise.resolve();   /* solo se apunta qué mensajes se han visto */
     return alArchivo(elAsunto, reabierto) ? BandejaArchivado.apuntarHuella(destino, elAsunto, d) : N.apuntarHuella(elAsunto.nombre, d);
   }
 
@@ -90570,8 +90581,9 @@ window.BandejaArchivado = (function () {
        nada: ni la nota ni los ficheros. Antes salía dos veces la misma
        nota y el PDF entraba otra vez como "CORREO (2).pdf". */
     var yaEstaba = false;
+    var idNota = repartido(d) ? d.id + '#' + BandejaAula.mensajes(d) : d.id;   /* fila 1037: cada mensaje de un hilo repartido es su propio apunte */
     try {
-      yaEstaba = await window.Notas.yaTieneCorreo({ nombre: elAsunto.nombre, ficha: {} }, d.id);
+      yaEstaba = await window.Notas.yaTieneCorreo({ nombre: elAsunto.nombre, ficha: {} }, idNota);
     } catch (e) { /* si no se puede mirar, se sigue y se guarda */ }
     if (yaEstaba) {
       /* La huella sí se refresca: puede que el hilo traiga mensajes
@@ -90589,7 +90601,7 @@ window.BandejaArchivado = (function () {
 
     var resultado = await meterLosFicheros(d, destino, elAsunto.nombre);
     try {
-      var apunte = notaDelCorreo(d, resultado, reabierto ? '\nCon este correo se ha reabierto el asunto.' : '');
+      var apunte = notaDelCorreo(d, resultado, reabierto ? '\nCon este correo se ha reabierto el asunto.' : '', idNota);
       if (alArchivo(elAsunto, reabierto)) await BandejaArchivado.anotarCorreo(destino, apunte);   /* fila 869: su ficha vive en su carpeta */
       else await window.Notas.anadirAuto({ nombre: elAsunto.nombre, ficha: {} },
         apunte.texto, apunte.extra);
@@ -90699,7 +90711,7 @@ window.BandejaArchivado = (function () {
 
      `correo` es el identificador del correo. Es lo que luego permite saber que ese correo ya está en el asunto y no repetirlo.
      `resultado`: lo que devolvió meterLosFicheros (los nombres con que entraron el PDF del correo y el del hilo). */
-  function notaDelCorreo(d, resultado, cola) {
+  function notaDelCorreo(d, resultado, cola, idNota) {
     var quien = (d.de && (d.de.nombre || d.de.correo)) || 'remitente desconocido';
     var abrir = [];
     if (resultado && resultado.correoPdf) abrir.push({ texto: 'Abrir el correo', fichero: resultado.correoPdf });
@@ -90707,7 +90719,7 @@ window.BandejaArchivado = (function () {
     return {
       texto: 'Correo recibido de ' + quien + (d.asunto ? ': «' + d.asunto + '»' : '') + (cola || ''),
       extra: {
-        correo: d.id,
+        correo: idNota || d.id,
         enlace: d.enlace ? N.enlaceAGmail(d) : '',
         enlaceTexto: 'Abrir en Gmail',
         abrir: abrir.length ? abrir : undefined
@@ -90768,7 +90780,7 @@ window.BandejaArchivado = (function () {
       } catch (e) { /* si no está, queda el hilo entero, que lo lleva dentro */ }
     }
 
-    if (d.pdf) {
+    if (d.pdf && !repartido(d)) {   /* fila 1037: de un hilo repartido solo entra el mensaje nuevo, nunca el hilo entero */
       try {
         var comoHilo = dia + ' HILO' + (trozo ? ' ' + trozo : '') + '.pdf';
         await apartarElHiloViejo(destino, nombreAsunto, trozo);
@@ -91411,6 +91423,8 @@ var BandejaPantalla = (function () {
     var yaGuardados = [];
     correos.forEach(function (item) {
       var d = item.datos;
+      var delAula = window.BandejaAula ? BandejaAula.esDeOtro(d) : null;   /* fila 1037: ya repartido por un compañero */
+      if (delAula) { yaGuardados.push({ item: item, aula: delAula }); return; }
       var porHilo = window.Bandeja.asuntoDelHilo(d.id) || window.Bandeja.asuntoDelHilo(d.respuestaDe);
       var porMatricula = porHilo ? null : window.Bandeja.asuntoDeLaMatricula(d.matriculas);
       if (porMatricula) yaGuardados.push({ item: item, encaje: porMatricula });
@@ -91436,7 +91450,7 @@ var BandejaPantalla = (function () {
     if (yaGuardados.length) {
       var listaGris = document.createElement('div');
       listaGris.className = 'lista lista-ya-guardados';
-      yaGuardados.forEach(function (g) { listaGris.appendChild(lineaYaGuardado(g.item, g.encaje)); });
+      yaGuardados.forEach(function (g) { listaGris.appendChild(g.aula ? BandejaAula.lineaGris(g.item, g.aula) : lineaYaGuardado(g.item, g.encaje)); });
       c.appendChild(listaGris);
     }
   }
@@ -91505,7 +91519,7 @@ var BandejaPantalla = (function () {
     if (!texto) return;
     if (pie && pie.parentNode === texto) texto.insertBefore(sitio, pie); else texto.appendChild(sitio);
     var crear = div.querySelector('.acciones .boton-principal');
-    if (crear && /^Crear/.test(crear.textContent)) crear.className = 'boton';
+    if (crear && !crear.dataset.aula && /^Crear/.test(crear.textContent)) crear.className = 'boton';
   }
 
   /* `compacta` (opcional, fila 209, docs/INICIO-EN-PESTANAS.md): la fila
@@ -91539,7 +91553,8 @@ var BandejaPantalla = (function () {
        del correo lleva dentro el nombre de un asunto que ya existe. En
        los dos casos es una respuesta: no hay que crear nada nuevo.
        Nunca se guarda solo: siempre hay que pulsar. */
-    var yaEsta = window.Bandeja.asuntoDeEsteCorreo(d);
+    var delAula = window.BandejaAula ? BandejaAula.registroDe(d) : null;   /* fila 1037: correo repartido entre varios asuntos */
+    var yaEsta = delAula ? null : window.Bandeja.asuntoDeEsteCorreo(d);
     var linea = div.querySelector('.propuesta-correo');
 
     if (yaEsta) {
@@ -91548,12 +91563,13 @@ var BandejaPantalla = (function () {
         U.escapar(yaEsta.nombre) +
         (window.Bandeja.estaArchivado(yaEsta.ficha) ? '  ·  <strong>asunto cerrado</strong>' : '') +
         (yaEsta.por ? '<span class="suave porque-propuesta">  ·  ' + U.escapar(yaEsta.por) + '</span>' : '');
-    } else {
+    } else if (!delAula) {
       /* La propuesta se calcula al pintar, sin esperar: primero sale la
          tarjeta y un momento después lo que se ha reconocido. */
       window.Bandeja.proponer(d).then(function (p) {
         if (!linea) return;
         if (!p.tercero && !p.tipo) {
+          if (div.querySelector('[data-aula]')) { linea.textContent = ''; return; }   /* fila 1037: el correo del aula no pide tercero ni tipo */
           linea.textContent = 'Sin reconocer: elegirás tú el tercero y el tipo.';
           return;
         }
@@ -91613,6 +91629,7 @@ var BandejaPantalla = (function () {
     }
 
     var crear = document.createElement('button');
+    crear.dataset.crear = '1';
     crear.className = 'boton' + (yaEsta ? '' : ' boton-principal');
     crear.textContent = yaEsta ? 'Crear uno nuevo' : 'Crear el asunto';
     crear.onclick = function () { window.Bandeja.llevarANuevo(item); };
@@ -91653,6 +91670,7 @@ var BandejaPantalla = (function () {
     acciones.appendChild(U.menuDeAcciones(enMenu));
 
     div.appendChild(acciones);
+    if (window.BandejaAula) BandejaAula.retocar(div, item, acciones, delAula);   /* fila 1037: «Crear los asuntos del aula (N)» */
     return div;
   }
 
@@ -134671,7 +134689,9 @@ var AulaAvisoPantalla = (function () {
     return {
       creadas: filas.filter(function (f) { return f.hecha === 'Creado'; }).map(datos),
       cambiadas: filas.filter(function (f) { return f.hecha === 'Fechas cambiadas'; }).map(datos),
-      pendientes: filas.filter(function (f) { return !f.hecha; }).map(datos)
+      pendientes: filas.filter(function (f) { return !f.hecha; }).map(datos),
+      /* Fila 1037: todas atendidas (creadas, con las fechas cambiadas o que ya existían): el correo ya no tiene nada por hacer. */
+      todas: filas.length > 0 && filas.every(function (f) { return f.hecha || f.ya; })
     };
   }
 
@@ -134729,9 +134749,397 @@ var AulaAvisoPantalla = (function () {
   var refrescar = App.refrescarVista;
   App.refrescarVista = function () { var r = refrescar.apply(this, arguments); try { alRefrescar(); } catch (err) { /* el botón no es esencial */ } return r; };
 
-  return { abrir: abrir, alRefrescar: alRefrescar, _filas: function () { return filas; } };
+  return { abrir: abrir, alRefrescar: alRefrescar, tipoAula: tipoAula, _filas: function () { return filas; } };
 })();
 window.AulaAvisoPantalla = AulaAvisoPantalla;
+
+;
+/* ---- js/bandeja-aula-registro.js ---- */
+/* ============================================================
+   bandeja-aula-registro.js — qué correos se repartieron entre varios asuntos (fila 1037, 21-dic-2026,
+   docs/1037-ASUNTOS-DEL-AULA-DESDE-EL-CORREO.md).
+
+   Un correo de Jefatura con tres alumnos del aula de convivencia no pertenece a ningún asunto en particular:
+   la huella del hilo (js/bandeja-huella.js) lo ataría a uno solo y quitaría el hilo a los demás. Por eso la
+   aplicación lleva su propio registro, en `aula-correos.json` de _GESTOR (por ColaGuardado, como los demás
+   guardados), con, por cada hilo:
+
+     { id, matriculas: [Message-ID…], visto: mensajes que tenía, asuntos: [{ nombre, numero, persona }],
+       por, el }
+
+   Se consulta ANTES que la huella, por el identificador del hilo (propio o de la respuesta) y por las
+   matrículas (el mismo correo en el buzón de un compañero). `escribirSeguidos` incluye estos hilos para que
+   el recolector siga mirándolos. Si un asunto se renombra o se cierra, se sigue encontrando por su número.
+   ============================================================ */
+var BandejaAulaRegistro = (function () {
+
+  var FICHERO = 'aula-correos.json';
+  var datos = null, cargando = null;
+
+  function ahora() { return window.U && U.ahora ? U.ahora() : new Date().toISOString(); }
+  function carpeta() { return window.App && App.E && App.E.gestor; }
+
+  async function leerDisco() {
+    var dir = carpeta();
+    if (!dir || !window.Carpetas) return { hilos: [] };
+    try {
+      var r = await Carpetas.leerJson(dir, FICHERO);
+      return r && Array.isArray(r.hilos) ? { hilos: r.hilos } : { hilos: [] };
+    } catch (e) { return { hilos: [] }; }
+  }
+
+  /* Se lee una vez; cuando llega, `alCargar` repinta. Hasta entonces la lista está vacía. */
+  function cargar(alCargar) {
+    if (datos) return Promise.resolve(datos);
+    if (!cargando) {
+      cargando = leerDisco().then(function (d) { datos = d; cargando = null; if (alCargar) alCargar(); return d; });
+    }
+    return cargando;
+  }
+
+  function olvidar() { datos = null; cargando = null; }
+
+  function hilos() { return datos ? datos.hilos : []; }
+
+  function enComun(a, b) {
+    return (a || []).some(function (m) { return m && (b || []).indexOf(m) !== -1; });
+  }
+
+  /* El registro de este correo: { hilo, por: 'id' | 'matricula' } o null. Por id primero (es este mismo hilo). */
+  function delCorreo(d) {
+    if (!d) return null;
+    var lista = hilos(), i;
+    for (i = 0; i < lista.length; i++) {
+      if (lista[i].id && (lista[i].id === d.id || (d.respuestaDe && lista[i].id === d.respuestaDe))) return { hilo: lista[i], por: 'id' };
+    }
+    for (i = 0; i < lista.length; i++) {
+      if (enComun(lista[i].matriculas, d.matriculas)) return { hilo: lista[i], por: 'matricula' };
+    }
+    return null;
+  }
+
+  /* Apunta (o suma) los asuntos creados desde este correo. `creados`: [{ nombre, persona }]. */
+  function anotar(d, creados) {
+    var dir = carpeta();
+    if (!dir || !d || !d.id) return Promise.resolve();
+    return ColaGuardado.poner(FICHERO, async function () {
+      var actual = await leerDisco();
+      var hilo = actual.hilos.filter(function (h) { return h.id === d.id; })[0];
+      if (!hilo) {
+        hilo = { id: d.id, matriculas: [], visto: 1, asuntos: [], por: App.E.usuario, el: ahora() };
+        actual.hilos.push(hilo);
+      }
+      (Array.isArray(d.matriculas) ? d.matriculas : []).forEach(function (m) { if (m && hilo.matriculas.indexOf(m) === -1) hilo.matriculas.push(m); });
+      hilo.visto = parseInt(d.mensajes, 10) || hilo.visto || 1;
+      (creados || []).forEach(function (c) {
+        var numero = window.Numeros ? Numeros.delNombreDeAsunto(c.nombre) : '';
+        if (hilo.asuntos.some(function (x) { return x.nombre === c.nombre || (numero && x.numero === numero); })) return;
+        hilo.asuntos.push({ nombre: c.nombre, numero: numero, persona: c.persona || '' });
+      });
+      await Carpetas.escribirTexto(dir, FICHERO, JSON.stringify({ hilos: actual.hilos }, null, 2));
+      datos = actual;
+    }).then(function () { if (window.Bandeja && Bandeja.escribirSeguidos) return Bandeja.escribirSeguidos(); });
+  }
+
+  /* Los registros que nombran este asunto (por su número, o por su nombre si no tiene). */
+  function delAsunto(nombre) {
+    var numero = window.Numeros ? Numeros.delNombreDeAsunto(nombre) : '';
+    return hilos().filter(function (h) {
+      return (h.asuntos || []).some(function (x) { return (numero && x.numero === numero) || x.nombre === nombre; });
+    });
+  }
+
+  /* Para el fichero de seguidos del recolector (js/bandeja-huella.js, escribirSeguidos). */
+  function paraSeguidos() {
+    return hilos().map(function (h) { return { id: h.id, visto: h.visto || 1, asunto: '', matriculas: (h.matriculas || []).slice() }; });
+  }
+
+  return { cargar: cargar, olvidar: olvidar, hilos: hilos, delCorreo: delCorreo, anotar: anotar, delAsunto: delAsunto, paraSeguidos: paraSeguidos };
+})();
+window.BandejaAulaRegistro = BandejaAulaRegistro;
+
+;
+/* ---- js/bandeja-aula.js ---- */
+/* ============================================================
+   bandeja-aula.js — crear los asuntos del aula de convivencia desde el propio correo de Jefatura
+   (fila 1037, 21-dic-2026, docs/1037-ASUNTOS-DEL-AULA-DESDE-EL-CORREO.md).
+
+   En «Ha llegado», la tarjeta de un correo que habla del aula de convivencia y en el que se reconoce a algún
+   alumno lleva «Crear los asuntos del aula (N)» en lugar de «Crear el asunto». El botón abre la pantalla de la
+   fila 1036 (AulaAvisoPantalla.abrir) con el texto del correo. Nada se crea ni se guarda sin pulsar.
+
+   Después de crear, en el Registro de cada asunto queda «Lo comunicó <remitente> el <fecha>», solo la frase de
+   ese alumno y «Abrir en Gmail». El PDF del correo NO se copia a ninguna carpeta (nombra a los demás alumnos).
+   Que ese correo se repartió entre varios asuntos lo recuerda js/bandeja-aula-registro.js, no la huella del hilo.
+
+   Lo que enseña la tarjeta (BandejaPantalla.tarjeta llama a `registroDe` y a `retocar`):
+     · registro del hilo y mensaje ya visto → «Ya creados N asuntos por X» (sin «Crear el asunto»);
+     · lo mismo en el buzón de un compañero (otro hilo, misma matrícula) → línea gris con «Quitar de mi bandeja»;
+     · un mensaje nuevo en el hilo (respuesta) → no propone el asunto de ningún alumno; «Guardar en un asunto»
+       copia solo ese mensaje; si nombra alumnos, también «Crear los asuntos del aula (N)»;
+     · adjuntos → la tarjeta sigue: «Queda 1 documento por guardar».
+   Al cerrar un asunto del correo no se archiva en Gmail hasta cerrar el último; al reabrir uno, vuelve a recibidos.
+   ============================================================ */
+var BandejaAula = (function () {
+
+  var TOPE = 6000;   /* letras que guarda el script del último mensaje (MAX_LETRAS_TEXTO) */
+  var cache = {};
+
+  function N() { return window.BandejaNucleo; }
+  function e(t) { return U.escapar(String(t)); }
+  function soloConsulta() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function mensajes(d) { return parseInt(d && d.mensajes, 10) || 1; }
+
+  /* ---------- solo lo nuevo del mensaje (el mismo corte que `soloLoNuevo` de apps-script/gestor-correos.gs) ---------- */
+
+  var RE_REENVIO = /^-{2,}\s*(forwarded message|mensaje reenviado)\s*-{2,}$/i;
+  var RE_CITA_ES = /escribi[oó]:\s*$/i;
+  var RE_CITA_EN = /^on\s.*\bwrote:\s*$/i;
+  var RE_ORIGINAL = /^-{2,}\s*(mensaje original|original message)\s*-{2,}$/i;
+  var RE_DE = /^(de|from)\s*:/i;
+  var RE_ENVIADO = /^(enviado|sent|fecha|date)\s*:/i;
+
+  function inicioDeCita(lineas, i) {
+    var una = lineas[i].trim(), dos = (una + ' ' + (lineas[i + 1] || '').trim()).trim();
+    if (RE_CITA_ES.test(una) || RE_CITA_ES.test(dos)) return true;
+    if ((/^on\s/i.test(una) && RE_CITA_EN.test(una)) || (/^on\s/i.test(dos) && RE_CITA_EN.test(dos))) return true;
+    if (RE_ORIGINAL.test(una)) return true;
+    if (RE_DE.test(una)) {
+      for (var k = Math.max(0, i - 3); k < i; k++) if (RE_REENVIO.test(lineas[k].trim())) return false;   /* el «De:» de un reenvío es contenido */
+      for (var j = i + 1; j <= i + 4 && j < lineas.length; j++) if (RE_ENVIADO.test(lineas[j].trim())) return true;
+    }
+    return false;
+  }
+
+  function bloqueFinalDeCitas(lineas) {
+    var i = lineas.length - 1, hay = false;
+    while (i >= 0 && !lineas[i].trim()) i--;
+    while (i >= 0) {
+      var t = lineas[i].trim();
+      if (t.indexOf('>') === 0) { hay = true; i--; continue; }
+      if (!t) { i--; continue; }
+      break;
+    }
+    return hay ? i + 1 : -1;
+  }
+
+  /* El texto del mensaje sin la cita de los anteriores. Si lo que queda es nada, el texto entero (mejor repetido que perdido). */
+  function soloLoNuevo(texto) {
+    var original = String(texto || '').replace(/\r/g, ''), lineas = original.split('\n'), corte = -1;
+    for (var i = 0; i < lineas.length && corte === -1; i++) if (inicioDeCita(lineas, i)) corte = i;
+    if (corte === -1) corte = bloqueFinalDeCitas(lineas);
+    if (corte === -1) return original;
+    var nuevo = lineas.slice(0, corte).join('\n').replace(/\s+$/, '');
+    return nuevo.trim() ? nuevo : original;
+  }
+
+  /* ---------- ¿habla del aula y a quién nombra? ---------- */
+
+  function tipoAula() { return window.AulaAvisoPantalla && AulaAvisoPantalla.tipoAula ? AulaAvisoPantalla.tipoAula() : null; }
+
+  function habla(d) {
+    var junto = U.normalizar(String((d && d.asunto) || '') + ' ' + String((d && d.texto) || ''));
+    return junto.indexOf('aula de convivencia') !== -1;
+  }
+
+  function dia(d) { var t = N().soloElDia(d.fechaUltimo || d.fecha); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : ''; }
+
+  /* Lo que se ha leído de este mensaje, recordado por correo (clave: hilo, mensajes y largo del texto). Mientras se lee,
+     `listo` es falso y al acabar se repinta la bandeja una vez. */
+  function leer(d) {
+    var k = d.id + '|' + mensajes(d) + '|' + String(d.texto || '').length;
+    if (cache[k]) return cache[k];
+    var c = cache[k] = { n: 0, listo: false, texto: soloLoNuevo(d.texto), largo: String(d.texto || '').length >= TOPE };
+    if (!habla(d) || !tipoAula() || !window.AulaAviso || !window.Datos) { c.listo = true; return c; }
+    (async function () {
+      try {
+        var lista = ((await Datos.cargar(App.E.datos, 'ALUMNADO')).lista || []);
+        var r = AulaAviso.leer(c.texto, { lista: lista, ajustes: {}, referencia: dia(d) });
+        c.n = r.filas.filter(function (f) { return f.persona; }).length;
+      } catch (err) { c.n = 0; }
+      c.listo = true;
+      if (N() && N().repintarPantalla) N().repintarPantalla();
+    })();
+    return c;
+  }
+
+  /* ---------- lo que sabe la aplicación de este correo ---------- */
+
+  /* { hilo, por, nuevo } si el registro de aula conoce este correo; `nuevo` si trae mensajes que aún no se atendieron. */
+  function registroDe(d) {
+    if (!window.BandejaAulaRegistro) return null;
+    BandejaAulaRegistro.cargar(function () { if (N() && N().repintarPantalla) N().repintarPantalla(); });
+    var r = BandejaAulaRegistro.delCorreo(d);
+    return r ? { hilo: r.hilo, por: r.por, nuevo: mensajes(d) > (r.hilo.visto || 1) } : null;
+  }
+
+  /* El mismo correo ya repartido en el buzón de un compañero: no hay nada que atender aquí. */
+  function esDeOtro(d) {
+    var r = registroDe(d);
+    return r && r.por === 'matricula' && !r.nuevo ? r : null;
+  }
+
+  function cuantos(h) {
+    var n = (h.asuntos || []).length;
+    return n === 1 ? 'Ya creado 1 asunto' : 'Ya creados ' + n + ' asuntos';
+  }
+
+  function frasePor(r) {
+    var h = r.hilo, f = cuantos(h);
+    if (h.por) f += ' por ' + h.por;
+    return f;
+  }
+
+  /* ---------- la tarjeta ---------- */
+
+  function restan(info, r) {
+    return Math.max(0, info.n - (r && !r.nuevo ? (r.hilo.asuntos || []).length : 0));
+  }
+
+  function retocar(div, item, acciones, r) {
+    var d = item.datos, info = leer(d);
+    var texto = div.querySelector('.tarjeta-texto');
+    var crear = acciones.querySelector('[data-crear]');
+    var faltan = r || habla(d) ? restan(info, r) : 0;
+    var linea = div.querySelector('.propuesta-correo');
+
+    if (r && linea) linea.innerHTML = '<span class="marca-tipo">Aula</span>' + e(frasePor(r)) +
+      (r.nuevo ? '<span class="suave porque-propuesta">  ·  hay un mensaje nuevo en este correo</span>' : '');
+
+    if (info.n > 0 && faltan > 0 && !soloConsulta()) {
+      if (!crear) {
+        crear = document.createElement('button');
+        crear.dataset.crear = '1';
+        acciones.appendChild(crear);
+      }
+      crear.className = 'boton boton-principal';
+      crear.textContent = 'Crear los asuntos del aula (' + faltan + ')';
+      crear.dataset.aula = '1';
+      crear.onclick = function () { abrir(item); };
+      acciones.querySelectorAll('.boton-principal').forEach(function (b) { if (b !== crear) b.className = 'boton'; });
+    } else if (r && crear) {
+      crear.parentNode.removeChild(crear);   /* un correo repartido no propone el asunto de un alumno */
+    }
+
+    if (r && texto) {
+      var n = (d.adjuntos || []).length;
+      if (n) {
+        var q = document.createElement('div');
+        q.className = 'tarjeta-pie aula-adjuntos-quedan';
+        q.textContent = n === 1 ? 'Queda 1 documento por guardar' : 'Quedan ' + n + ' documentos por guardar';
+        texto.appendChild(q);
+      }
+    }
+    if (info.largo && info.n > 0 && texto) {
+      var av = document.createElement('div');
+      av.className = 'aviso aviso-ambar aula-aviso-largo';
+      av.textContent = 'El correo es muy largo y puede faltar texto: míralo en Gmail.';
+      texto.appendChild(av);
+    }
+  }
+
+  /* La línea gris del correo que un compañero ya repartió: con «Quitar de mi bandeja» (el correo sigue en Gmail). */
+  function lineaGris(item, r) {
+    var h = r.hilo, div = document.createElement('div');
+    div.className = 'linea-ya-guardado linea-aula-repartido';
+    var f = e(frasePor(r));
+    if (h.el && Bandeja.fechaHoraLegible) f += ' el ' + e(Bandeja.fechaHoraLegible(h.el));
+    div.innerHTML = '<span class="ya-guardado-texto"><strong>' + e((item.datos && item.datos.asunto) || '') + '</strong> · ' + f + '</span>';
+    var acciones = document.createElement('div');
+    acciones.className = 'acciones';
+    var quitar = document.createElement('button');
+    quitar.className = 'boton';
+    quitar.textContent = 'Quitar de mi bandeja';
+    quitar.onclick = async function () {
+      var ok = await U.preguntar('Quitar de tu bandeja',
+        '<p>Se quita de tu bandeja. El correo de verdad sigue en Gmail, y los asuntos siguen como están.</p>', 'Quitar');
+      if (ok) await Bandeja.borrarDeLaBandeja(item);
+    };
+    acciones.appendChild(quitar);
+    div.appendChild(acciones);
+    return div;
+  }
+
+  /* ---------- crear ---------- */
+
+  function abrir(item) {
+    var d = item.datos, info = leer(d);
+    if (!window.AulaAvisoPantalla || soloConsulta()) return;
+    AulaAvisoPantalla.abrir({
+      texto: info.texto, fecha: dia(d), origen: 'El correo',
+      alTerminar: function (r) { return alTerminar(item, r); }
+    });
+  }
+
+  function quienLoMando(d) { return (d.de && (d.de.nombre || d.de.correo)) || 'remitente desconocido'; }
+
+  async function alTerminar(item, r) {
+    var d = item.datos, creadas = (r && r.creadas) || [], cambiadas = (r && r.cambiadas) || [];
+    if (!creadas.length && !cambiadas.length) return;
+    /* Lo principal: que la aplicación recuerde qué asuntos salieron de este correo. */
+    var registrado = true;
+    try {
+      await BandejaAulaRegistro.cargar();
+      var hay = BandejaAulaRegistro.delCorreo(d);
+      if (creadas.length || (hay && hay.por === 'id')) {
+        await BandejaAulaRegistro.anotar(d, creadas.map(function (c) { return { nombre: c.asunto, persona: c.persona ? App.textoTercero(c.persona) : '' }; }));
+      }
+    } catch (err) {
+      registrado = false;
+      U.aviso('Los asuntos están creados, pero no he podido apuntar de qué correo salen: ' + U.mensajeDeError(err), 'malo');
+    }
+    N().repintarPantalla();   /* la tarjeta ya sabe cuántos asuntos salieron de este correo */
+    /* Lo accesorio, cada cosa por su cuenta: el Registro de cada asunto y Gmail. */
+    for (var i = 0; i < creadas.length; i++) {
+      try {
+        var enlace = d.enlace ? Bandeja.enlaceAGmail(d) : '';
+        await Notas.anadirAuto({ nombre: creadas[i].asunto, ficha: {} },
+          'Lo comunicó ' + quienLoMando(d) + ' el ' + Bandeja.fechaLegible(d.fechaUltimo || d.fecha) + '\n«' + creadas[i].frase + '»',
+          { correo: d.id + '#' + mensajes(d), enlace: enlace, enlaceTexto: 'Abrir en Gmail' });
+      } catch (err) { U.accesorio('El asunto de ' + creadas[i].asunto + ' está creado, pero no he podido anotar de qué correo salió', err); }
+    }
+    if (!registrado || !r.todas) return;   /* con alguna fila sin atender, la tarjeta sigue */
+    try { if (window.CorreoGmail) CorreoGmail.metidoEnUnAsunto(d); } catch (err) { U.accesorio('No he podido marcar el correo como leído en Gmail', err); }
+    if ((d.adjuntos || []).length) { N().repintarPantalla(); return; }   /* con documentos por guardar, la tarjeta sigue */
+    try {
+      var sinQuitar = await Bandeja.borrarDeLaBandeja(item);
+      if (sinQuitar && sinQuitar.length) U.accesorio('Los asuntos están creados, pero no he podido quitar el correo de la bandeja. Bórralo de Ver todo');
+    } catch (err) { U.accesorio('Los asuntos están creados, pero no he podido quitar el correo de la bandeja', err); }
+  }
+
+  /* ---------- Gmail al cerrar y reabrir los asuntos del correo ---------- */
+
+  function estaCerrado(x) {
+    var numero = x.numero, asuntos = (App.E.registro && App.E.registro.asuntos) || {};
+    var nombre = Object.keys(asuntos).filter(function (k) { return k === x.nombre || (numero && Numeros.delNombreDeAsunto(k) === numero); })[0];
+    return !nombre || (asuntos[nombre] || {}).estado === 'cerrado';   /* ya no está entre los de la ficha: cerrado */
+  }
+
+  async function alArchivar(nombre) {
+    if (!window.CorreoGmail || !window.BandejaAulaRegistro) return;
+    await BandejaAulaRegistro.cargar();
+    BandejaAulaRegistro.delAsunto(nombre).forEach(function (h) {
+      if ((h.asuntos || []).every(estaCerrado)) CorreoGmail.asuntoArchivado([{ id: h.id, matriculas: h.matriculas || [] }]);
+    });
+  }
+
+  async function alReabrir(nombre) {
+    if (!window.CorreoGmail || !window.BandejaAulaRegistro) return;
+    await BandejaAulaRegistro.cargar();
+    BandejaAulaRegistro.delAsunto(nombre).forEach(function (h) {
+      CorreoGmail.asuntoReabierto([{ id: h.id, matriculas: h.matriculas || [] }]);
+    });
+  }
+
+  /* Una respuesta guardada en un asunto: solo el mensaje nuevo, sin el hilo entero y sin huella (js/bandeja-guardar.js). */
+  function esRepartido(d) { var r = registroDe(d); return !!r; }
+
+  return {
+    registroDe: registroDe, esDeOtro: esDeOtro, retocar: retocar, lineaGris: lineaGris, abrir: abrir, alTerminar: alTerminar,
+    alArchivar: alArchivar, alReabrir: alReabrir, esRepartido: esRepartido, leer: leer, soloLoNuevo: soloLoNuevo, mensajes: mensajes
+  };
+})();
+window.BandejaAula = BandejaAula;
 
 ;
 /* ---- js/espera-despues.js ---- */
@@ -142116,7 +142524,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-listado-pago.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-aula-correos.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-listado-pago.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
