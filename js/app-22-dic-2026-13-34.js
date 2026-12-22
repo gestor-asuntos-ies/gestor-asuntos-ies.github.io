@@ -20824,7 +20824,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '22-dic-2026 · 13:01';
+App.VERSION = '22-dic-2026 · 13:34';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20977,6 +20977,7 @@ App.VERSION = '22-dic-2026 · 13:01';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1051', fecha: '2026-12-22', texto: 'En «Nueva plantilla» y «Cambiar plantilla», de documento o de correo, si falta un dato o falla el guardado la ventana sigue abierta con todo lo escrito y dice qué falta.' },
   { id: '1048', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, «Guardar PDF» del oficio lleva detrás el informe de Séneca, así se firma y se registra una sola vez; el oficio dice cuántos protocolos se adjuntan, «Enviar correo» los marca también, y la tarea del oficio avisa en ámbar si después cambian.' },
   { id: '1047', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, la tarea «Revisar y escanear los protocolos» tiene «+ Añadir un protocolo»: se guarda eligiendo de quién es, esa persona queda en el asunto y en el listado de contacto, y debajo de la tarea sale la lista. Si el envío pasa de 20 MB lo avisa, con «Reducir el tamaño».' },
   { id: '1046', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, al guardar el informe de Séneca como «INFORME ABSENTISMO» se abre «Alumnos del informe»: una fila por alumno con sus faltas de los meses del oficio, ya marcados los que las tienen, y «Añadir al asunto los N» los añade y deja hecha la tarea. Lo dudoso sale en amarillo y sin marcar. La tarea «Señalar al alumnado del informe» tiene un botón para volver a abrirla.' },
@@ -71819,6 +71820,49 @@ var CorreoFormatoEditor = (function () {
 window.CorreoFormatoEditor = CorreoFormatoEditor;
 
 ;
+/* ---- js/cuadro-no-perder.js ---- */
+/* ============================================================
+   cuadro-no-perder.js — el cuadro que no se cierra hasta que se ha
+   guardado (fila 1051, docs/1051-LA-VENTANA-DE-PLANTILLA-NO-PIERDE-LO-ESCRITO.md).
+   Lo usan las ventanas de plantilla de documento y de plantilla de correo.
+   ============================================================ */
+window.CuadroNoPerder = (function () {
+  /* Si falta algo de `datos` ([valor, 'el nombre', id del campo]) avisa solo de lo que falta, deja el cursor en el primero y devuelve true. */
+  function faltan(datos) {
+    var no = datos.filter(function (d) { return !d[0]; });
+    if (!no.length) return false;
+    var nombres = no.map(function (d) { return d[1]; });
+    var ultimo = nombres.pop();
+    U.aviso((nombres.length ? 'Faltan ' + nombres.join(', ') + ' y ' : 'Falta ') + ultimo + '.', 'malo');
+    var campo = document.getElementById(no[0][2]);
+    if (campo) campo.focus();
+    return true;
+  }
+
+  /* Justo después de U.preguntar: «Crear» / «Guardar» llama a `guardar` con el cuadro abierto, y solo si devuelve true se cierra
+     (y entonces se llama a `despues`). Mientras guarda, los dos botones quedan apagados: no hay doble guardado. */
+  function alAceptar(guardar, despues) {
+    var aceptar = document.getElementById('cuadro-aceptar');
+    var cancelar = document.getElementById('cuadro-cancelar');
+    var cerrar = aceptar.onclick;
+    async function pulsar() {
+      aceptar.disabled = cancelar.disabled = true;
+      var ok = false;
+      try { ok = await guardar(); }
+      catch (e) { U.fallo('No he podido guardarlo', e); }
+      finally { aceptar.disabled = cancelar.disabled = false; }
+      if (!ok || aceptar.onclick !== pulsar) return;   /* otro cuadro ha ocupado el sitio */
+      cerrar();
+      try { if (typeof despues === 'function') despues(); }
+      catch (e) { U.accesorio('Guardado, pero no he podido ponerlo al día en la pantalla', e); }
+    }
+    aceptar.onclick = pulsar;
+  }
+
+  return { faltan: faltan, alAceptar: alAceptar };
+})();
+
+;
 /* ---- js/plantillas-ajustes-centro.js ---- */
 /* ============================================================
    plantillas-ajustes-centro.js — «Datos del centro y firma» de Ajustes → El centro: leerlos, pintarlos y guardarlos.
@@ -72289,10 +72333,7 @@ window.CorreoFormatoEditor = CorreoFormatoEditor;
     var asunto = $('pl-asunto') ? $('pl-asunto').value : '';
     var adjuntar = window.PlantillaAdjuntar ? PlantillaAdjuntar.leer('pl-adjuntar') : '';
     var papeles = window.PlantillaPapeles ? PlantillaPapeles.leer('pl') : null;
-    if (!nombre || (!tipo && !esGeneral(existente)) || !texto.trim()) {
-      U.aviso('Hace falta el nombre, el tipo y el texto.', 'malo');
-      return false;
-    }
+    if (CuadroNoPerder.faltan([[nombre, 'el nombre', 'pl-nombre'], [tipo || esGeneral(existente), 'el tipo', 'pl-tipo'], [texto.trim(), 'el texto', 'pl-texto']])) return false;
     try {
       await Plantillas.guardar(App.E.gestor, function (actual) {
         if (existente) {
@@ -72304,7 +72345,7 @@ window.CorreoFormatoEditor = CorreoFormatoEditor;
         return actual;
       });
       U.aviso(existente ? 'Plantilla guardada.' : 'Plantilla creada.', 'bueno');
-      await cargar();
+      try { await cargar(); } catch (e) { U.accesorio('No he podido volver a leer las plantillas', e); }   /* ya está guardada */
       if (typeof alGuardar === 'function') alGuardar();
       return true;
     } catch (e) {
@@ -72321,11 +72362,8 @@ window.CorreoFormatoEditor = CorreoFormatoEditor;
     var cuadro = document.querySelector('#capa .cuadro');
     if (aPantalla && cuadro) cuadro.classList.add('cuadro-pcp');
     engancharCuadro(existente, tipoPreset);
-    promesa.then(function (ok) {
-      if (cuadro) cuadro.classList.remove('cuadro-pcp');
-      if (!ok) return;
-      return guardarCuadro(existente, alGuardar);
-    });
+    CuadroNoPerder.alAceptar(function () { return guardarCuadro(existente); }, alGuardar);   /* fila 1051 */
+    promesa.then(function () { if (cuadro) cuadro.classList.remove('cuadro-pcp'); });
   }
 
   /* ==========================================================
@@ -79875,10 +79913,8 @@ window.ExportarInforme = ExportarInforme;
       conLogoCentro = existente ? existente.conLogoCentro !== false : true;
     }
 
-    if (!nombre || !tipo || !fichero || !tipoDocumento) {
-      U.aviso('Hace falta el nombre, el tipo, el fichero y el tipo de documento.', 'malo');
-      return false;
-    }
+    if (CuadroNoPerder.faltan([[nombre, 'el nombre', 'pd-nombre'], [tipo, 'el tipo', 'pd-tipo'], [fichero, 'el fichero', 'pd-fichero'],
+      [tipoDocumento, 'el tipo de documento', 'pd-tipo-doc']])) return false;
 
     try {
       await Plantillas.guardar(App.E.gestor, function (actual) {
@@ -79914,9 +79950,8 @@ window.ExportarInforme = ExportarInforme;
     var promesa = U.preguntar(existente ? 'Cambiar plantilla de documento' : 'Nueva plantilla de documento',
       cuadro.cuerpo, existente ? 'Guardar' : 'Crear');
     cuadro.enganchar();
-    var ok = await promesa;
-    if (!ok) return;
-    await cuadro.guardar(alGuardar);
+    CuadroNoPerder.alAceptar(function () { return cuadro.guardar(); }, alGuardar);   /* fila 1051 */
+    await promesa;
   }
 
   /* «Cargar las plantillas del centro» vive en js/plantillas-centro.js
