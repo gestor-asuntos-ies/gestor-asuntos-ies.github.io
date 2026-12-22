@@ -17802,6 +17802,8 @@ var Documentos = (function () {
         if (d2 && !d2.sinTarea) await DocumentoATarea.colgar(N.asuntoActual, d2, nombre, tipoDelDocumento, { nuevo: false });
       } catch (e2d) { U.accesorio('Documento guardado, pero no he podido vincularlo a la tarea', e2d); }
     }
+    /* Fila 1046: guardado un informe de absentismo, se abre «Alumnos del informe». */
+    if (window.AbsentismoInforme) AbsentismoInforme.alGuardar(N.asuntoActual, nombre, tipoDelDocumento);
     N.soltarVisor();
     /* Abierto directo para ponerle nombre (opciones.ponerNombre, fila
        174, punto 3): cierra el cuadro entero al terminar, en vez de
@@ -20809,7 +20811,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '21-dic-2026 · 21:32';
+App.VERSION = '22-dic-2026 · 12:08';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20962,6 +20964,7 @@ App.VERSION = '21-dic-2026 · 21:32';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1046', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, al guardar el informe de Séneca como «INFORME ABSENTISMO» se abre «Alumnos del informe»: una fila por alumno con sus faltas de los meses del oficio, ya marcados los que las tienen, y «Añadir al asunto los N» los añade y deja hecha la tarea. Lo dudoso sale en amarillo y sin marcar. La tarea «Señalar al alumnado del informe» tiene un botón para volver a abrirla.' },
   { id: '1042', fecha: '2026-12-21', texto: 'Ya puedes tener a mano los formularios del centro en PDF, también los escaneados, sin esperar a convertirlos en plantillas de Word. En Herramientas › Plantillas, la pestaña «Word» se llama ahora «Documentos»: «+ Nueva plantilla» admite un PDF («Traer un fichero del ordenador…») y «Traer varios PDF…» da de alta muchos de golpe con una tabla. En el asunto, «Generar documento ▾» los ofrece con la marca «PDF»: al elegirlo se abre el PDF tal cual, con «Imprimir» (deja una línea en el registro, sin guardar copia) y «Enviar por correo» (al salir el correo queda una copia en el asunto). «Sustituir el fichero…» cambia un PDF por un Word, o al revés.' },
   { id: '1040', fecha: '2026-12-21', texto: 'Al corregir los datos de una persona con el nombre de pila muy largo, los asuntos abiertos cuya carpeta lleva su nombre acortado (los nombres siguientes, en inicial) cambian de nombre como los demás y salen en la ventana que enseña antes qué carpetas cambian; la carpeta nueva lleva el nombre acortado si pasa de 40 caracteres y entero si no. Lo mismo al unir una ficha hecha a mano, al pasarla a Administraciones y con los botones de «Buscar cambios de nombre anteriores».' },
   { id: '1039', fecha: '2026-12-21', texto: 'En «Buscar cambios de nombre anteriores» ya no salen las carpetas que llevan el nombre de hoy de la persona acortado como lo acorta la aplicación (cuando el nombre de pila pasa de 40 caracteres): están bien y no hay nada que decidir.' },
@@ -142159,6 +142162,19 @@ var AbsentismoMeses = (function () {
     return salida;
   }
 
+  /* Fila 1046: los meses que cubre este asunto ([{ a, m }], en orden), según sus datos «Primer mes» y «Último mes». */
+  function delAsunto(asunto) {
+    var claves = clavesDeLosDatos(), campos = (asunto && asunto.ficha && asunto.ficha.campos) || {};
+    function de(nombre) { var v = campos[claves[nombre]]; return mesDe(v && typeof v === 'object' ? v.valor : v); }
+    var p = de(PRIMERO), u = de(ULTIMO);
+    if (!p && !u) return [];
+    if (!p) p = u;
+    if (!u) u = p;
+    var salida = [];
+    for (var i = indice(p); i <= indice(u) && salida.length < 24; i++) salida.push(deIndice(i));
+    return salida;
+  }
+
   /* Se engancha en `Recurrentes.alCrearFicha`: al nacer un asunto de este tipo desde un asunto que se repite, le pone los meses. */
   async function alCrear(r, ficha, hoyIso) {
     if (!r || !ficha || !esTipo(r.tipo)) return;
@@ -142177,7 +142193,7 @@ var AbsentismoMeses = (function () {
 
   return {
     TIPO: TIPO, PRIMERO: PRIMERO, ULTIMO: ULTIMO, datosDe: datosDe,
-    mesDe: mesDe, textoDe: textoDe, frase: frase, proponer: proponer, ultimoCubierto: ultimoCubierto, poner: poner, alCrear: alCrear, esTipo: esTipo
+    mesDe: mesDe, textoDe: textoDe, frase: frase, proponer: proponer, ultimoCubierto: ultimoCubierto, delAsunto: delAsunto, poner: poner, alCrear: alCrear, esTipo: esTipo
   };
 })();
 window.AbsentismoMeses = AbsentismoMeses;
@@ -142306,6 +142322,467 @@ var AbsentismoListado = (function () {
 window.AbsentismoListado = AbsentismoListado;
 
 ;
+/* ---- js/absentismo-informe-leer.js ---- */
+/* ============================================================
+   absentismo-informe-leer.js — leer el informe de absentismo de Séneca y cruzarlo con el alumnado del centro
+   (fila 1046, docs/1046-LEER-EL-INFORME-DE-ABSENTISMO.md). Todo puro: se prueba sin PDF ni carpeta.
+
+   `leer(trozos)`: `trozos` = [{ str, x, y, ancho, horizontal, pagina }] en coordenadas de la hoja ya girada (x a la derecha,
+   y hacia abajo). Devuelve { curso: 2026 (el primer año del «AÑO ACADÉMICO») | 0, alumnos: [{ nombre, unidad,
+   meses: { octubre: { dias, modulos } }, total: { dias, modulos }, cuadra }] }. Un hueco vacío no es 0: ese dato no está.
+   La tabla lleva la cabecera repetida con el centro de cada mes: a su izquierda van los «Días» y a su derecha el
+   «Nº Mod Hor.». Un nombre partido en dos renglones se junta con la fila de números más cercana.
+
+   `cruzar(alumnos, lista, meses, textoDe)`: una fila por alumno del informe contra la lista ALUMNADO.
+   ============================================================ */
+var AbsentismoInformeLeer = (function () {
+
+  var MESES = ['septiembre', 'octubre', 'noviembre', 'diciembre', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio'];
+  var SALTO_DE_RENGLON = 14;   /* puntos: más lejos que esto, un texto suelto no es la continuación de un nombre */
+
+  function n(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+
+  /* Los trozos de una página en renglones, de arriba abajo y de izquierda a derecha. */
+  function renglones(trozos) {
+    var tr = trozos.slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    var ls = [];
+    tr.forEach(function (t) {
+      var l = ls[ls.length - 1];
+      if (l && Math.abs(l.y - t.y) < 3) l.t.push(t); else ls.push({ y: t.y, t: [t] });
+    });
+    ls.forEach(function (l) { l.t.sort(function (a, b) { return a.x - b.x; }); });
+    return ls;
+  }
+
+  function cabeceraDe(l) {
+    var ms = l.t.filter(function (t) { var s = n(t.str); return s === 'total' || MESES.indexOf(s) !== -1; });
+    if (ms.length < 5) return null;
+    return ms.map(function (t) { return { m: n(t.str), c: t.x + t.ancho / 2 }; }).sort(function (a, b) { return a.c - b.c; });
+  }
+
+  function masCercana(cols, x) {
+    return cols.reduce(function (a, b) { return Math.abs(b.c - x) < Math.abs(a.c - x) ? b : a; });
+  }
+
+  /* Junta los renglones de una misma tabla (una unidad en una página) y devuelve sus alumnos. */
+  function cerrarBloque(b, salida) {
+    if (!b || !b.filas.length) { if (b) { b.filas = []; b.sueltos = []; } return; }
+    var pendientes = b.sueltos.slice(), cambia = true;
+    while (cambia && pendientes.length) {
+      cambia = false;
+      pendientes = pendientes.filter(function (s) {
+        var mejor = null, d = SALTO_DE_RENGLON + 1;
+        b.filas.forEach(function (f) {
+          f.partes.forEach(function (p) { if (Math.abs(p.y - s.y) < d) { d = Math.abs(p.y - s.y); mejor = f; } });
+          if (Math.abs(f.y - s.y) < d) { d = Math.abs(f.y - s.y); mejor = f; }
+        });
+        if (!mejor) return true;
+        mejor.partes.push(s); cambia = true; return false;
+      });
+    }
+    b.filas.forEach(function (f) {
+      var nombre = f.partes.sort(function (a, c) { return a.y - c.y; }).map(function (p) { return p.texto; }).join(' ')
+        .replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
+      if (nombre.indexOf(',') === -1) return;
+      salida.push({ nombre: nombre, unidad: f.unidad, meses: f.meses, total: f.total, cuadra: cuadra(f) });
+    });
+    b.filas = []; b.sueltos = [];
+  }
+
+  /* ¿Suman los meses lo que dice el total? */
+  function cuadra(f) {
+    var d = 0, m = 0;
+    Object.keys(f.meses).forEach(function (k) { d += f.meses[k].dias || 0; m += f.meses[k].modulos || 0; });
+    return d === (f.total.dias || 0) && m === (f.total.modulos || 0);
+  }
+
+  function leer(trozos) {
+    var validos = (trozos || []).filter(function (t) { return t && t.horizontal !== false && String(t.str).trim(); })
+      .map(function (t) { return { str: String(t.str).trim(), x: t.x, y: t.y, ancho: t.ancho || 0, pagina: t.pagina || 1 }; });
+    var paginas = [];
+    validos.forEach(function (t) { (paginas[t.pagina] = paginas[t.pagina] || []).push(t); });
+
+    var curso = 0, unidad = '', cols = null, alumnos = [];
+    paginas.forEach(function (pag) {
+      var bloque = { filas: [], sueltos: [] };
+      renglones(pag).forEach(function (l) {
+        var texto = l.t.map(function (t) { return t.str; }).join(' '), m;
+        if ((m = /ano academico\D*(\d{4})\s*\/\s*(\d{4})/.exec(n(texto)))) { curso = +m[1]; return; }
+        if ((m = /^unidad\s*:\s*(.+)$/i.exec(texto))) { cerrarBloque(bloque, alumnos); unidad = m[1].trim(); cols = null; return; }
+        if (/^curso\s*:/i.test(texto)) { cerrarBloque(bloque, alumnos); return; }
+        var cab = cabeceraDe(l);
+        if (cab) { cerrarBloque(bloque, alumnos); cols = cab; return; }
+        if (!cols || !unidad) return;
+        var paso = cols.length > 1 ? cols[1].c - cols[0].c : 60;
+        var limite = cols[0].c - paso / 2;
+        var nombres = l.t.filter(function (t) { return t.x < limite && !/^\d+$/.test(t.str); });
+        var derecha = l.t.filter(function (t) { return t.x >= limite; });
+        var nums = derecha.filter(function (t) { return /^\d+$/.test(t.str); });
+        if (derecha.length > nums.length) return;   /* la segunda línea de la cabecera («Días», «Nº Mod Hor.») */
+        var nombre = nombres.map(function (t) { return t.str; }).join(' ');
+        if (/^(alumno\/a|alumno|alumnado|alumnos|apellidos y nombre|nombre)$/.test(n(nombre))) return;
+        if (!nums.length) { if (nombre) bloque.sueltos.push({ y: l.y, texto: nombre }); return; }
+        var fila = { y: l.y, unidad: unidad, partes: nombre ? [{ y: l.y, texto: nombre }] : [], meses: {}, total: {} };
+        nums.forEach(function (t) {
+          var x = t.x + t.ancho / 2, col = masCercana(cols, x), clave = x < col.c ? 'dias' : 'modulos';
+          var donde = col.m === 'total' ? fila.total : (fila.meses[col.m] = fila.meses[col.m] || {});
+          donde[clave] = +t.str;
+        });
+        bloque.filas.push(fila);
+      });
+      cerrarBloque(bloque, alumnos);
+    });
+    return { curso: curso, alumnos: alumnos };
+  }
+
+  /* ---------- cruzar con el alumnado ---------- */
+
+  /* «1º ESO A» y «1º A» son la misma unidad. */
+  function claveUnidad(u) { return n(u).replace(/e\.?s\.?o\.?/g, '').replace(/[^a-z0-9]/g, ''); }
+
+  function faltasEn(alumno, meses) {
+    return (meses || []).some(function (m) { var f = alumno.meses[m]; return !!f && ((f.dias || 0) > 0 || (f.modulos || 0) > 0); });
+  }
+
+  /* `lista`: el alumnado (Datos.cargar ALUMNADO). `meses`: nombres de los meses del oficio. `claveNombre`: ListaPegada.claveNombre.
+     Cada fila: { informe, estado: 'bien' | 'varios' | 'no' | 'baja', persona, candidatas, otraUnidad, faltas (bool) }. */
+  function cruzar(alumnos, lista, meses, claveNombre) {
+    var activos = {}, bajas = {};
+    (lista || []).forEach(function (p) {
+      var claves = [claveNombre(p.nombre)];
+      if (p.nombreNatural) claves.push(claveNombre(p.nombreNatural));
+      var mapa = p.matriculado ? activos : bajas;
+      claves.forEach(function (k) {
+        if (!k) return;
+        mapa[k] = mapa[k] || [];
+        if (mapa[k].indexOf(p) === -1) mapa[k].push(p);
+      });
+    });
+    return (alumnos || []).map(function (a) {
+      var k = claveNombre(a.nombre), c = activos[k] || [];
+      var fila = { informe: a, estado: 'bien', persona: null, candidatas: [], otraUnidad: '', faltas: faltasEn(a, meses) };
+      if (c.length === 1) fila.persona = c[0];
+      else if (c.length > 1) {
+        var misma = c.filter(function (p) { return claveUnidad(p.unidad) === claveUnidad(a.unidad); });
+        if (misma.length === 1) fila.persona = misma[0]; else { fila.estado = 'varios'; fila.candidatas = c; }
+      } else if (bajas[k]) fila.estado = 'baja';
+      else fila.estado = 'no';
+      if (fila.persona && fila.persona.unidad && claveUnidad(fila.persona.unidad) !== claveUnidad(a.unidad)) fila.otraUnidad = fila.persona.unidad;
+      return fila;
+    });
+  }
+
+  return { MESES: MESES, leer: leer, cruzar: cruzar, claveUnidad: claveUnidad, faltasEn: faltasEn };
+})();
+window.AbsentismoInformeLeer = AbsentismoInformeLeer;
+
+;
+/* ---- js/absentismo-informe.js ---- */
+/* ============================================================
+   absentismo-informe.js — la ventana «Alumnos del informe» del alumnado absentista
+   (fila 1046, docs/1046-LEER-EL-INFORME-DE-ABSENTISMO.md). El lector y el cruce, puros, en js/absentismo-informe-leer.js.
+
+   Se abre sola al guardar un PDF como «INFORME ABSENTISMO» en un asunto ALUMNADO ABSENTISTA (`alGuardar`, desde
+   js/documentos-guardar.js) y con el botón «Alumnos del informe» de la tarea «Señalar al alumnado del informe»
+   (`botonHTML` y `enganchar`, desde js/asunto-sin-hitos.js). Una fila por alumno; no añade a nadie sin pulsar
+   «Añadir al asunto los N», que además deja hecha la tarea. Las faltas solo se enseñan: no se guardan.
+   ============================================================ */
+var AbsentismoInforme = (function () {
+
+  var TIPO_DOC = 'INFORME ABSENTISMO';
+  var TAREA = 'Señalar al alumnado del informe';
+  var NO_LEIDO = 'No he podido leer los alumnos de este informe. Puedes añadirlos con «Pegar una lista».';
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function soloLectura() { return !!(window.SoloConsulta && SoloConsulta.activo()); }
+  function mayus(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  function L() { return AbsentismoInformeLeer; }
+
+  /* ---------- el PDF ---------- */
+
+  /* Los trozos de texto en coordenadas de la hoja tal como se ve: el informe viene girado (/Rotate 90) y
+     pdf.js los da sin girar, así que se pasan por la transformación de la vista. */
+  async function trozosDe(bytes) {
+    var pdfjs = await App.cargarPdfJs();
+    var doc = await pdfjs.getDocument({ data: new Uint8Array(bytes).slice() }).promise;
+    var salida = [];
+    for (var p = 1; p <= doc.numPages; p++) {
+      var pagina = await doc.getPage(p), vista = pagina.getViewport({ scale: 1 });
+      (await pagina.getTextContent()).items.forEach(function (it) {
+        if (!String(it.str || '').trim()) return;
+        var t = pdfjs.Util.transform(vista.transform, it.transform);
+        salida.push({ str: it.str, x: t[4], y: t[5], ancho: it.width, horizontal: Math.abs(t[0]) > Math.abs(t[1]), pagina: p });
+      });
+    }
+    return salida;
+  }
+
+  /* null si no se puede leer o no es ese informe. */
+  async function leerFichero(asunto, nombre) {
+    if (!/\.pdf$/i.test(nombre)) return null;
+    try {
+      var f = await (await asunto.handle.getFileHandle(nombre)).getFile();
+      var r = L().leer(await trozosDe(await f.arrayBuffer()));
+      return (r.curso && r.alumnos.length) ? r : null;
+    } catch (e) { return null; }
+  }
+
+  /* El «INFORME ABSENTISMO» guardado más reciente: por la fecha del documento y, a igualdad, por su número. */
+  async function ultimoInforme(asunto) {
+    var lista = (await Carpetas.ficheros(asunto.handle)).map(function (f) {
+      var d = Documentos.leerNombre(f.nombre, asunto.ficha);
+      var datos = d.numero && window.DocumentosDatos ? DocumentosDatos.de(asunto.ficha, d.numero) : null;
+      return { nombre: f.nombre, tipo: (datos && datos.tipo) || d.tipo, fecha: d.fecha || '', numero: d.numero || '' };
+    }).filter(function (d) { return n(d.tipo) === n(TIPO_DOC); });
+    lista.sort(function (a, b) { return (b.fecha + b.numero).localeCompare(a.fecha + a.numero); });
+    return lista[0] || null;
+  }
+
+  /* ---------- la ventana ---------- */
+
+  function ventana() {
+    var capa = document.createElement('div');
+    capa.className = 'capa capa-absentismo';
+    capa.innerHTML = '<div class="cuadro abs-cuadro" role="dialog" aria-modal="true" aria-label="Alumnos del informe">' +
+      '<h3>Alumnos del informe</h3><div id="cuadro-cuerpo-abs" class="abs-cuerpo"><p class="suave">Leyendo el informe…</p></div>' +
+      '<div class="cuadro-botones"><button type="button" class="boton abs-cerrar">Cerrar</button></div></div>';
+    document.body.appendChild(capa);
+    function cerrar() { document.removeEventListener('keydown', tecla, true); if (capa.parentNode) capa.parentNode.removeChild(capa); }
+    function tecla(ev) {
+      if (ev.key !== 'Escape' || ev.target.getAttribute('aria-expanded') === 'true') return;
+      ev.preventDefault(); ev.stopPropagation(); cerrar();
+    }
+    document.addEventListener('keydown', tecla, true);
+    capa.querySelector('.abs-cerrar').onclick = cerrar;
+    return { capa: capa, cuerpo: capa.querySelector('.abs-cuerpo'), pie: capa.querySelector('.cuadro-botones'), cerrar: cerrar,
+      abierta: function () { return !!capa.parentNode; } };
+  }
+
+  function sinLeer(v, asunto, texto, conPegar) {
+    v.cuerpo.innerHTML = '<div class="aviso aviso-ambar">' + esc(texto) + '</div>';
+    if (!conPegar) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'boton boton-principal abs-pegar'; b.textContent = 'Pegar una lista';
+    b.onclick = async function () {
+      v.cerrar();
+      var cambiado = Relacionados.agregarVarios(asunto);   /* el cuadro de «Añadir varios» */
+      var pegar = document.getElementById('rel-pegar');
+      if (pegar) pegar.click();
+      if (await cambiado) repintar(asunto);
+    };
+    v.pie.appendChild(b);
+  }
+
+  function repintar(asunto) {
+    var a = App.asuntoDeLaFicha && App.asuntoDeLaFicha();
+    if (a && a.nombre === asunto.nombre) {
+      if (window.FichaNucleo && FichaNucleo.pintarRelacionados) FichaNucleo.pintarRelacionados(a, true);
+      if (App.repintarAccionesFicha) App.repintarAccionesFicha(a.nombre);
+    }
+    if (window.HitosPanel) HitosPanel.programarRepintado();
+  }
+
+  function cursoDe(mes) { return mes.m >= 9 ? mes.a : mes.a - 1; }
+
+  /* Los avisos de arriba: no impiden seguir. */
+  function avisos(informe, meses) {
+    var salida = [];
+    var esperado = meses.length ? cursoDe(meses[meses.length - 1]) : cursoDe(AbsentismoMeses.mesDe(U.hoyIso()));
+    if (informe.curso !== esperado) salida.push('El informe es de otro curso (' + informe.curso + '/' + (informe.curso + 1) + ').');
+    if (!meses.length) salida.push('Al asunto le faltan los meses («Primer mes» y «Último mes»): no marco a nadie.');
+    var sinDatos = meses.filter(function (m) {
+      var nombre = AbsentismoMeses.textoDe(m).split(' ')[0];
+      return !informe.alumnos.some(function (a) { return !!a.meses[nombre]; });
+    });
+    if (sinDatos.length) salida.push('El informe no trae datos de ' + sinDatos.map(AbsentismoMeses.textoDe).join(', ') + '.');
+    return salida;
+  }
+
+  function faltasHTML(f) {
+    if (!f || (f.dias === undefined && f.modulos === undefined)) return '<span class="suave">—</span>';
+    var p = [];
+    if (f.dias !== undefined) p.push(f.dias + (f.dias === 1 ? ' día' : ' días'));
+    if (f.modulos !== undefined) p.push(f.modulos + ' mód.');
+    return p.join(' · ');
+  }
+
+  function nombreDe(p) { return p.nombre + (p.unidad ? ' · ' + p.unidad : ''); }
+
+  async function abrir(asunto, nombreFichero) {
+    var v = ventana();
+    try {
+      var informe = await leerFichero(asunto, nombreFichero);
+      if (!informe) { sinLeer(v, asunto, NO_LEIDO, true); return; }
+      var lista = (await Datos.cargar(App.E.datos, 'ALUMNADO')).lista;
+      if (!v.abierta()) return;
+      pintar(v, asunto, informe, lista);
+    } catch (e) {
+      v.cerrar();
+      U.fallo('No he podido abrir los alumnos del informe', e);
+    }
+  }
+
+  function pintar(v, asunto, informe, lista) {
+    var meses = AbsentismoMeses.delAsunto(asunto);
+    var nombres = meses.map(function (m) { return AbsentismoMeses.textoDe(m).split(' ')[0]; });
+    var yaEstan = ((asunto.ficha && asunto.ficha.relacionados) || []).filter(function (r) { return r.categoria === 'ALUMNADO'; })
+      .map(function (r) { return n(r.nombre); });
+    var filas = L().cruzar(informe.alumnos, lista, nombres, ListaPegada.claveNombre);
+    function esta(f) { return !!f.persona && yaEstan.indexOf(n(App.textoTercero(f.persona))) !== -1; }
+    /* Con varios del mismo nombre, si uno ya está en el asunto (y no es el de otra fila), la fila es la suya. */
+    filas.forEach(function (f) {
+      if (f.persona || f.estado !== 'varios') return;
+      var suya = f.candidatas.filter(function (p) {
+        return esta({ persona: p }) && !filas.some(function (o) { return o.persona === p; });
+      })[0];
+      if (!suya) return;
+      f.persona = suya;
+      f.otraUnidad = suya.unidad && L().claveUnidad(suya.unidad) !== L().claveUnidad(f.informe.unidad) ? suya.unidad : '';
+    });
+    filas.forEach(function (f) { f.marcada = !!f.persona && f.faltas && f.informe.cuadra && !esta(f); });
+
+    var cab = '<tr><th></th><th>Alumno o alumna</th><th>Unidad</th>' +
+      nombres.map(function (m) { return '<th>' + esc(mayus(m)) + '</th>'; }).join('') + '<th>Total del curso</th></tr>';
+    v.cuerpo.innerHTML = avisos(informe, meses).map(function (t) { return '<div class="aviso aviso-ambar abs-aviso">' + esc(t) + '</div>'; }).join('') +
+      '<table class="abs-tabla"><thead>' + cab + '</thead><tbody></tbody></table>';
+    var cuerpo = v.cuerpo.querySelector('tbody');
+    var boton = document.createElement('button');
+    boton.type = 'button'; boton.className = 'boton boton-principal abs-anadir';
+    v.pie.appendChild(boton);
+
+    function elegidas() {
+      var vistas = {}, salida = [];
+      filas.forEach(function (f) {
+        if (!f.marcada || !f.persona || esta(f)) return;
+        var nombre = App.textoTercero(f.persona);
+        if (vistas[n(nombre)]) return;
+        vistas[n(nombre)] = 1;
+        salida.push({ categoria: 'ALUMNADO', nombre: nombre });
+      });
+      return salida;
+    }
+    function contar() {
+      var k = elegidas().length;
+      boton.textContent = 'Añadir al asunto los ' + k;
+      boton.disabled = !k || soloLectura();
+    }
+    function pintarFila(f, tr, i) {
+      var ya = esta(f), dudas = [], extra = '';
+      if (f.estado === 'varios' && !f.persona) {
+        dudas.push('Hay varios con este nombre: elige cuál.');
+        extra = '<div class="abs-candidatas">' + f.candidatas.map(function (p, k) {
+          return '<button type="button" class="boton boton-chico abs-candidata" data-k="' + k + '">' + esc(nombreDe(p)) + '</button>';
+        }).join(' ') + '</div>';
+      } else if (f.estado === 'no' && !f.persona) {
+        dudas.push('No encuentro a nadie con este nombre.');
+        extra = CajaConSugerencias.html('abs-buscar-' + i, { placeholder: 'Búscalo escribiendo su nombre' });
+      } else if (f.estado === 'baja') dudas.push('Ya no está matriculado: no se puede añadir.');
+      if (!f.informe.cuadra) dudas.push('Las faltas no suman el total: compruébalo en el informe.');
+      tr.className = 'abs-fila' + (dudas.length ? ' abs-duda' : '') + (ya ? ' abs-ya' : '');
+      tr.innerHTML = '<td><input type="checkbox" class="abs-marca" aria-label="Añadir a ' + esc(f.informe.nombre) + '"' +
+          (f.marcada && !ya ? ' checked' : '') + (f.persona && !ya && !soloLectura() ? '' : ' disabled') + '></td>' +
+        '<td><div class="abs-nombre">' + esc(f.informe.nombre) + (ya ? ' <span class="abs-etq">Ya está</span>' : '') + '</div>' +
+          (f.persona && n(f.persona.nombre) !== n(f.informe.nombre) ? '<div class="suave">' + esc(f.persona.nombre) + '</div>' : '') +
+          dudas.map(function (d) { return '<div class="abs-motivo">' + esc(d) + '</div>'; }).join('') + extra + '</td>' +
+        '<td>' + (f.otraUnidad ? 'Informe: ' + esc(f.informe.unidad) + '<br>Centro: ' + esc(f.otraUnidad) : esc(f.informe.unidad)) + '</td>' +
+        nombres.map(function (m) { return '<td>' + faltasHTML(f.informe.meses[m]) + '</td>'; }).join('') +
+        '<td>' + faltasHTML(f.informe.total) + '</td>';
+
+      tr.querySelector('.abs-marca').onchange = function () { f.marcada = this.checked; contar(); };
+      function elegir(p) {
+        f.persona = p;
+        f.otraUnidad = p.unidad && L().claveUnidad(p.unidad) !== L().claveUnidad(f.informe.unidad) ? p.unidad : '';
+        f.marcada = !esta(f);
+        pintarFila(f, tr, i); contar();
+      }
+      Array.prototype.forEach.call(tr.querySelectorAll('.abs-candidata'), function (b) {
+        b.onclick = function () { elegir(f.candidatas[+b.dataset.k]); };
+      });
+      if (tr.querySelector('#abs-buscar-' + i)) {
+        CajaConSugerencias.enganchar(tr, 'abs-buscar-' + i, {
+          minimo: 2,
+          fuente: function (texto) {
+            return Datos.buscar(lista.filter(function (p) { return p.matriculado; }), texto, 8).map(function (p) {
+              return { valor: p.nombre, texto: p.nombre, detalle: p.unidad || '', persona: p };
+            });
+          },
+          alElegir: function (o) { elegir(o.persona); }
+        });
+      }
+    }
+    filas.forEach(function (f, i) {
+      var tr = document.createElement('tr');
+      cuerpo.appendChild(tr);
+      pintarFila(f, tr, i);
+    });
+    contar();
+
+    boton.onclick = async function () {
+      var candidatos = elegidas();
+      if (!candidatos.length) return;
+      try {
+        await U.mientrasGuarda(boton, async function () {
+          var actuales = (asunto.ficha && asunto.ficha.relacionados) || [];
+          var r = Relacionados.combinarRelacionados(actuales, (asunto.ficha && asunto.ficha.categoria) || '', (asunto.ficha && asunto.ficha.tercero) || '', candidatos);
+          if (r.nuevos.length) await App.anotarLista(asunto.nombre, 'relacionados', { anadir: r.nuevos });
+          if (window.TareaGrupo) await TareaGrupo.alAnadirPersona(asunto);
+        });
+      } catch (e) { U.fallo('No he podido añadirlos al asunto', e); return; }
+      v.cerrar();
+      U.aviso(candidatos.length === 1 ? '1 añadido al asunto.' : candidatos.length + ' añadidos al asunto.', 'bueno');
+      try { await marcarTarea(asunto); }
+      catch (e2) { U.accesorio('Están añadidos, pero no he podido marcar la tarea «' + TAREA + '»', e2); }
+      repintar(asunto);
+    };
+  }
+
+  /* La tarea, por su texto (la guía puede haberse cambiado: entonces no se marca nada). */
+  async function marcarTarea(asunto) {
+    var hitos = await Hitos.hitosDe(asunto.nombre);
+    var lista = Array.isArray(hitos) ? hitos : ((hitos && hitos.hitos) || []);
+    for (var i = 0; i < lista.length; i++) {
+      var g = Hitos.guionDe(asunto, lista[i]).filter(function (x) { return n(x.texto) === n(TAREA); })[0];
+      if (!g) continue;
+      if (!g.hecho) {
+        await Hitos.marcarGuion(asunto.nombre, lista[i].id, g.id, { hecho: true });
+        if (window.RegistroAsunto) await RegistroAsunto.auto(asunto, 'Tarea hecha: ' + g.texto);
+      }
+      return;
+    }
+  }
+
+  /* ---------- los dos caminos para abrirla ---------- */
+
+  /* Tras guardar un documento (js/documentos-guardar.js). No se espera: el cuadro del documento sigue su camino. */
+  function alGuardar(asunto, nombre, tipoDocumento) {
+    if (soloLectura() || n(tipoDocumento) !== n(TIPO_DOC) || !AbsentismoListado.esDelTipo(asunto)) return;
+    abrir(asunto, nombre);
+  }
+
+  function botonHTML(g, a, puede) {
+    if (!puede || soloLectura() || n(g.texto) !== n(TAREA) || !AbsentismoListado.esDelTipo(a)) return '';
+    return '<button type="button" class="boton boton-chico abs-abrir">Alumnos del informe</button>';
+  }
+
+  function enganchar(el, a) {
+    var b = el.querySelector('.abs-abrir');
+    if (!b) return;
+    b.onclick = async function () {
+      var ultimo;
+      try { ultimo = await ultimoInforme(a); }
+      catch (e) { U.fallo('No he podido buscar el informe', e); return; }
+      if (!ultimo) { U.aviso('Todavía no hay ningún informe de absentismo guardado en este asunto.', 'ambar'); return; }
+      abrir(a, ultimo.nombre);
+    };
+  }
+
+  return { TIPO_DOC: TIPO_DOC, TAREA: TAREA, alGuardar: alGuardar, botonHTML: botonHTML, enganchar: enganchar, abrir: abrir,
+    ultimoInforme: ultimoInforme, leerFichero: leerFichero };
+})();
+window.AbsentismoInforme = AbsentismoInforme;
+
+;
 /* ---- js/absentismo-tipo.js ---- */
 /* ============================================================
    absentismo-tipo.js — el tipo «ALUMNADO ABSENTISTA» recibe su guía y sus datos
@@ -142330,7 +142807,16 @@ var AbsentismoTipo = (function () {
   async function pasada(opciones) {
     if (!window.PaqueteDeTipo || !window.App || !App.E || !App.E.gestor) return null;
     if (window.SoloConsulta && SoloConsulta.activo()) return null;
-    return PaqueteDeTipo.aplicarDe(PAQUETE, opciones);
+    var r = await PaqueteDeTipo.aplicarDe(PAQUETE, opciones);
+    /* Fila 1046: el segundo paquete (lo nuevo de las filas 1046 a 1048), después del primero. */
+    if (r && (r.estado === 'hecho' || r.estado === 'ya')) {
+      for (var i = 0; i < 40; i++) {   /* el primero acaba de escribir: se espera a que no haya un guardado en marcha */
+        var r2 = await PaqueteDeTipo.aplicarDe(PAQUETE + '-2', opciones);
+        if (r2.estado !== 'ocupado') break;
+        await new Promise(function (ok) { setTimeout(ok, 250); });
+      }
+    }
+    return r;
   }
 
   /* La frase del aviso verde; vacía si no ha cambiado nada. */
@@ -143008,7 +143494,7 @@ window.PlantillaVaARevision = PlantillaVaARevision;
   enlace.href = 'css/demo.css';
   document.head.appendChild(enlace);
 
-  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-plantillas-pdf.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-aula-correos.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-listado-pago.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
+  ['js/demo/disco.js', 'js/demo/datos-plantilla.js', 'js/demo/datos-word-largo.js', 'js/demo/datos-hacer-hito.js', 'js/demo/datos-firmas.js', 'js/demo/datos-hueco-sello.js', 'js/demo/datos-plantillas-pantalla.js', 'js/demo/datos-plantillas-pdf.js', 'js/demo/datos-perfil.js', 'js/demo/datos-encargos.js', 'js/demo/datos-llamadas-sin-asunto.js', 'js/demo/datos-peticiones-sin-asunto.js', 'js/demo/datos-nombres-unidos.js', 'js/demo/datos-notas.js', 'js/demo/datos-problemas.js', 'js/demo/datos-grupo.js', 'js/demo/datos-relacion.js', 'js/demo/datos-numero.js', 'js/demo/datos-historia-de-datos.js', 'js/demo/datos-union.js', 'js/demo/datos-pasar-administraciones.js', 'js/demo/datos-actividades.js', 'js/demo/datos-biblioteca.js', 'js/demo/datos-plan-guias.js', 'js/demo/datos-tutor.js', 'js/demo/datos-orden.js', 'js/demo/datos-ayudas.js', 'js/demo/datos-solo-si.js', 'js/demo/datos-baja.js', 'js/demo/datos-cambios.js', 'js/demo/datos-aula.js', 'js/demo/datos-aula-correos.js', 'js/demo/datos-absentismo.js', 'js/demo/datos-absentismo-informe.js', 'js/demo/datos-baja-peticion.js', 'js/demo/datos-anulacion-traslado.js', 'js/demo/datos-cambio-centro.js', 'js/demo/datos-guia-sin-hitos.js', 'js/demo/datos-completar-guia.js', 'js/demo/datos-guia-propuesta.js', 'js/demo/datos-encargos-claude.js', 'js/demo/datos-nos-llega.js', 'js/demo/datos-ventanilla-comunicacion.js', 'js/demo/datos-factura-repetida.js', 'js/demo/datos-propuesta-de-asunto.js', 'js/demo/datos-cambiar-campos.js', 'js/demo/datos-cuenta-bancaria.js', 'js/demo/datos-listado-pago.js', 'js/demo/datos-orden-campos.js', 'js/demo/datos-plazo-conservacion.js', 'js/demo/datos-centro-de-datos.js', 'js/demo/copia-alumnado.js', 'js/demo/datos-libros.js', 'js/demo/datos-administraciones.js', 'js/demo/datos-cargos.js', 'js/demo/datos-material.js', 'js/demo/datos-ficheros.js', 'js/demo/datos-tipos.js', 'js/demo/datos-resto.js', 'js/demo/datos-asuntos.js', 'js/demo/datos.js', 'js/demo/permisos.js', 'js/demo/entrega.js', 'js/demo/entrada.js', 'js/demo/mas-nuevo.js', 'js/demo/personal-hecho.js', 'js/demo/version-nueva.js'].concat(/(^|[?&])grande=1(&|$)/.test(location.search) ? ['js/demo/datos-grande-personas.js', 'js/demo/datos-grande-asuntos.js'] : [], ['js/demo/franja.js']).forEach(function (src) {
     document.write('<script src="' + src + '"><' + '/script>');
   });
 })();
@@ -145170,6 +145656,7 @@ var AsuntoSinHitos = (function () {
         (quien ? '<span class="ash-quien">' + esc(quien) + '</span>' : '') +
         ((g.papel && window.TareaPapelPintar) ? TareaPapelPintar.botonHTML(g, a, puede) : '') +
         (g.ayuda && window.AyudasTareaAsunto ? AyudasTareaAsunto.filaHTML(g, a, puede) : '') +   /* fila 923: el botón de la ayuda o «Falta: …» */
+        (window.AbsentismoInforme ? AbsentismoInforme.botonHTML(g, a, puede) : '') +   /* fila 1046 */
         (window.AbrirPagina ? AbrirPagina.botonHTML(g, a) : '') +   /* fila 965: «Abrir en Séneca» o «Abrir la página» */
         (como && !(gf && gf.id) ? '<button type="button" class="ash-como-boton" aria-expanded="' + comoAbierto + '" aria-label="Cómo se hace" title="Cómo se hace">ⓘ</button>' : '') +
         (notas.length ? '<button type="button" class="ash-notas-boton">💬' + (notas.length > 1 ? ' ' + notas.length : '') + '</button>' : '') +
@@ -145312,6 +145799,7 @@ var AsuntoSinHitos = (function () {
       if (window.TareaEspera && g.espera) TareaEspera.enganchar(el, a, h, g, guardar);   /* fila 702 */
       if (g.papel && window.TareaPapelPintar) TareaPapelPintar.enganchar(el, a, h, g, guardar);   /* fila 703: el botón del paso que toca */
       if (window.AyudasTareaAsunto) AyudasTareaAsunto.enganchar(el, a, h, g, guardar);   /* fila 923: la ayuda de la tarea */
+      if (window.AbsentismoInforme) AbsentismoInforme.enganchar(el, a);   /* fila 1046 */
       if (window.AbrirPagina) AbrirPagina.enganchar(el, a, h, g);
       if (window.TareaGrupoPintar) TareaGrupoPintar.enganchar(el, a, h, g);   /* fila 966 */   /* fila 965: «Abrir en Séneca» y «Dónde se hace» */
 
