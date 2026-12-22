@@ -20824,7 +20824,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '22-dic-2026 · 12:36';
+App.VERSION = '22-dic-2026 · 13:01';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20977,6 +20977,7 @@ App.VERSION = '22-dic-2026 · 12:36';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1048', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, «Guardar PDF» del oficio lleva detrás el informe de Séneca, así se firma y se registra una sola vez; el oficio dice cuántos protocolos se adjuntan, «Enviar correo» los marca también, y la tarea del oficio avisa en ámbar si después cambian.' },
   { id: '1047', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, la tarea «Revisar y escanear los protocolos» tiene «+ Añadir un protocolo»: se guarda eligiendo de quién es, esa persona queda en el asunto y en el listado de contacto, y debajo de la tarea sale la lista. Si el envío pasa de 20 MB lo avisa, con «Reducir el tamaño».' },
   { id: '1046', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, al guardar el informe de Séneca como «INFORME ABSENTISMO» se abre «Alumnos del informe»: una fila por alumno con sus faltas de los meses del oficio, ya marcados los que las tienen, y «Añadir al asunto los N» los añade y deja hecha la tarea. Lo dudoso sale en amarillo y sin marcar. La tarea «Señalar al alumnado del informe» tiene un botón para volver a abrirla.' },
   { id: '1042', fecha: '2026-12-21', texto: 'Ya puedes tener a mano los formularios del centro en PDF, también los escaneados, sin esperar a convertirlos en plantillas de Word. En Herramientas › Plantillas, la pestaña «Word» se llama ahora «Documentos»: «+ Nueva plantilla» admite un PDF («Traer un fichero del ordenador…») y «Traer varios PDF…» da de alta muchos de golpe con una tabla. En el asunto, «Generar documento ▾» los ofrece con la marca «PDF»: al elegirlo se abre el PDF tal cual, con «Imprimir» (deja una línea en el registro, sin guardar copia) y «Enviar por correo» (al salir el correo queda una copia en el asunto). «Sustituir el fichero…» cambia un PDF por un Word, o al revés.' },
@@ -53761,6 +53762,7 @@ var FichaDocumentos = (function () {
       var lista = (await Carpetas.ficheros(a.handle)).filter(function (f) { return !Carpetas.esFicheroDeGoogle(f.nombre); });   /* fila 456 */
       finLectura();
       if (window.AbsentismoProtocolos) AbsentismoProtocolos.refrescar(a);   /* fila 1047: un protocolo borrado sale de la lista */
+      if (window.AbsentismoEnvio) AbsentismoEnvio.refrescar(a);   /* fila 1048 */
       /* El índice del expediente (fila 137) se ve, pero no cuenta. */
       var sinIndice = window.IndiceExpediente ? IndiceExpediente.fuera(lista) : lista;
       if (cuenta) cuenta.textContent = sinIndice.length || '';
@@ -69603,6 +69605,8 @@ var Plantillas = (function () {
     { clave: '{TABLA ACTIVIDADES EXTRAESCOLARES}', etiqueta: 'Tabla de las actividades extraescolares realizadas: fecha, actividad, lugar y participación (y horas)' },
     /* Fila 864 (js/absentismo-meses.js): la frase de los meses del oficio del alumnado absentista, de «Primer mes» y «Último mes». */
     { clave: 'meses', etiqueta: 'Meses' },
+    /* Fila 1048 (js/absentismo-envio.js): vacío sin protocolos, y su párrafo desaparece. */
+    { clave: 'protocolos absentismo', etiqueta: 'Cuántos protocolos de absentismo se adjuntan' },
     { clave: 'actividades periodo', etiqueta: 'El periodo de «Actividades desde» y «Actividades hasta»: «, entre el … y el …»' },
     { clave: '{TABLA PERSONAS DEL GRUPO: Apellidos y nombre | Nº escolar | Unidad}', etiqueta: 'Tabla de las personas del grupo' },
     { clave: '{TABLA ALUMNADO ABSENTISTA}', etiqueta: 'Listado de contacto del alumnado absentista: alumno, unidad, tutores y teléfonos' },   /* fila 864 */
@@ -69805,7 +69809,7 @@ var Plantillas = (function () {
   /* Resuelve un hueco ya reconocido (o "{campo:...}"), y apunta en
      `faltan` si no hay dato. Común a la llave sencilla y a la doble
      (`resolverHuecosDobles`, más abajo). */
-  var SIN_FALTA = ['comenzarán', 'tipo de documento', 'fecha del documento', 'numero del documento', 'telefono del centro', 'correo del centro', 'hito', 'plazo del hito', 'hiton', 'hitosm', 'actividad salida', 'actividad regreso', 'actividades periodo'];
+  var SIN_FALTA = ['protocolos absentismo', 'comenzarán', 'tipo de documento', 'fecha del documento', 'numero del documento', 'telefono del centro', 'correo del centro', 'hito', 'plazo del hito', 'hiton', 'hitosm', 'actividad salida', 'actividad regreso', 'actividades periodo'];
 
   /* Fila 155 (docs/WORD-DENTRO-DE-LA-APP.md, A): lo escrito a mano en
      «Faltan datos para este documento», por el mismo nombre con el que
@@ -70293,6 +70297,7 @@ var Plantillas = (function () {
     valores['fecha del documento'] = /^\d{4}-\d{2}-\d{2}$/.test(docOp.fecha || '') ? U.fechaLegible(U.aAaMmDd(docOp.fecha)) : '';
     valores['numero del documento'] = docOp.numero || '';
     if (window.AbsentismoMeses) AbsentismoMeses.poner(valores);   /* fila 864: {meses} del oficio del alumnado absentista */
+    if (window.AbsentismoEnvio) await AbsentismoEnvio.poner(valores, a);   /* fila 1048 */
     if (window.AulaConvivenciaTexto) AulaConvivenciaTexto.poner(valores);   /* fila 723: {{PRIMER DÍA}}, {{DURACIÓN}} y {{COMENZARÁN}} */
     /* Fila 238: sin documento en el tercero, el campo «DNI para el certificado». */
     if (!valores.dni) {
@@ -76660,6 +76665,8 @@ var WordVisor = (function () {
     }
   }
 
+  var antesDeGuardarPdf = [];
+
   function abierto() { return !!(capa && !capa.classList.contains('oculto')); }
 
   function cerrar() {
@@ -76752,9 +76759,17 @@ var WordVisor = (function () {
         '<p>En la carpeta ya está «' + U.escapar(nombre) + '». ¿Lo sustituyo por este?</p>', 'Sustituirlo');
       if (!ok) return false;
     }
+    var extras = [];
     try {
       await U.mientrasGuarda(boton, async function () {
         var blob = await hacerPdf();
+        /* Fila 1048: quien quiera añadir algo al PDF (`(actual, blob)` → null o { blob, nota, motivo, despues }). */
+        for (var i = 0; i < antesDeGuardarPdf.length; i++) {
+          var extra = await antesDeGuardarPdf[i](mismo, blob);
+          if (!extra) continue;
+          blob = extra.blob;
+          extras.push(extra);
+        }
         var h = await mismo.carpeta.getFileHandle(nombre, { create: true });
         var w = await h.createWritable();
         await w.write(blob);
@@ -76762,7 +76777,13 @@ var WordVisor = (function () {
         if (window.RutaCopia) await RutaCopia.alEscribir(mismo.carpeta, nombre);   /* fila 478 */
       });
     } catch (e) { U.fallo('No he podido guardar el PDF', e); return false; }
-    U.aviso('PDF guardado en la carpeta del asunto: ' + nombre, 'bueno');
+    U.aviso('PDF guardado en la carpeta del asunto: ' + nombre + (extras.map(function (x) { return x.nota || ''; }).join('') ? '.' : '') +
+      extras.map(function (x) { return x.nota || ''; }).join(''), 'bueno');
+    for (var j = 0; j < extras.length; j++) {
+      if (extras[j].motivo) U.aviso('El PDF va sin el informe de absentismo: ' + extras[j].motivo + '.', 'ambar', { fijo: true });
+      try { if (extras[j].despues) await extras[j].despues(); }
+      catch (e3) { U.accesorio('PDF guardado, pero no he podido apuntar lo que lleva', e3); }
+    }
     /* Fila 160: con su PDF, el Word pasa a «Versiones previas». */
     if (window.VersionesPrevias) await VersionesPrevias.ordenarTrasCambio(mismo.carpeta);
     if (mismo.asunto && window.FichaDocumentos && App.fichaAbierta && App.fichaAbierta() === mismo.asunto.nombre) {
@@ -76799,7 +76820,8 @@ var WordVisor = (function () {
   return { abrir: abrir, cerrar: cerrar, cerrarSiAbierto: cerrarSiAbierto, abierto: abierto,
            nombre: function () { return actual ? actual.nombre : ''; },   /* fila 804: la fila marcada de la carpeta */
            nombrePdf: nombrePdf, hacerPdf: hacerPdf, pdfDe: pdfDe, pintarEn: pintarEn,
-           guardarPdfAhora: function (opciones) { return guardarPdf(null, opciones); }, franja: franja };
+           guardarPdfAhora: function (opciones) { return guardarPdf(null, opciones); }, franja: franja,
+           antesDeGuardarPdf: antesDeGuardarPdf };
 })();
 window.WordVisor = WordVisor;
 
@@ -79374,6 +79396,7 @@ window.ExportarInforme = ExportarInforme;
       if (window.PlantillaPdf) await PlantillaPdf.abrir(asunto, plantillaDoc, { hito: hito, idPasoGuion: opciones && opciones.idPasoGuion });
       return;
     }
+    if (window.AbsentismoEnvio && !(await AbsentismoEnvio.antesDeGenerar(asunto, plantillaDoc))) return;   /* fila 1048 */
     var buffer = await leerConMembrete(plantillaDoc);
     if (!buffer) return;
 
@@ -79454,6 +79477,9 @@ window.ExportarInforme = ExportarInforme;
           plantilla: plantillaDoc.id || ''   /* fila 837: con qué plantilla se hizo, para volver a generarlo si cambia un dato */
         });
       } catch (eDatos) { /* accesorio: el documento ya está guardado */ }
+    }
+    if (window.AbsentismoEnvio) {   /* fila 1048: cuántos protocolos dice este oficio */
+      try { await AbsentismoEnvio.alGenerar(asunto, plantillaDoc, numeroDoc); } catch (eAbs) { U.accesorio('Documento generado, pero no he podido apuntar sus protocolos', eAbs); }
     }
     /* Fila 229: la línea del registro va al hito si lo hay (su historia), y
        si no, a la libreta del asunto: nunca las dos. */
@@ -143027,6 +143053,146 @@ var AbsentismoProtocolos = (function () {
 window.AbsentismoProtocolos = AbsentismoProtocolos;
 
 ;
+/* ---- js/absentismo-envio.js ---- */
+/* ============================================================
+   absentismo-envio.js — el envío del alumnado absentista: un PDF y un correo
+   (fila 1048, docs/1048-ENVIO-DE-ABSENTISMO-EN-UN-PDF.md).
+
+   - «Guardar PDF» del oficio de absentismo lleva detrás el informe de Séneca (`WordVisor.antesDeGuardarPdf`).
+   - El oficio dice cuántos protocolos se adjuntan (hueco {{PROTOCOLOS ABSENTISMO}}).
+   - Si después cambian los protocolos o el informe, la tarea del oficio lo dice en ámbar.
+   - «Enviar correo» del oficio marca también los protocolos (`adjuntosDe`, desde js/papel-enviado.js).
+   En la ficha del documento del oficio queda `absentismo: { protocolos, informe }` (`informe` solo tras guardar el PDF).
+   ============================================================ */
+var AbsentismoEnvio = (function () {
+
+  var TAREA = 'Oficio con el listado de contacto';
+  var SIN_INFORME = 'Todavía no has guardado el informe de Jefatura: el PDF saldrá solo con el oficio y el listado.';
+
+  function esc(t) { return U.escapar(String(t == null ? '' : t)); }
+  function n(t) { return U.normalizar(String(t == null ? '' : t)).trim(); }
+  function esDelTipo(a) { return !!window.AbsentismoListado && AbsentismoListado.esDelTipo(a); }
+  function esOficio(plantilla) { return !!plantilla && /^oficio-remision-absentismo/i.test(plantilla.fichero || ''); }
+
+  function frase(k) {
+    if (!k) return '';
+    return k === 1 ? 'Se adjunta 1 protocolo de absentismo.' : 'Se adjuntan ' + k + ' protocolos de absentismo.';
+  }
+
+  /* Lo apuntado de un documento del asunto, recién leído del registro (la copia del asunto abierto puede ir por detrás). */
+  function datosDe(a, numero) { return numero ? DocumentosDatos.de(((App.E.registro && App.E.registro.asuntos) || {})[a.nombre], numero) : null; }
+
+  async function cuantos(a) { return window.AbsentismoProtocolos ? (await AbsentismoProtocolos.de(a)).length : 0; }
+  async function informeDe(a) { return window.AbsentismoInforme ? AbsentismoInforme.ultimoInforme(a) : null; }
+
+  /* El hueco del oficio (Plantillas.valoresDeAsunto). */
+  async function poner(valores, a) {
+    valores['protocolos absentismo'] = '';
+    if (!esDelTipo(a) || !a.handle) return;
+    try { valores['protocolos absentismo'] = frase(await cuantos(a)); }
+    catch (e) { U.accesorio('No he podido contar los protocolos de absentismo', e); }
+  }
+
+  /* Antes de generar el oficio: sin informe, se avisa y se puede seguir. false = no generar. */
+  async function antesDeGenerar(a, plantilla) {
+    if (!esOficio(plantilla) || !esDelTipo(a)) return true;
+    var informe;
+    try { informe = await informeDe(a); } catch (e) { return true; }
+    if (informe) return true;
+    return !!(await U.preguntar('Sin informe de absentismo', '<p>' + SIN_INFORME + '</p>', 'Seguir'));
+  }
+
+  /* Generado el oficio: cuántos protocolos dice. */
+  async function alGenerar(a, plantilla, numero) {
+    if (!esOficio(plantilla) || !esDelTipo(a) || !numero) return;
+    await DocumentosDatos.anotar(a.nombre, numero, { absentismo: { protocolos: await cuantos(a) } });
+  }
+
+  /* El informe detrás del oficio. Devuelve null si no es el oficio; si lo es, { blob, nota, motivo, despues }. */
+  async function unirInforme(actual, blob) {
+    var a = actual.asunto;
+    if (!a || !esDelTipo(a)) return null;
+    var numero = Documentos.leerNombre(actual.nombre, a.ficha).numero;
+    var datos = datosDe(a, numero);
+    if (!datos || !datos.absentismo) return null;
+    var informe = await informeDe(a);
+    var salida = { blob: blob, nota: '', motivo: '', despues: function () {
+      return DocumentosDatos.anotar(a.nombre, numero, { absentismo: { protocolos: datos.absentismo.protocolos, informe: informe ? informe.numero : '' } });
+    } };
+    if (!informe) return salida;
+    if (!/\.pdf$/i.test(informe.nombre)) { salida.motivo = 'no es un PDF'; return salida; }
+    try {
+      var bytes = new Uint8Array(await (await (await a.handle.getFileHandle(informe.nombre)).getFile()).arrayBuffer());
+      if (PdfMargenes.pareceFirmado(bytes)) { salida.motivo = 'lleva firma electrónica'; return salida; }
+      salida.blob = new Blob([await PdfHerramientas.unir([new Uint8Array(await blob.arrayBuffer()), bytes])], { type: 'application/pdf' });
+      salida.nota = ' Lleva detrás el informe de absentismo.';
+    } catch (e) { salida.motivo = 'está protegido o roto'; }
+    return salida;
+  }
+
+  /* Los protocolos que acompañan al oficio en el correo: sus nombres de fichero. */
+  async function adjuntosDe(a, nombre) {
+    if (!esDelTipo(a) || !window.AbsentismoProtocolos) return [];
+    var numero = window.Numeros ? Numeros.delNombreDeDocumento(nombre) : '';
+    var datos = datosDe(a, numero);
+    if (!datos || !datos.absentismo) return [];
+    return (await AbsentismoProtocolos.de(a)).map(function (p) { return p.nombre; });
+  }
+
+  /* Las líneas ámbar de la tarea del oficio: lo que ya no cuadra del último oficio generado. */
+  async function avisos(a) {
+    var oficio = (await Carpetas.ficheros(a.handle)).map(function (f) {
+      var numero = window.Numeros ? Numeros.delNombreDeDocumento(f.nombre) : '';
+      return { nombre: f.nombre, numero: numero, datos: datosDe(a, numero) };
+    }).filter(function (d) { return d.datos && d.datos.absentismo; })
+      .sort(function (x, y) { return y.numero.localeCompare(x.numero) || (/\.pdf$/i.test(y.nombre) ? 1 : -1); });
+    if (!oficio.length) return [];
+    var numero = oficio[0].numero, datos = oficio[0].datos, lleva = datos.absentismo, salida = [];
+    var hay = await cuantos(a);
+    if (lleva.protocolos !== hay) {
+      salida.push('El oficio dice ' + lleva.protocolos + (lleva.protocolos === 1 ? ' protocolo' : ' protocolos') + ' y ahora hay ' + hay + '. Genéralo de nuevo.');
+    }
+    if (lleva.informe !== undefined) {
+      var informe = await informeDe(a);
+      if (informe && informe.numero !== lleva.informe) salida.push('El informe guardado no es el que lleva el PDF del oficio. Vuelve a «Guardar PDF».');
+    }
+    if (!salida.length) return [];
+    var cerrado = (datos.registros || []).length || datos.firmas;
+    var pdf = oficio.filter(function (d) { return d.numero === numero && /\.pdf$/i.test(d.nombre); })[0];
+    if (!cerrado && pdf) cerrado = PdfMargenes.pareceFirmado(new Uint8Array(await (await (await a.handle.getFileHandle(pdf.nombre)).getFile()).arrayBuffer()));
+    if (cerrado) salida.push('El oficio ya está firmado o registrado: habría que repetirlo.');
+    return salida;
+  }
+
+  function debajoHTML(g, a) {
+    return n(g.texto) === n(TAREA) && esDelTipo(a) ? '<div class="abs-envio"></div>' : '';
+  }
+
+  async function pintar(caja, a) {
+    try {
+      var lineas = await avisos(a);
+      caja.innerHTML = lineas.map(function (t) { return '<div class="aviso aviso-ambar abs-cuadra">' + esc(t) + '</div>'; }).join('');
+    } catch (e) { U.accesorio('No he podido mirar si el oficio de absentismo sigue cuadrando', e); }
+  }
+
+  function enganchar(el, a) {
+    var caja = el.querySelector('.abs-envio');
+    if (caja) pintar(caja, a);
+  }
+
+  function refrescar(a) {
+    Array.prototype.forEach.call(document.querySelectorAll('.abs-envio'), function (caja) { pintar(caja, a); });
+  }
+
+  if (window.WordVisor) WordVisor.antesDeGuardarPdf.push(unirInforme);
+
+  return { TAREA: TAREA, SIN_INFORME: SIN_INFORME, esOficio: esOficio, frase: frase, poner: poner, antesDeGenerar: antesDeGenerar,
+    alGenerar: alGenerar, unirInforme: unirInforme, adjuntosDe: adjuntosDe, avisos: avisos, debajoHTML: debajoHTML, enganchar: enganchar,
+    refrescar: refrescar };
+})();
+window.AbsentismoEnvio = AbsentismoEnvio;
+
+;
 /* ---- js/absentismo-tipo.js ---- */
 /* ============================================================
    absentismo-tipo.js — el tipo «ALUMNADO ABSENTISTA» recibe su guía y sus datos
@@ -145908,7 +146074,7 @@ var AsuntoSinHitos = (function () {
         (gf && gf.id ? AsuntoGuiaEncendida.motivoHTML(gf) + AsuntoGuiaEncendida.mandosHTML(gf) : '') +   /* fila 922 */
       '</div>' + (gf && gf.id && g.papel ? AsuntoGuiaEncendida.fraseAparteHTML(g) : '') +
       (window.AsuntoGuiaCuando ? (gf ? AsuntoGuiaCuando.debajoHTML(g, a, abierto && !soloLectura()) : AsuntoGuiaCuando.apagadaHTML(g)) : '') +   /* fila 924: «Cuándo se hace» */
-      (comoAbierto && !(gf && gf.id) ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) + (window.AbsentismoProtocolos ? AbsentismoProtocolos.debajoHTML(g, a, puede) : '') + (window.AyudasTareaAsunto ? AyudasTareaAsunto.debajoHTML(g, a, abierto) : '') + (window.AbrirPagina ? AbrirPagina.debajoHTML(g) : '') + (window.TareaGrupoPintar ? TareaGrupoPintar.debajoHTML(g, a, abierto) : '') +   /* fila 923; fila 965: «Dónde se hace»; fila 966: «N de M ▾» */
+      (comoAbierto && !(gf && gf.id) ? '<div class="ash-como">' + esc(como) + '</div>' : '') + debajoHTML(g, a) + (window.AbsentismoProtocolos ? AbsentismoProtocolos.debajoHTML(g, a, puede) : '') + (window.AbsentismoEnvio ? AbsentismoEnvio.debajoHTML(g, a) : '') + (window.AyudasTareaAsunto ? AyudasTareaAsunto.debajoHTML(g, a, abierto) : '') + (window.AbrirPagina ? AbrirPagina.debajoHTML(g) : '') + (window.TareaGrupoPintar ? TareaGrupoPintar.debajoHTML(g, a, abierto) : '') +   /* fila 923; fila 965: «Dónde se hace»; fila 966: «N de M ▾» */
       (window.TareaEspera ? TareaEspera.debajoHTML(g, puede) : '') + '</div>';   /* fila 702: la espera de la tarea */
   }
 
@@ -146045,6 +146211,7 @@ var AsuntoSinHitos = (function () {
       if (window.AyudasTareaAsunto) AyudasTareaAsunto.enganchar(el, a, h, g, guardar);   /* fila 923: la ayuda de la tarea */
       if (window.AbsentismoInforme) AbsentismoInforme.enganchar(el, a);   /* fila 1046 */
       if (window.AbsentismoProtocolos) AbsentismoProtocolos.enganchar(el, a);   /* fila 1047 */
+      if (window.AbsentismoEnvio) AbsentismoEnvio.enganchar(el, a);   /* fila 1048 */
       if (window.AbrirPagina) AbrirPagina.enganchar(el, a, h, g);
       if (window.TareaGrupoPintar) TareaGrupoPintar.enganchar(el, a, h, g);   /* fila 966 */   /* fila 965: «Abrir en Séneca» y «Dónde se hace» */
 
@@ -147386,7 +147553,8 @@ var PapelEnviado = (function () {
     var nombre = await ficheroDe(a, numeroDe(g));
     if (!nombre) { U.aviso('No encuentro el documento en la carpeta del asunto.', 'ambar'); return; }
     var env = TareaPapel.estado(a, g).envio;
-    var extra = { adjuntosMarcados: [nombre], papelesPara: env && PAPEL[env.aquien] ? [PAPEL[env.aquien]] : [] };
+    var mas = window.AbsentismoEnvio ? await AbsentismoEnvio.adjuntosDe(a, nombre) : [];   /* fila 1048: los protocolos */
+    var extra = { adjuntosMarcados: [nombre].concat(mas), papelesPara: env && PAPEL[env.aquien] ? [PAPEL[env.aquien]] : [] };
     if (p) extra.plantilla = p.id; else extra.sinPlantilla = true;
     await CorreoNucleo.abrirCuadro(a, false, extra);
     await TareaPapel.sincronizar(a, h, g.id);
