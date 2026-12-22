@@ -680,6 +680,12 @@ body.solo-consulta #lector { height: calc(100vh - var(--franja-demo-alto, 0px) -
 .abs-candidatas { margin-top: 4px; }
 .abs-etq { font-size: 12px; border: 1px solid var(--linea); border-radius: 8px; padding: 0 6px; }
 
+/* Fila 1047: los protocolos bajo su tarea. */
+.abs-protocolos { margin: 4px 0 6px 28px; }
+.abs-protocolos:empty { display: none; }
+.abs-lista-prot { list-style: none; margin: 0 0 6px; padding: 0; }
+.abs-protocolos .abs-peso { margin-bottom: 8px; }
+
 /* ---- css/ayuda-raton.css ---- */
 /* El recuadro de ayuda al dejar el ratón quieto (fila 462, js/ayuda-raton.js). Los colores y la letra son los de la
    aplicación. Por encima de todo (cuadros, mensajes, la franja), y sin cogerse a sí mismo con el ratón. */
