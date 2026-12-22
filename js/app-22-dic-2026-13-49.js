@@ -20824,7 +20824,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '22-dic-2026 · 13:39';
+App.VERSION = '22-dic-2026 · 13:49';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20977,6 +20977,7 @@ App.VERSION = '22-dic-2026 · 13:39';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1053', fecha: '2026-12-22', texto: 'En un grupo cuyo tipo solo tiene plantillas en PDF, la aplicación ya no dice que no hay ninguna: dice que se abren desde «Generar documento ▾». Y en Ajustes, «Plantilla de documento» del tipo explica bien qué pasa con un Word y con un PDF, sin pedir que subas antes el fichero a la nube.' },
   { id: '1052', fecha: '2026-12-22', texto: '«Dónde se hace» (una pantalla de Séneca o una página de internet) se puede poner también en la guía a toda la pantalla, desde Ajustes o con «Cambiar la guía…»: está a la derecha, en la tarea elegida, y la lista de la izquierda lo marca.' },
   { id: '1051', fecha: '2026-12-22', texto: 'En «Nueva plantilla» y «Cambiar plantilla», de documento o de correo, si falta un dato o falla el guardado la ventana sigue abierta con todo lo escrito y dice qué falta.' },
   { id: '1048', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, «Guardar PDF» del oficio lleva detrás el informe de Séneca, así se firma y se registra una sola vez; el oficio dice cuántos protocolos se adjuntan, «Enviar correo» los marca también, y la tarea del oficio avisa en ámbar si después cambian.' },
@@ -58437,11 +58438,11 @@ var PersonasDelGrupo = (function () {
     try { await Plantillas.cargarReciente(App.E.gestor, 60000); } catch (e) { /* con lo que haya */ }
     var h = hitoActual(a);
     var g = (window.HitosGenerar && HitosGenerar.grupos && HitosGenerar.grupos(a, h)) || { delPaso: [], delTipo: [] };
-    var todas = g.delPaso.concat(g.delTipo).filter(function (p) { return !Plantillas.esPdf(p); });   /* fila 1042: un PDF no se genera para cada persona */
+    var crudas = g.delPaso.concat(g.delTipo), todas = crudas.filter(function (p) { return !Plantillas.esPdf(p); });   /* fila 1042: un PDF no se genera para cada persona */
     /* Fila 306: en un asunto de actividad, la plantilla de participación del profesorado no se ofrece. */
     if (window.Actividades && Actividades.tieneActividad(a)) todas = todas.filter(function (p) { return !Actividades.esPlantillaVieja(p); });
     if (window.RelacionGrupo) todas = await RelacionGrupo.sinLasDelGrupo(todas, a);   /* fila 806: la relación del grupo se hace una sola vez, desde «Generar documento ▾» de la cabecera */
-    if (!todas.length) { U.aviso('No hay ninguna plantilla de documento para este tipo de asunto.', 'ambar'); return; }
+    if (!todas.length) { U.aviso(crudas.length && crudas.every(Plantillas.esPdf) ? PlantillaPdf.SOLO_PDF_EN_GRUPO : 'No hay ninguna plantilla de documento para este tipo de asunto.', 'ambar'); return; }   /* fila 1053 */
     ponerMenu(caja, boton, todas.map(function (p) {
       return botonDeMenu(p.nombre, async function () {
         boton.disabled = true;
@@ -79704,9 +79705,9 @@ window.ExportarInforme = ExportarInforme;
 
     contenedor.innerHTML =
       '<p class="nota">También puedes crear una plantilla desde un documento de un asunto: en su menú ⋮, «Convertir en plantilla».</p>' +
-      '<p class="explica">Sube antes el fichero (Word o PDF) a la nube (Dropbox o Google Drive), dentro de la carpeta de asuntos ' +
-      'abiertos, en <code>_GESTOR/PLANTILLAS</code>. Aquí se cuelga de este tipo: el botón ' +
-      '"Generar documento" de la ficha saca una copia ya rellena, sin preguntar nada.</p>' +
+      '<p class="explica">Estas plantillas salen en «Generar documento ▾» de los asuntos de este tipo. Un Word sale ya relleno con los datos ' +
+      'del asunto; un PDF se abre tal cual, para imprimirlo o enviarlo. Para añadir una, pulsa «+ Nueva plantilla»: ahí mismo puedes traer ' +
+      'el fichero del ordenador.</p>' +
       '<div id="tipo-pd-lista" class="rejilla-tipos"></div>' +
       '<button type="button" class="boton boton-principal" id="tipo-pd-nueva" ' +
       'style="margin-top:10px">+ Nueva plantilla</button>';
@@ -80274,6 +80275,9 @@ window.PlantillasFichero = PlantillasFichero;
    ============================================================ */
 var PlantillaPdf = (function () {
 
+  /* Fila 1053: lo que se dice en un grupo cuando las plantillas que habría son PDF (js/personas-del-grupo.js y js/tarea-de-grupo-acciones.js). */
+  var SOLO_PDF_EN_GRUPO = 'Las plantillas de este tipo son PDF y no se rellenan para cada persona. Ábrelas desde «Generar documento ▾», arriba, para imprimirlas o enviarlas.';
+
   var capa = null;
   var actual = null;   /* { asunto, p, blob, url, hito, idPasoGuion, apuntado } */
 
@@ -80404,7 +80408,7 @@ var PlantillaPdf = (function () {
   /* «Ver» una plantilla en PDF desde Herramientas › Plantillas: se mira, sin asunto. */
   function ver(p) { return abrir(null, p, {}); }
 
-  return { ver: ver, abrir: abrir, cerrar: cerrar, abierto: abierto, imprimir: imprimir, enviar: enviar, leer: leer };
+  return { SOLO_PDF_EN_GRUPO: SOLO_PDF_EN_GRUPO, ver: ver, abrir: abrir, cerrar: cerrar, abierto: abierto, imprimir: imprimir, enviar: enviar, leer: leer };
 })();
 window.PlantillaPdf = PlantillaPdf;
 
@@ -151612,8 +151616,8 @@ var TareaGrupoAcciones = (function () {
     if (tipo === 'firma') { await TareaGrupoFirma.ponerAFirma(a, h, g, boton, guardar, s); return; }   /* fila 972: una sola vez para el grupo */
     if (!pend.length && tipo !== 'registrar') { aviso('No falta nadie.', 'bueno'); return; }
     if (tipo === 'generar') {
-      var lista = (await ayuda.plantillasDe(a, g.ayuda)).filter(function (p) { return !Plantillas.esPdf(p); }), fija = lista.filter(function (p) { return p.nombre === g.ayuda.plantilla; })[0] || (lista.length === 1 ? lista[0] : null);
-      if (!fija) { aviso('Elige la plantilla en «Generar para todos» de la tarjeta «Personas del grupo».'); return; }
+      var suyas = await ayuda.plantillasDe(a, g.ayuda), lista = suyas.filter(function (p) { return !Plantillas.esPdf(p); }), fija = lista.filter(function (p) { return p.nombre === g.ayuda.plantilla; })[0] || (lista.length === 1 ? lista[0] : null);
+      if (!fija) { aviso(suyas.length && !lista.length ? PlantillaPdf.SOLO_PDF_EN_GRUPO : 'Elige la plantilla en «Generar para todos» de la tarjeta «Personas del grupo».'); return; }
       guardar(boton, 'generar los documentos', async function () { await GenerarParaRelacionados.generar(a, fija, h, { soloClaves: claves }); });
     } else if (tipo === 'enviar') {
       var est = TareaGrupo.estadoDe(a), tr = est ? TareaGrupo.trabajosDe(est, g) : [];
