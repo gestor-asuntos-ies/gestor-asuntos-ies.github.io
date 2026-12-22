@@ -20824,7 +20824,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '22-dic-2026 · 13:34';
+App.VERSION = '22-dic-2026 · 13:39';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20977,6 +20977,7 @@ App.VERSION = '22-dic-2026 · 13:34';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1052', fecha: '2026-12-22', texto: '«Dónde se hace» (una pantalla de Séneca o una página de internet) se puede poner también en la guía a toda la pantalla, desde Ajustes o con «Cambiar la guía…»: está a la derecha, en la tarea elegida, y la lista de la izquierda lo marca.' },
   { id: '1051', fecha: '2026-12-22', texto: 'En «Nueva plantilla» y «Cambiar plantilla», de documento o de correo, si falta un dato o falla el guardado la ventana sigue abierta con todo lo escrito y dice qué falta.' },
   { id: '1048', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, «Guardar PDF» del oficio lleva detrás el informe de Séneca, así se firma y se registra una sola vez; el oficio dice cuántos protocolos se adjuntan, «Enviar correo» los marca también, y la tarea del oficio avisa en ámbar si después cambian.' },
   { id: '1047', fecha: '2026-12-22', texto: 'En un asunto de alumnado absentista, la tarea «Revisar y escanear los protocolos» tiene «+ Añadir un protocolo»: se guarda eligiendo de quién es, esa persona queda en el asunto y en el listado de contacto, y debajo de la tarea sale la lista. Si el envío pasa de 20 MB lo avisa, con «Reducir el tamaño».' },
@@ -147994,6 +147995,7 @@ var GuiaDeshacer = (function () {
     if (!igual(a.soloSi, d.soloSi)) return 'cambiar cuándo se hace ' + que(d);
     if (!igual(a.comoSeHace, d.comoSeHace)) return 'cambiar cómo se hace ' + que(d);
     if (!igual([a.esperaA, a.esperaAlEnviar, a.naceEsperando], [d.esperaA, d.esperaAlEnviar, d.naceEsperando])) return 'cambiar a quién se espera después de ' + que(d);
+    if (!igual(a.abrir, d.abrir)) return 'cambiar dónde se hace ' + que(d);
     if (!igual(a.papel, d.papel)) return 'cambiar el papel de ' + que(d);
     return 'cambiar ' + que(d);
   }
@@ -151726,13 +151728,33 @@ var AbrirPagina = (function () {
       (t === 'seneca' ? 'Séneca' : t === 'web' ? 'Página de internet' : 'Ninguno') + '</button>';
   }
 
+  /* Fila 1052: las tres opciones con su casilla, iguales en el asunto y en la guía a toda la pantalla (js/guia-sin-hitos.js). `n`: el nombre de los botones de opción. */
+  function opcionesHTML(ab, n) {
+    var t = ab ? ab.tipo : '', no = soloLectura() ? ' disabled' : '';
+    function op(valor, texto) { return '<label class="ay-op ap-op"><input type="radio" name="' + n + '" data-ap-tipo="' + valor + '"' + (t === valor ? ' checked' : '') + no + '> ' + texto + '</label>'; }
+    return op('', 'Ninguno') + op('seneca', 'Una pantalla de Séneca') + op('web', 'Una página de internet') +
+      (t === 'seneca' ? ' <label>Ruta <input type="text" class="campo ap-ruta" value="' + esc(textoDeRuta(ab.ruta)) + '" placeholder="Los nombres del menú tal como salen en Séneca, separados por ›" aria-label="Ruta en Séneca"' + no + '></label>' : '') +
+      (t === 'web' ? ' <label>Dirección <input type="text" class="campo ap-url" value="' + esc(ab.url) + '" placeholder="https://…" aria-label="Dirección de la página"' + no + '></label>' : '');
+  }
+
+  /* `alElegir(nuevo, control, porTipo)`: lo que queda puesto (o null), al cambiar la opción o lo escrito. Una dirección mala no se apunta. */
+  function engancharOpciones(donde, alElegir) {
+    Array.prototype.forEach.call(donde.querySelectorAll('[data-ap-tipo]'), function (r) {
+      r.onchange = function () { var t = r.dataset.apTipo; alElegir(t ? limpiar({ tipo: t, ruta: [], url: '' }) : null, r, true); };
+    });
+    var ruta = donde.querySelector('.ap-ruta');
+    if (ruta) ruta.onchange = function () { alElegir(limpiar({ tipo: 'seneca', ruta: rutaDeTexto(ruta.value) }), ruta); };
+    var url = donde.querySelector('.ap-url');
+    if (url) url.onchange = function () {
+      var v = url.value.trim();
+      if (v && !esWeb(v)) { U.aviso('La dirección tiene que empezar por http:// o https://.', 'ambar'); return; }
+      alElegir(limpiar({ tipo: 'web', url: v }), url);
+    };
+  }
+
   function panelDondeHTML(g, a) {
     if (!puedeEditar(g) || !abiertos[claveDe(a, g)]) return '';
-    var id = idGuia(g), ab = deTarea(a, g), n = 'ap-' + esc(g.id), t = ab ? ab.tipo : '';
-    function op(valor, texto) { return '<label class="ay-op ap-op"><input type="radio" name="' + n + '" data-ap-tipo="' + valor + '"' + (t === valor ? ' checked' : '') + '> ' + texto + '</label>'; }
-    return '<div class="agm-panel ap-donde" data-ap-guia="' + esc(id) + '">' + op('', 'Ninguno') + op('seneca', 'Una pantalla de Séneca') + op('web', 'Una página de internet') +
-      (t === 'seneca' ? ' <label>Ruta <input type="text" class="campo ap-ruta" value="' + esc(textoDeRuta(ab.ruta)) + '" placeholder="Los nombres del menú tal como salen en Séneca, separados por ›" aria-label="Ruta en Séneca"></label>' : '') +
-      (t === 'web' ? ' <label>Dirección <input type="text" class="campo ap-url" value="' + esc(ab.url) + '" placeholder="https://…" aria-label="Dirección de la página"></label>' : '') + '</div>';
+    return '<div class="agm-panel ap-donde" data-ap-guia="' + esc(idGuia(g)) + '">' + opcionesHTML(deTarea(a, g), 'ap-' + esc(g.id)) + '</div>';
   }
 
   function debajoHTML(g) {
@@ -151808,21 +151830,11 @@ var AbrirPagina = (function () {
     var donde = el.querySelector('.ap-donde');
     if (!donde) return;
     var gid = donde.dataset.apGuia;
-    Array.prototype.forEach.call(donde.querySelectorAll('[data-ap-tipo]'), function (r) {
-      r.onchange = function () { var t = r.dataset.apTipo; guardarEnGuia(a, gid, t ? limpiar({ tipo: t, ruta: [], url: '' }) : null, r); };
-    });
-    var ruta = donde.querySelector('.ap-ruta');
-    if (ruta) ruta.onchange = function () { guardarEnGuia(a, gid, limpiar({ tipo: 'seneca', ruta: rutaDeTexto(ruta.value) }), ruta); };
-    var url = donde.querySelector('.ap-url');
-    if (url) url.onchange = function () {
-      var v = url.value.trim();
-      if (v && !esWeb(v)) { U.aviso('La dirección tiene que empezar por http:// o https://.', 'ambar'); return; }
-      guardarEnGuia(a, gid, limpiar({ tipo: 'web', url: v }), url);
-    };
+    engancharOpciones(donde, function (nuevo, control) { guardarEnGuia(a, gid, nuevo, control); });
   }
 
   return { limpiar: limpiar, rutaDeTexto: rutaDeTexto, textoDeRuta: textoDeRuta, completo: completo, esWeb: esWeb, deTarea: deTarea, botonHTML: botonHTML,
-           debajoHTML: debajoHTML, botonDondeHTML: botonDondeHTML, panelDondeHTML: panelDondeHTML, enganchar: enganchar };
+           debajoHTML: debajoHTML, opcionesHTML: opcionesHTML, engancharOpciones: engancharOpciones, botonDondeHTML: botonDondeHTML, panelDondeHTML: panelDondeHTML, enganchar: enganchar };
 })();
 window.AbrirPagina = AbrirPagina;
 
@@ -154258,6 +154270,7 @@ var GuiaSinHitos = (function () {
       }
       if (c) m.push('<span class="gsh-marca gsh-marca-solo-si">' + esc(SoloSi.etiqueta(c)) + '</span>');
       if (window.GuiaEsperaA && GuiaEsperaA.etiqueta(g)) m.push('<span class="gsh-marca gsh-marca-espera">' + esc(GuiaEsperaA.etiqueta(g)) + '</span>');   /* fila 785 */
+      if (g.abrir) m.push('<span class="gsh-marca gsh-marca-donde">' + (g.abrir.tipo === 'seneca' ? 'Séneca' : 'Página de internet') + '</span>');   /* fila 1052 */
       if (String(g.comoSeHace || '').trim()) m.push('<span class="gsh-marca">Cómo se hace</span>');
       return m.length ? '<div class="gsh-marcas">' + m.join('') + '</div>' : '';
     }
@@ -154371,7 +154384,9 @@ var GuiaSinHitos = (function () {
         (rot ? '' : '<div class="gsh-dos-grupos">' + (antigua ? '<div class="gsh-grupo"><label class="etiqueta">Papel</label>' +
           (window.TareaPapelPintar ? TareaPapelPintar.selectorHTML('gsh-papel', g.papel, 'Papel de la tarea ' + numeroDe(elegida)) : '') +
           '<div id="gsh-recorrido"></div></div>' : A.bloqueHTML(g, asunto)) + '<div class="gsh-grupo"><div id="gsh-cuando-sitio"></div>' +
-          (window.GuiaEsperaA ? '<div class="gsh-espera">' + GuiaEsperaA.selectorHTML(g) + '</div>' : '') + '</div></div>' +   /* fila 785: «Después se espera a» */
+          (window.GuiaEsperaA ? '<div class="gsh-espera">' + GuiaEsperaA.selectorHTML(g) + '</div>' : '') +   /* fila 785: «Después se espera a» */
+          (window.AbrirPagina ? '<div class="gsh-donde ap-donde"><span class="etiqueta">Dónde se hace</span>' + AbrirPagina.opcionesHTML(AbrirPagina.limpiar(g.abrir), 'gsh-ap') + '</div>' : '') +   /* fila 1052 */
+          '</div></div>' +
           '<div class="gsh-grupo"><label class="etiqueta" for="gsh-d-como">Cómo se hace <span class="gsh-opcional">(opcional)</span></label>' +   /* fila 707 */
           '<textarea class="campo gsh-como" id="gsh-d-como" placeholder="Explicación, pasos, ruta de Séneca o normativa">' + esc(g.comoSeHace) + '</textarea></div>' +
           (antigua && window.TareaCopiarEditor ? '<div class="gsh-grupo"><label class="rt-opcion"><input type="checkbox" id="gsh-d-copiar"' + (g.accion === 'copiar' ? ' checked' : '') + '> Copia a otra carpeta el papel de la tarea de encima</label>' +
@@ -154405,6 +154420,14 @@ var GuiaSinHitos = (function () {
           bloque.addEventListener('change', alCambiarCuando);
         }
         if (window.GuiaEsperaA) GuiaEsperaA.enganchar($('gsh-d-espera'), g, pintarLista);
+        var donde = caja.querySelector('.gsh-donde');
+        if (donde) AbrirPagina.engancharOpciones(donde, function (nuevo, control, porTipo) {
+          if (nuevo) g.abrir = nuevo; else delete g.abrir;
+          if (!porTipo) { cambio(); return; }   /* lo escrito no repinta: no se pierde el foco ni la pulsación de «Guardar» */
+          pintarTodo();
+          var marcado = document.querySelector('#gsh-der [data-ap-tipo="' + (nuevo ? nuevo.tipo : '') + '"]');
+          if (marcado) marcado.focus();
+        });
         var cop = $('gsh-d-copiar');
         if (cop) {
           var ponerForm = function () {
@@ -154434,7 +154457,7 @@ var GuiaSinHitos = (function () {
       tareas.forEach(function (g) {
         g.texto = String(g.texto || '').trim();
         if (window.GuiaEsperaA) GuiaEsperaA.limpiar(g);
-        if (g.rotulo) { delete g.papel; delete g.comoSeHace; delete g.soloSi; delete g.ayuda; return; }
+        if (g.rotulo) { delete g.papel; delete g.comoSeHace; delete g.soloSi; delete g.ayuda; delete g.abrir; return; }
         var como = String(g.comoSeHace || '').trim();
         if (como) g.comoSeHace = como; else delete g.comoSeHace;
         var si = window.SoloSi ? SoloSi.normalizar(g.soloSi) : null;
