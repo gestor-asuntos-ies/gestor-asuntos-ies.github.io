@@ -20824,7 +20824,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '22-dic-2026 · 13:53';
+App.VERSION = '22-dic-2026 · 13:57';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20977,6 +20977,7 @@ App.VERSION = '22-dic-2026 · 13:53';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1055', fecha: '2026-12-22', texto: 'Tras enviar un correo o un mensaje, el botón y las notas del asunto dicen «al tercero» en vez de «a el tercero».' },
   { id: '1054', fecha: '2026-12-22', texto: 'En «Personas del grupo» los botones se ven siempre enteros: si no caben en un renglón, los que sobran pasan al siguiente.' },
   { id: '1053', fecha: '2026-12-22', texto: 'En un grupo cuyo tipo solo tiene plantillas en PDF, la aplicación ya no dice que no hay ninguna: dice que se abren desde «Generar documento ▾». Y en Ajustes, «Plantilla de documento» del tipo explica bien qué pasa con un Word y con un PDF, sin pedir que subas antes el fichero a la nube.' },
   { id: '1052', fecha: '2026-12-22', texto: '«Dónde se hace» (una pantalla de Séneca o una página de internet) se puede poner también en la guía a toda la pantalla, desde Ajustes o con «Cambiar la guía…»: está a la derecha, en la tarea elegida, y la lista de la izquierda lo marca.' },
@@ -73855,8 +73856,11 @@ window.Destinatarios = Destinatarios;
      misma línea sirve para la nota del asunto y para el historial del
      hito (ver apuntarElRastro, más abajo). Pura, para poder probarla
      sin abrir ningún cuadro (`CorreoNucleo.textoDeComunicarHito`). */
+  /* Fila 1055: «al tercero», no «a el tercero». Solo para esa frase propia: un nombre que empiece por «El» no se contrae. */
+  function conA(quien) { return quien === 'el tercero' ? 'al tercero' : 'a ' + quien; }
+
   function textoDeComunicarHito(nombreDestinatario, esSeneca) {
-    return 'Comunicado a ' + (nombreDestinatario || 'el tercero') + ' por ' +
+    return 'Comunicado ' + conA(nombreDestinatario || 'el tercero') + ' por ' +
       (esSeneca ? 'Séneca' : 'correo') + ' · ' + U.fechaLegible(U.aAaMmDd(U.hoyIso()));
   }
 
@@ -73904,7 +73908,7 @@ window.Destinatarios = Destinatarios;
          Correo (fila 115), la nota dice "enviado", igual que fuera de
          un hito. */
       if (!I.porSeneca && I.envioRealizado) {
-        return 'Correo enviado a ' + (nombreDelDestinatario() || 'el tercero') +
+        return 'Correo enviado ' + conA(nombreDelDestinatario() || 'el tercero') +
           sufijoDocumentos(documentosDelHito);
       }
       return textoDeComunicarHito(nombreDelDestinatario(), I.porSeneca) + sufijoDocumentos(documentosDelHito);
@@ -73913,7 +73917,7 @@ window.Destinatarios = Destinatarios;
     /* Un envío real (fila 115): "Correo enviado a X · con N documentos: …". */
     if (!I.porSeneca && I.envioRealizado) {
       var cc2 = window.CorreoCuadro;
-      return 'Correo enviado a ' + quienHaRecibidoElEnvio() +
+      return 'Correo enviado ' + conA(quienHaRecibidoElEnvio()) +
         sufijoDocumentos(cc2 ? cc2.documentosAdjuntados() : []);
     }
 
@@ -73926,7 +73930,7 @@ window.Destinatarios = Destinatarios;
       /* Fila 971: la nota la escribe el tercer botón, «3. Ya lo he enviado en Séneca»: el mensaje con su asunto, su texto y sus destinatarios. */
       var campoTexto = $('seneca-cuerpo-texto'), textoMensaje = campoTexto ? campoTexto.value.trim() : '';
       var usuarios = window.SenecaDestinatarios ? SenecaDestinatarios.estado().destinatarios : [];
-      return 'Mensaje por Séneca a ' + (aQuien(I.viendo) || 'el tercero') + cola +
+      return 'Mensaje por Séneca ' + conA(aQuien(I.viendo) || 'el tercero') + cola +
         (usuarios.length ? ' · destinatarios: ' + usuarios.map(function (u) { return '@' + u; }).join(', ') : '') +
         (textoMensaje ? ' · texto: "' + textoMensaje + '"' : '');
     }
@@ -74043,13 +74047,13 @@ window.Destinatarios = Destinatarios;
     b.type = 'button';
     b.className = 'boton';
     b.style.marginTop = '8px';
-    b.textContent = 'Dejar el asunto esperando a ' + espera.nombre;
+    b.textContent = 'Dejar el asunto esperando ' + conA(espera.nombre);
     b.onclick = async function () {
       b.disabled = true;
       try {
         await EstadoHito.ponerEsperando(a, espera.id, 'Correo enviado');
         I.algoCambiado = true;
-        b.textContent = 'Hecho: esperando a ' + espera.nombre;
+        b.textContent = 'Hecho: esperando ' + conA(espera.nombre);
       } catch (e) {
         b.disabled = false;
         U.aviso('No he podido dejarlo en espera: ' + U.mensajeDeError(e), 'malo');
