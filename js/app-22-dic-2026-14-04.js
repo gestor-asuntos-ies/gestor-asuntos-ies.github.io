@@ -17742,8 +17742,14 @@ var Documentos = (function () {
     }
     /* Fila 435: las personas elegidas en campos «Persona de las listas» pasan a las relacionadas del asunto. */
     if (window.DocCampos) {
-      try { await DocCampos.relacionar(N.asuntoActual, N.camposDelTipo(N.tipoElegido()), N.valoresDeCampos()); }
+      var nuevasPersonas = [];
+      try { nuevasPersonas = await DocCampos.relacionar(N.asuntoActual, N.camposDelTipo(N.tipoElegido()), N.valoresDeCampos()); }
       catch (eRel) { U.accesorio('Documento guardado, pero no he podido relacionar a la persona con el asunto', eRel); }
+      /* Fila 1056: la persona sale en la ficha en el momento. */
+      if (nuevasPersonas.length && window.FichaNucleo && FichaNucleo.ponerAlDiaRelacionados) {
+        try { await FichaNucleo.ponerAlDiaRelacionados(N.asuntoActual.nombre); }
+        catch (ePon) { U.accesorio('Documento guardado, pero no he podido poner al día las personas del asunto en la pantalla', ePon); }
+      }
     }
     /* Fila 229: guardado en el asunto, queda su línea en el registro. */
     if (opciones.modo === 'anadir' && window.RegistroAsunto) {
@@ -20824,7 +20830,7 @@ window.GuardadoPendiente = GuardadoPendiente;
    Una prueba (pruebas/hora-de-la-version.mjs) falla si la hora escrita
    va más de 15 minutos por delante de la real.
    ============================================================ */
-App.VERSION = '22-dic-2026 · 13:57';
+App.VERSION = '22-dic-2026 · 14:04';
 
 ;
 /* ---- js/soporte-cargar.js ---- */
@@ -20977,6 +20983,7 @@ App.VERSION = '22-dic-2026 · 13:57';
    internet (file://), donde fetch de un JSON no funciona.
    ============================================================ */
 window.NOVEDADES = [
+  { id: '1056', fecha: '2026-12-22', texto: 'Al guardar un documento que añade una persona al asunto (como un protocolo de absentismo), la persona sale en «Personas y entidades relacionadas» en ese momento, sin plegar ni abrir el bloque.' },
   { id: '1055', fecha: '2026-12-22', texto: 'Tras enviar un correo o un mensaje, el botón y las notas del asunto dicen «al tercero» en vez de «a el tercero».' },
   { id: '1054', fecha: '2026-12-22', texto: 'En «Personas del grupo» los botones se ven siempre enteros: si no caben en un renglón, los que sobran pasan al siguiente.' },
   { id: '1053', fecha: '2026-12-22', texto: 'En un grupo cuyo tipo solo tiene plantillas en PDF, la aplicación ya no dice que no hay ninguna: dice que se abren desde «Generar documento ▾». Y en Ajustes, «Plantilla de documento» del tipo explica bien qué pasa con un Word y con un PDF, sin pedir que subas antes el fichero a la nube.' },
@@ -51558,10 +51565,24 @@ window.RepartirFicheros = RepartirFicheros;
   function pintarRelacionados(a, abierto) {
     var caja = $('ficha-relacionados');
     if (!caja || !window.Relacionados) return;
-    window.Relacionados.pintarEnFicha(caja, a, abierto, function () {
+    return window.Relacionados.pintarEnFicha(caja, a, abierto, function () {
       pintarRelacionados(a, abierto);
       App.repintarAccionesFicha(a.nombre);
     });
+  }
+
+  /* Fila 1056: un documento recién guardado ha añadido a alguien: el bloque de las personas se pone al día sin plegarlo ni
+     abrirlo. Solo si la ficha a la vista sigue siendo la de ese asunto, y con la ficha ya leída de nuevo. */
+  async function ponerAlDiaRelacionados(clave) {
+    var a = App.asuntoDeLaFicha && App.asuntoDeLaFicha();
+    var caja = $('ficha-relacionados');
+    if (!a || a.nombre !== clave || !caja) return;
+    if (window.GrupoEnviar && GrupoEnviar.enMarcha(a)) return;   /* como PersonasDelGrupo.repintar */
+    a.ficha = (App.E.registro.asuntos || {})[clave] || a.ficha;
+    var listo;
+    U.conservandoLoEscrito(caja, function () { listo = pintarRelacionados(a, N.modoActual === 'abierto'); });
+    await listo;
+    App.repintarAccionesFicha(a.nombre);
   }
 
   /* Los campos configurados en Ajustes para el tipo de este asunto,
@@ -51971,7 +51992,8 @@ window.RepartirFicheros = RepartirFicheros;
     pintarGuia: pintarGuia,
     pintarNotas: pintarNotas,
     pintarOtrosDelTercero: pintarOtrosDelTercero,
-    pintarRelacionados: pintarRelacionados
+    pintarRelacionados: pintarRelacionados,
+    ponerAlDiaRelacionados: ponerAlDiaRelacionados
   });
 })();
 
